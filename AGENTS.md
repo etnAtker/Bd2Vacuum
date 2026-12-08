@@ -12,4 +12,5 @@
 - 固定依赖与发行产物放入忽略的 artifacts。Agent 的一次性计划、诊断工程、自检截图、采样日志与验证报告放在仓库外的系统临时目录；测试生成的临时材料在验证结束后移出或清除，不写入公开文档。
 - 离线测试：dotnet run --project tests/Bd2Vacuum.Tests -c Release。
 - 完整构建：dotnet run --project tools/Bd2Vacuum.Build -- --test；游戏目录由被忽略的 Directory.Build.local.props 提供，也可用 --game-directory 临时覆盖。
+- 修改探针代码后必须同步提升探针版本号，保持 Bd2Vacuum.GameProbe.csproj 的程序集版本、BepInEx 插件版本与 hello.PluginVersion 一致。重新构建发行包并核对包内探针 DLL 的版本，确保旧版探针能被识别为待更新。
 - 只报告实际完成的验证。提交须获得用户要求，遵循 Conventional Commits，描述用中文。不覆盖用户改动。
