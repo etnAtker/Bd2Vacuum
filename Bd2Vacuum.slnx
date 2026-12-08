@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/Bd2Vacuum.Core/Bd2Vacuum.Core.csproj" />
+  <Project Path="src/Bd2Vacuum.Gui/Bd2Vacuum.Gui.csproj" />
+  <Project Path="src/Bd2Vacuum.GameProbe/Bd2Vacuum.GameProbe.csproj" />
+  <Project Path="tests/Bd2Vacuum.Tests/Bd2Vacuum.Tests.csproj" />
+  <Project Path="tools/Bd2Vacuum.Build/Bd2Vacuum.Build.csproj" />
+</Solution>

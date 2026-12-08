@@ -1,0 +1,77 @@
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Bd2Vacuum.Gui.App" RequestedThemeVariant="Light">
+  <Application.Resources>
+    <SolidColorBrush x:Key="Accent">#0F766E</SolidColorBrush>
+    <SolidColorBrush x:Key="Canvas">#F2F5F4</SolidColorBrush>
+    <SolidColorBrush x:Key="Ink">#172C29</SolidColorBrush>
+    <SolidColorBrush x:Key="Muted">#536963</SolidColorBrush>
+    <SolidColorBrush x:Key="Line">#DBE4E0</SolidColorBrush>
+    <SolidColorBrush x:Key="ButtonBackgroundDisabled">#E2E8E5</SolidColorBrush>
+    <SolidColorBrush x:Key="ButtonForegroundDisabled">#536963</SolidColorBrush>
+    <SolidColorBrush x:Key="ButtonBorderBrushDisabled">#CBD5D0</SolidColorBrush>
+    <SolidColorBrush x:Key="TextControlBackgroundDisabled">#E4EEE8</SolidColorBrush>
+    <SolidColorBrush x:Key="TextControlForegroundDisabled">#536963</SolidColorBrush>
+    <SolidColorBrush x:Key="TextControlBorderBrushDisabled">#A8BCB2</SolidColorBrush>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme DensityStyle="Compact" />
+    <Style Selector="Window">
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="Foreground" Value="{StaticResource Ink}" />
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="Padding" Value="16,10" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="MinHeight" Value="40" />
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#115E59" /><Setter Property="Foreground" Value="White" /><Setter Property="BorderBrush" Value="#115E59" />
+    </Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#0C4F4B" /><Setter Property="Foreground" Value="White" /><Setter Property="BorderBrush" Value="#0C4F4B" />
+    </Style>
+    <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#D4E4DF" /><Setter Property="Foreground" Value="#435D52" /><Setter Property="BorderBrush" Value="#D4E4DF" />
+    </Style>
+    <Style Selector="Border.sidebar Button">
+      <Setter Property="Background" Value="#29463E" />
+      <Setter Property="Foreground" Value="#F0F6F3" />
+      <Setter Property="BorderBrush" Value="#496258" />
+    </Style>
+    <Style Selector="Border.sidebar Button.primary">
+      <Setter Property="Background" Value="{StaticResource Accent}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+    </Style>
+    <Style Selector="Border.sidebar Button:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="#203B33" /><Setter Property="Foreground" Value="#AFC2BA" /><Setter Property="BorderBrush" Value="#324F44" />
+    </Style>
+    <Style Selector="Border.sidebar ComboBox">
+      <Setter Property="Background" Value="#EDF4F0" />
+      <Setter Property="Foreground" Value="#172C29" />
+      <Setter Property="MinHeight" Value="38" />
+    </Style>
+    <Style Selector="TabItem"><Setter Property="FontSize" Value="14" /><Setter Property="Padding" Value="12,10" /></Style>
+    <Style Selector="TextBlock.caption">
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.title"><Setter Property="FontSize" Value="17" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="White" /><Setter Property="BorderBrush" Value="{StaticResource Line}" />
+      <Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="20" />
+    </Style>
+    <Style Selector="TextBox.code">
+      <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Microsoft YaHei UI" />
+      <Setter Property="FontSize" Value="12" /><Setter Property="AcceptsReturn" Value="True" /><Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
+    </Style>
+    <Style Selector="TextBox"><Setter Property="CornerRadius" Value="6" /></Style>
+  </Application.Styles>
+</Application>

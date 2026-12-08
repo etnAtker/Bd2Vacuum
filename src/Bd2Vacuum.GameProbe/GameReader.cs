@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Proto.Net;
+using Bd2Vacuum.Protocol;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using gamfs;
+
+namespace Bd2Vacuum.GameProbe;
+
+internal sealed class GameReader
+{
+    private readonly Dictionary<string, FieldInfo> fields = new Dictionary<string, FieldInfo>();
+    private readonly List<RaycastResult> hits = new List<RaycastResult>();
+    private UIBase[] objects = Array.Empty<UIBase>();
+    private StorySkipUI[] storyObjects = Array.Empty<StorySkipUI>();
+    private float nextInventory;
+
+    public Observation Capture(Watch watch)
+    {
+        Inventory();
+        var visible = objects.Where(ui => ui != null && ui.gameObject.scene.IsValid() && ui.gameObject.activeInHierarchy).ToArray();
+        var events = EventSystem.current;
+        var module = events == null ? null : events.currentInputModule;
+        var app = Singleton<AppManager>.m_Instance;
+        var state = new Observation
+        {
+            Focused = Application.isFocused, Width = Screen.width, Height = Screen.height,
+            InputModule = module == null ? "" : module.GetType().FullName ?? "",
+            Loading = app == null || app.IsActiveUILoading(),
+            Blocked = IsBlocked(),
+            VisibleUi = visible.Select(ui => ui.GetType().Name).Distinct().OrderBy(name => name, StringComparer.Ordinal).ToArray()
+        };
+        if (watch.Topics.Contains("quest")) state.Quest = ReadQuest();
+        if (watch.Topics.Contains("quicklyQuest")) state.QuicklyQuest = ReadQuicklyQuest(visible.OfType<QuicklyQuestUI>().FirstOrDefault());
+        if (watch.Topics.Contains("battle")) state.Battle = ReadBattle(visible.OfType<BattleResultUI>().FirstOrDefault());
+        foreach (var id in watch.Targets)
+        {
+            var target = Resolve(id);
+            if (target == null || !target.activeInHierarchy) continue;
+            var point = Point(id, target);
+            state.Ui[id] = point == null ? new UiTarget { Clickable = false } :
+                new UiTarget { X = point.Value.x, Y = Screen.height - point.Value.y,
+                    Clickable = !state.Loading && Ready(id, target, point.Value) };
+        }
+        return state;
+    }
+
+    private void Inventory()
+    {
+        if (Time.realtimeSinceStartup < nextInventory) return;
+        objects = Resources.FindObjectsOfTypeAll<UIBase>();
+        storyObjects = Resources.FindObjectsOfTypeAll<StorySkipUI>();
+        nextInventory = Time.realtimeSinceStartup + 0.2f;
+    }
+
+    internal GameObject? Resolve(string id)
+    {
+        Inventory();
+        var quick = Visible<QuicklyQuestUI>();
+        return id switch
+        {
+            "field.quicklyQuest" => Child(GameObjectOf(Visible<GameFieldDefaultUI>()), "Button - QuicklyQuest"),
+            "quicklyQuest.auto" => quick == null ? null : GameObjectOf(Field(quick, "_btnAuto") as Component),
+            "quicklyQuest.battle" => quick == null ? null : GameObjectOf(Field(quick, "_btnBattle") as Component),
+            "quicklyQuest.back" => Child(GameObjectOf(quick), "Button - Back"),
+            "story.skip" => storyObjects.Where(ui => ui != null && ui.gameObject.scene.IsValid() && ui.gameObject.activeInHierarchy)
+                .Select(ui => Child(ui.gameObject, "Button - Skip")).FirstOrDefault(obj => obj != null && obj.activeInHierarchy),
+            "story.skipConfirm" => Child(GameObjectOf(Visible<StorySkipPopupUI>()), "Button - OKSingle"),
+            "reward.close" => Child(GameObjectOf(Visible<RewardReceivePopupUI>()), "Button - background"),
+            "battle.winExit" => Child(GameObjectOf(Visible<BattleResultUI>()), "Button - WinExit"),
+            "battle.auto" => BattleChild("Button - Auto"),
+            _ => throw new InvalidOperationException("未知控件：" + id)
+        };
+    }
+
+    private GameObject? BattleChild(string name)
+    {
+        var battle = BattlePlayManager.ὥὤὫὥὫὦὩὮὬὬὬ;
+        return battle == null ? null : Child(GameObjectOf(Field(battle, "_battleUI") as Component), name);
+    }
+    private T? Visible<T>() where T : UIBase => objects.OfType<T>().FirstOrDefault(ui => ui != null && ui.gameObject.scene.IsValid() && ui.gameObject.activeInHierarchy);
+    // Unity 的已销毁对象通过重载 == 判空；?. 只检查托管引用，不能用于这些生命周期判断。
+    private static GameObject? GameObjectOf(Component? component) => component == null ? null : component.gameObject;
+    private static GameObject? Child(GameObject? owner, string name)
+    {
+        if (owner == null) return null;
+        var transform = owner.GetComponentsInChildren<Transform>(true)
+            .FirstOrDefault(item => item != null && item.name == name && item.gameObject.activeInHierarchy);
+        return GameObjectOf(transform);
+    }
+    private static bool IsVisible(GameObject? obj) => obj != null && obj.activeInHierarchy;
+    internal bool IsBlocked()
+    {
+        var app = Singleton<AppManager>.m_Instance;
+        if (app == null) return true;
+        return IsVisible(GameObjectOf(Field(app, "_indicatorUI") as Component)) ||
+            IsVisible(Field(app, "_uiBlocker") as GameObject);
+    }
+
+    internal Vector2? Point(string id, GameObject target)
+    {
+        // 奖励背景的几何中心被滚动列表占据，使用关闭提示区域作为落点。
+        var anchor = id == "reward.close" ? Child(target, "Text - TouchInfo") : target;
+        if (anchor == null) return null;
+        var rect = anchor.transform as RectTransform;
+        var canvas = anchor.GetComponentInParent<Canvas>();
+        if (rect == null || canvas == null) return null;
+        var world = rect.TransformPoint(rect.rect.center);
+        return RectTransformUtility.WorldToScreenPoint(canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera, world);
+    }
+
+    internal bool Ready(string id, GameObject target, Vector2 point)
+    {
+        if (IsBlocked() || !target.activeInHierarchy || point.x < 0 || point.y < 0 || point.x >= Screen.width || point.y >= Screen.height || EventSystem.current == null) return false;
+        var selectable = target.GetComponent<Selectable>();
+        if (selectable != null && !selectable.IsInteractable()) return false;
+        var onOff = target.GetComponent<ButtonOnOffComponent>();
+        if (onOff != null && !onOff.IsOn()) return false;
+        var quick = Visible<QuicklyQuestUI>();
+        if (id.StartsWith("quicklyQuest.", StringComparison.Ordinal) && quick != null && (bool)Field(quick, "ὮὠὦὥὯὫὯὪὭὯὯ")!) return false;
+        hits.Clear();
+        EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, hits);
+        if (hits.Count == 0 || !(hits[0].gameObject == target || hits[0].gameObject.transform.IsChildOf(target.transform))) return false;
+        if (id != "reward.close") return true;
+        var receiver = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
+        var expected = ExecuteEvents.GetEventHandler<IPointerClickHandler>(target);
+        return expected != null && receiver == expected;
+    }
+
+    internal string? Hit(Vector2 point)
+    {
+        if (EventSystem.current == null) return null;
+        hits.Clear();
+        EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, hits);
+        return hits.Count == 0 ? null : Path(hits[0].gameObject.transform);
+    }
+    internal static string Path(Transform transform)
+    {
+        var parts = new List<string>();
+        for (var item = transform; item != null; item = item.parent) parts.Add(item.name);
+        parts.Reverse(); return string.Join("/", parts);
+    }
+    private QuestState? ReadQuest()
+    {
+        var pack = Singleton<PackManager>.m_Instance;
+        if (pack == null || !pack.m_bInitialized) return null;
+        var quest = pack.GetCurrentPackQuest(ὠὮὫὯὤὪὧὡὣὥὪ.Main);
+        var packId = pack.ὦὧὠὣὭὩὧὨὡὨὣ;
+        var level = ὬὯὦὦὣὣὫὧὭὩὬ.ὢὧὥὪὯὬὦὬὡὤὭ(packId);
+        var dto = quest == null ? null : ὢὯὮὫὫὯὯὤὦὢὬ.ὭὤὯὧὡὭὫὫὢὧὢ(quest.Id);
+        return new QuestState { PackId = packId, Difficulty = level?.QuestLevel ?? quest?.QuestLevel ?? 0,
+            Id = quest?.Id, Complete = level?.IsLevelComplete == true,
+            Kind = dto == null ? null : ((Define_QuestConditionType)dto.ὢὥὢὩὤὧὣὨὢὡὮ).ToString() };
+    }
+    private QuicklyQuestState? ReadQuicklyQuest(QuicklyQuestUI? ui)
+    {
+        if (ui == null) return null;
+        var dto = ui.GetQuestDtoByIndex(ui.ὯὢὨὧὡὣὤὫὫὥὠ);
+        var objective = Field(ui, "_txtQuestTitle") as TMP_Text;
+        return new QuicklyQuestState { SelectedQuestId = dto?.ὡὣὮὪὣὤὡὦὢὭὭ,
+            Difficulty = (int)ui.ὡὪὨὮὦὪὮὥὩὫὧ,
+            Busy = (bool)Field(ui, "ὮὠὦὥὯὫὯὪὭὯὯ")!,
+            Objective = objective == null ? "" : objective.text };
+    }
+    private BattleState? ReadBattle(BattleResultUI? result)
+    {
+        var battle = BattlePlayManager.ὥὤὫὥὫὦὩὮὬὬὬ;
+        if (battle == null) return null;
+        var playing = battle.ὡὧὬὨὦὣὨὭὩὫὬ;
+        return new BattleState { Playing = playing, Started = battle.IsCompleteBattleStart,
+            Auto = playing && battle.GetAutoBattleFlag(), Ended = playing && battle.IsBattleEnd(),
+            Result = playing ? battle.GetBattleResultType().ToString() : null,
+            WinVisible = result != null && IsVisible(Field(result, "_winObject") as GameObject),
+            LoseVisible = result != null && IsVisible(Field(result, "_loseObject") as GameObject) };
+    }
+    private object? Field(object owner, string name)
+    {
+        var key = owner.GetType().FullName + ":" + name;
+        if (!fields.TryGetValue(key, out var field))
+        {
+            for (var type = owner.GetType(); type != null; type = type.BaseType)
+            {
+                field = type.GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                if (field != null) break;
+            }
+            if (field == null) throw new MissingFieldException(owner.GetType().FullName, name);
+            fields.Add(key, field);
+        }
+        return field.GetValue(owner);
+    }
+}

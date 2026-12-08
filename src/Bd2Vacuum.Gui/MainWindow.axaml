@@ -1,0 +1,159 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Bd2Vacuum.Gui" xmlns:core="using:Bd2Vacuum"
+        x:Class="Bd2Vacuum.Gui.MainWindow" x:DataType="local:MainViewModel"
+        Title="棕色吸尘器 · Bd2Vacuum" Width="1320" Height="880" MinWidth="1100" MinHeight="760"
+        Background="{StaticResource Canvas}" WindowStartupLocation="CenterScreen">
+  <Grid RowDefinitions="Auto,*" Margin="22" RowSpacing="18">
+    <Grid ColumnDefinitions="48,*" ColumnSpacing="18">
+          <Border Background="#805738" CornerRadius="9" Width="48" Height="48">
+            <Path Data="M 8,26 L 27,7 M 20,7 L 27,7 L 27,14 M 4,23 L 12,31 L 17,26 L 9,18 Z"
+                  Stroke="White" StrokeThickness="2" Width="32" Height="34" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+            <TextBlock Text="棕色吸尘器" FontSize="19" FontWeight="SemiBold" />
+            <TextBlock Text="Bd2Vacuum 0.2.3" Classes="caption" />
+          </StackPanel>
+    </Grid>
+    <Grid Grid.Row="1" ColumnDefinitions="280,*" ColumnSpacing="18">
+    <Border Classes="sidebar" Background="#172C29" CornerRadius="12" Padding="20">
+      <Border.Resources>
+        <ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceInclude Source="/SidebarResources.axaml" /></ResourceDictionary.MergedDictionaries></ResourceDictionary>
+      </Border.Resources>
+      <Grid RowDefinitions="*,Auto" RowSpacing="16">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="18">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="游戏连接" Foreground="#C2D7CF" FontWeight="SemiBold" />
+            <TextBlock Grid.Column="1" Text="{Binding ConnectionStatus}" Foreground="#B7CEC2" FontSize="12" />
+          </Grid>
+          <ComboBox x:Name="GameSelector" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}"
+                    IsEnabled="{Binding CanConnect}" HorizontalAlignment="Stretch" PlaceholderText="选择游戏进程">
+            <ComboBox.ItemTemplate><DataTemplate x:DataType="core:GameProcess"><TextBlock Text="{Binding Label}" Foreground="#203D33" FontSize="12" /></DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Button Content="刷新" Command="{Binding RefreshCommand}" IsEnabled="{Binding CanConnect}" HorizontalAlignment="Stretch" />
+            <Button Grid.Column="1" Classes="primary" Content="连接" Command="{Binding ConnectCommand}" IsVisible="{Binding !Connected}" IsEnabled="{Binding CanConnect}" HorizontalAlignment="Stretch" />
+            <Button Grid.Column="1" Content="断开" Command="{Binding DisconnectCommand}" IsVisible="{Binding Connected}" HorizontalAlignment="Stretch" />
+          </Grid>
+        </StackPanel>
+        <Border Height="1" Background="#3C574D" />
+        <StackPanel x:Name="InstallPanel" Spacing="10">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <TextBlock Text="安装探针" Foreground="#C2D7CF" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="选择目录" Click="PickGameDirectory" IsEnabled="{Binding CanConnect}" Padding="8,5" MinHeight="30" />
+          </Grid>
+          <TextBox x:Name="GameDirectoryBox" Text="{Binding GameDirectory}" IsEnabled="{Binding CanConnect}" FontSize="12"
+                   TextWrapping="Wrap" PlaceholderText="游戏安装目录" ToolTip.Tip="{Binding GameDirectory}" />
+          <TextBlock Text="{Binding ProbeVersionText}" Foreground="#E4EEE9" FontSize="12" LineHeight="20"
+                     ToolTip.Tip="游戏内版本为游戏目录中已安装的探针版本；运行中版本可在 Debug 查看" />
+          <Button x:Name="InstallButton" Content="安装 / 更新探针" Command="{Binding InstallCommand}" IsEnabled="{Binding CanConnect}"
+                  ToolTip.Tip="安装或更新后需重新启动游戏" HorizontalAlignment="Stretch" />
+          <Button x:Name="InstallBepInExButton" Content="安装 BepInEx" Command="{Binding InstallBepInExCommand}" IsEnabled="{Binding CanConnect}"
+                  HorizontalAlignment="Stretch" />
+        </StackPanel>
+        <Border Height="1" Background="#3C574D" />
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="当前任务" Foreground="#C2D7CF" FontWeight="SemiBold" />
+            <TextBlock Grid.Column="1" Text="{Binding Phase}" Foreground="#B7CEC2" FontSize="12" />
+          </Grid>
+          <ComboBox x:Name="RoutineSelector" ItemsSource="{Binding Routines}" SelectedItem="{Binding SelectedRoutine}" IsEnabled="{Binding IsIdle}" HorizontalAlignment="Stretch">
+            <ComboBox.ItemTemplate><DataTemplate x:DataType="local:RoutineItem"><TextBlock Text="{Binding Name}" Foreground="#203D33" /></DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+          <Button Classes="primary" Content="开始执行" Command="{Binding StartCommand}" IsEnabled="{Binding CanStart}" HorizontalAlignment="Stretch" />
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Button Content="{Binding PauseLabel}" Command="{Binding PauseCommand}" IsEnabled="{Binding IsRunning}" HorizontalAlignment="Stretch" />
+            <Button Grid.Column="1" Content="停止" Command="{Binding StopCommand}" IsEnabled="{Binding IsRunning}" HorizontalAlignment="Stretch" />
+          </Grid>
+          <TextBlock Text="{Binding Message}" Foreground="#E4EEE9" TextWrapping="Wrap" MaxHeight="92" ToolTip.Tip="{Binding Message}" LineHeight="22" />
+        </StackPanel>
+        </StackPanel>
+        </ScrollViewer>
+        <Button Grid.Row="1" Content="释放输入" Command="{Binding ReleaseCommand}" IsEnabled="{Binding Connected}"
+                ToolTip.Tip="停止任务并释放游戏中的鼠标和按键" HorizontalAlignment="Stretch" />
+      </Grid>
+    </Border>
+
+    <TabControl Grid.Column="1" x:Name="MainTabs" Padding="0,16,0,0">
+      <TabItem Header="状态与任务">
+        <Border Classes="card">
+          <Grid RowDefinitions="Auto,*" RowSpacing="14">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Spacing="4">
+                <TextBlock Classes="title" Text="{Binding SelectedRoutine.Name}" />
+                <TextBlock Classes="caption" Text="{Binding CurrentStateName}" />
+              </StackPanel>
+              <Button Grid.Column="1" Content="编辑" Click="EditRoutine" IsEnabled="{Binding IsIdle}" VerticalAlignment="Center" />
+            </Grid>
+            <Viewbox Grid.Row="1" Stretch="Uniform" StretchDirection="DownOnly">
+              <local:RoutineGraph x:Name="FlowGraph" Definition="{Binding Definition}" CurrentState="{Binding CurrentStateId}" AutomationProperties.Name="任务状态流转图" />
+            </Viewbox>
+          </Grid>
+        </Border>
+
+      </TabItem>
+      <TabItem Header="Debug">
+        <TabControl x:Name="DebugTabs" Padding="0,14,0,0">
+          <TabItem Header="实时状态">
+            <Grid RowDefinitions="Auto,*" RowSpacing="14">
+              <Border Classes="card">
+                <StackPanel Spacing="10">
+                  <TextBlock Classes="title" Text="游戏状态" />
+                  <TextBlock Text="{Binding ConnectionText}" Classes="caption" />
+                  <TextBlock Text="{Binding StateText}" TextWrapping="Wrap" LineHeight="23" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Row="1" Classes="card">
+                <Grid RowDefinitions="Auto,*" RowSpacing="12">
+                  <TextBlock Classes="title" Text="观测报文" />
+                  <TextBox Grid.Row="1" Classes="code" Text="{Binding RawState}" IsReadOnly="True" PlaceholderText="尚无观测" />
+                </Grid>
+              </Border>
+            </Grid>
+          </TabItem>
+          <TabItem Header="历史报文">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <CheckBox Content="暂停更新" IsChecked="{Binding MonitorPaused}" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="清空" Command="{Binding ClearPacketsCommand}" />
+                <Button Grid.Column="2" Content="打开会话目录" Command="{Binding OpenLogsCommand}" />
+              </Grid>
+              <Grid Grid.Row="1" ColumnDefinitions="270,*" ColumnSpacing="12">
+                <ListBox ItemsSource="{Binding Packets}" SelectedItem="{Binding SelectedPacket}" ToolTip.Tip="显示最近 300 条，完整记录保存在会话文件">
+                  <ListBox.ItemTemplate><DataTemplate x:DataType="local:TrafficItem"><TextBlock Text="{Binding Summary}" FontFamily="Consolas" FontSize="12" /></DataTemplate></ListBox.ItemTemplate>
+                </ListBox>
+                <TextBox Grid.Column="1" Classes="code" Text="{Binding PacketText}" IsReadOnly="True" PlaceholderText="选择报文" />
+              </Grid>
+              <SelectableTextBlock Grid.Row="2" Text="{Binding LogPath}" FontSize="11" TextWrapping="Wrap" />
+            </Grid>
+          </TabItem>
+          <TabItem Header="控件点击测试">
+            <Grid RowDefinitions="*,Auto" RowSpacing="14">
+              <Border Classes="card">
+                <Grid RowDefinitions="Auto,*" RowSpacing="14">
+                  <Grid ColumnDefinitions="*,150,105" Margin="8,0" ColumnSpacing="10">
+                    <TextBlock Classes="caption" Text="控件" /><TextBlock Grid.Column="1" Classes="caption" Text="状态" /><TextBlock Grid.Column="2" Classes="caption" Text="位置" />
+                  </Grid>
+                  <ListBox x:Name="ClickTestTargets" Grid.Row="1" ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}" BorderThickness="0">
+                    <ListBox.ItemTemplate><DataTemplate x:DataType="local:TargetItem">
+                      <Grid ColumnDefinitions="*,150,105" ColumnSpacing="10" Margin="2,8">
+                        <TextBlock Text="{Binding Id}" /><TextBlock Grid.Column="1" Text="{Binding State}" /><TextBlock Grid.Column="2" Text="{Binding Point}" FontFamily="Consolas" />
+                      </Grid>
+                    </DataTemplate></ListBox.ItemTemplate>
+                  </ListBox>
+                </Grid>
+              </Border>
+              <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10">
+                <Button Classes="primary" Content="点击所选控件" Command="{Binding TestClickCommand}" IsEnabled="{Binding CanTest}" />
+                <Button Content="发送 Escape" Command="{Binding TestKeyCommand}" IsEnabled="{Binding CanTest}" />
+              </StackPanel>
+            </Grid>
+          </TabItem>
+        </TabControl>
+
+      </TabItem>
+    </TabControl>
+    </Grid>
+  </Grid>
+</Window>

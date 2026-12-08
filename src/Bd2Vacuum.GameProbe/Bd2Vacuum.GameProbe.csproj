@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <Version>0.2.0</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GameManagedDirectory>$(GameDirectory)/BrownDust II_Data/Managed</GameManagedDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/Protocol.cs" Link="Protocol.cs" />
+    <Reference Include="BepInEx" HintPath="$(BepInExDirectory)/BepInEx/core/BepInEx.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(BepInExDirectory)/BepInEx/core/0Harmony.dll" Private="false" />
+    <Reference Include="Assembly-CSharp" HintPath="$(GameManagedDirectory)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="Assembly-CSharp-firstpass" HintPath="$(GameManagedDirectory)/Assembly-CSharp-firstpass.dll" Private="false" />
+    <Reference Include="Google.Protobuf" HintPath="$(GameManagedDirectory)/Google.Protobuf.dll" Private="false" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(GameManagedDirectory)/Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(GameManagedDirectory)/UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(GameManagedDirectory)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.InputLegacyModule" HintPath="$(GameManagedDirectory)/UnityEngine.InputLegacyModule.dll" Private="false" />
+    <Reference Include="UnityEngine.UI" HintPath="$(GameManagedDirectory)/UnityEngine.UI.dll" Private="false" />
+    <Reference Include="UnityEngine.UIModule" HintPath="$(GameManagedDirectory)/UnityEngine.UIModule.dll" Private="false" />
+    <Reference Include="Unity.InputSystem" HintPath="$(GameManagedDirectory)/Unity.InputSystem.dll" Private="false" />
+    <Reference Include="Unity.TextMeshPro" HintPath="$(GameManagedDirectory)/Unity.TextMeshPro.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="ValidateReferences" BeforeTargets="ResolveReferences">
+    <Error Condition="'$(GameDirectory)' == ''" Text="请复制仓库根目录 Directory.Build.local.props.example 为 Directory.Build.local.props，填写 GameDirectory；也可通过 -p:GameDirectory 指定游戏安装目录。" />
+    <Error Condition="'$(GameDirectory)' != '' and !Exists('$(GameManagedDirectory)/Assembly-CSharp.dll')" Text="GameDirectory 未指向有效游戏目录，缺少 $(GameManagedDirectory)/Assembly-CSharp.dll。" />
+    <Error Condition="!Exists('$(BepInExDirectory)/BepInEx/core/BepInEx.dll')" Text="未找到 BepInEx 编译引用。请在仓库根目录运行 dotnet run --project tools/Bd2Vacuum.Build -- --prepare-dependencies，再重新加载 IDE 项目。" />
+  </Target>
+</Project>

@@ -1,0 +1,126 @@
+using System;
+using System.Collections.Generic;
+
+namespace Bd2Vacuum.Protocol;
+
+public static class ProtocolVersion
+{
+    public const int Current = 2;
+}
+
+// 桌面端与 Unity 插件共享模型，序列化分别使用源生成 System.Text.Json 和游戏自带 Newtonsoft.Json。
+public sealed class Packet
+{
+    public int Version { get; set; } = ProtocolVersion.Current;
+    public string Type { get; set; } = "";
+    public long Id { get; set; }
+    public Hello? Hello { get; set; }
+    public Watch? Watch { get; set; }
+    public Observation? State { get; set; }
+    public InputCommand? Command { get; set; }
+    public InputResult? Result { get; set; }
+    public InputRecord? Input { get; set; }
+    public string? Error { get; set; }
+}
+
+public sealed class Hello
+{
+    public int ProcessId { get; set; }
+    public string PluginVersion { get; set; } = "";
+    public string GameMvid { get; set; } = "";
+    public string InputSystemVersion { get; set; } = "";
+}
+
+public sealed class Watch
+{
+    public string[] Topics { get; set; } = Array.Empty<string>();
+    public string[] Targets { get; set; } = Array.Empty<string>();
+}
+
+public sealed class Observation
+{
+    public long Sequence { get; set; }
+    public long UtcTicks { get; set; }
+    public int Frame { get; set; }
+    public bool Focused { get; set; }
+    public bool Loading { get; set; }
+    public bool Blocked { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public string InputModule { get; set; } = "";
+    public bool InputActive { get; set; }
+    public bool VirtualMouseBound { get; set; }
+    public bool VirtualKeyboardBound { get; set; }
+    public string[] VisibleUi { get; set; } = Array.Empty<string>();
+    public QuestState? Quest { get; set; }
+    public QuicklyQuestState? QuicklyQuest { get; set; }
+    public BattleState? Battle { get; set; }
+    public Dictionary<string, UiTarget> Ui { get; set; } = new Dictionary<string, UiTarget>();
+}
+
+public sealed class QuestState
+{
+    public int PackId { get; set; }
+    public int Difficulty { get; set; }
+    public int? Id { get; set; }
+    public string? Kind { get; set; }
+    public bool Complete { get; set; }
+}
+
+public sealed class QuicklyQuestState
+{
+    public int? SelectedQuestId { get; set; }
+    public int Difficulty { get; set; }
+    public bool Busy { get; set; }
+    public string Objective { get; set; } = "";
+}
+
+public sealed class BattleState
+{
+    public bool Playing { get; set; }
+    public bool Started { get; set; }
+    public bool Auto { get; set; }
+    public bool Ended { get; set; }
+    public string? Result { get; set; }
+    public bool WinVisible { get; set; }
+    public bool LoseVisible { get; set; }
+}
+
+public sealed class UiTarget
+{
+    public bool Clickable { get; set; }
+    // Unity 渲染区域物理像素，左上原点。输入端转换为 Unity 左下原点。
+    public float X { get; set; }
+    public float Y { get; set; }
+}
+
+public sealed class InputCommand
+{
+    public string Kind { get; set; } = "";
+    public string? Target { get; set; }
+    public string? Key { get; set; }
+    public int HoldMs { get; set; } = 150;
+    public int Width { get; set; }
+    public int Height { get; set; }
+}
+
+public sealed class InputResult
+{
+    public bool Success { get; set; }
+    public bool Interrupted { get; set; }
+    public long AfterSequence { get; set; }
+    public string? Error { get; set; }
+}
+
+public sealed class InputRecord
+{
+    public long Sequence { get; set; }
+    public long UtcTicks { get; set; }
+    public int Frame { get; set; }
+    public string Source { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public string? Target { get; set; }
+    public float X { get; set; }
+    public float Y { get; set; }
+    public long CommandId { get; set; }
+}
