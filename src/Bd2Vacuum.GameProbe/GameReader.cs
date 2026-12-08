@@ -151,9 +151,11 @@ internal sealed class GameReader
         if (pack == null || !pack.m_bInitialized) return null;
         var quest = pack.GetCurrentPackQuest(ὠὮὫὯὤὪὧὡὣὥὪ.Main);
         var packId = pack.ὦὧὠὣὭὩὧὨὡὨὣ;
-        var level = ὬὯὦὦὣὣὫὧὭὩὬ.ὢὧὥὪὯὬὦὬὡὤὭ(packId);
+        // 新难度的首个任务尚未完成时，进度记录可能仍停留在上一难度。
+        var level = quest == null ? ὬὯὦὦὣὣὫὧὭὩὬ.ὢὧὥὪὯὬὦὬὡὤὭ(packId) :
+            ὬὯὦὦὣὣὫὧὭὩὬ.ὭὨὬὬὭὬὬὥὣὯὤ(packId, quest.QuestLevel);
         var dto = quest == null ? null : ὢὯὮὫὫὯὯὤὦὢὬ.ὭὤὯὧὡὭὫὫὢὧὢ(quest.Id);
-        return new QuestState { PackId = packId, Difficulty = level?.QuestLevel ?? quest?.QuestLevel ?? 0,
+        return new QuestState { PackId = packId, Difficulty = quest?.QuestLevel ?? level?.QuestLevel ?? 0,
             Id = quest?.Id, Complete = level?.IsLevelComplete == true,
             Kind = dto == null ? null : ((Define_QuestConditionType)dto.ὢὥὢὩὤὧὣὨὢὡὮ).ToString() };
     }

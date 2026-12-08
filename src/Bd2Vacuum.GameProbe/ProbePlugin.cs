@@ -6,10 +6,11 @@ using UnityEngine;
 
 namespace Bd2Vacuum.GameProbe;
 
-[BepInPlugin(PluginId, "棕色吸尘器", "0.2.0")]
+[BepInPlugin(PluginId, "棕色吸尘器", PluginVersion)]
 public sealed class ProbePlugin : BaseUnityPlugin
 {
     public const string PluginId = "io.github.bd2vacuum.gameprobe";
+    private const string PluginVersion = "0.2.1";
     private readonly GameReader reader = new GameReader();
     private PipeHost? host;
     private UnityInput? input;
@@ -62,7 +63,7 @@ public sealed class ProbePlugin : BaseUnityPlugin
                 case "connected":
                     input!.Release(); watch = new Watch(); lastHeartbeat = Time.realtimeSinceStartup;
                     host!.Send(new Packet { Type = "hello", Hello = new Hello { ProcessId = Process.GetCurrentProcess().Id,
-                        PluginVersion = "0.2.0", GameMvid = typeof(PackManager).Assembly.ManifestModule.ModuleVersionId.ToString("D"),
+                        PluginVersion = PluginVersion, GameMvid = typeof(PackManager).Assembly.ManifestModule.ModuleVersionId.ToString("D"),
                         InputSystemVersion = typeof(UnityEngine.InputSystem.InputSystem).Assembly.GetName().Version.ToString() } });
                     break;
                 case "disconnected": input!.Release(); break;

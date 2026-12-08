@@ -39,6 +39,21 @@ Check("启动时能打开探索入口", () =>
     s.State.QuicklyQuest = new() { SelectedQuestId = 1 }; s.Show("quicklyQuest.auto");
     s.WaitState("exploration");
 });
+Check("困难和超难首个任务可直接启动并继续推进", () =>
+{
+    foreach (var difficulty in new[] { 1, 2 })
+    {
+        var s = New();
+        s.State.Quest = new() { PackId = 4, Difficulty = difficulty, Id = 1, Complete = false };
+        s.State.QuicklyQuest = new() { Difficulty = difficulty, SelectedQuestId = 1 };
+        s.Show("quicklyQuest.auto"); s.ExpectAction("quicklyQuest.auto"); s.Complete();
+        s.State.QuicklyQuest.Busy = true; s.WaitState("story");
+        s.State.Quest.Id = 2; s.State.QuicklyQuest.SelectedQuestId = 2;
+        s.State.QuicklyQuest.Busy = false; s.Show("quicklyQuest.battle");
+        s.WaitState("exploration"); s.ExpectAction("quicklyQuest.battle");
+        Assert(!s.Machine.Finished, "首个任务后错误结束推进");
+    }
+});
 Check("探索页选中旧任务时等待", () =>
 {
     var s = New(); s.State.QuicklyQuest!.SelectedQuestId = 4; s.Show("quicklyQuest.battle"); s.Pump(15);
@@ -46,8 +61,10 @@ Check("探索页选中旧任务时等待", () =>
 });
 Check("页面难度不一致时等待", () =>
 {
-    var s = New(); s.State.QuicklyQuest!.Difficulty = 2; s.Show("quicklyQuest.auto"); s.Pump(15);
+    var s = New(); s.State.Quest!.Difficulty = 2;
+    s.State.QuicklyQuest!.Difficulty = 1; s.Show("quicklyQuest.auto"); s.Pump(15);
     Assert(s.Actions.Count == 0, "难度未对齐仍点击");
+    s.State.QuicklyQuest.Difficulty = 2; s.ExpectAction("quicklyQuest.auto");
 });
 Check("剧情推进中不重复点击自动按钮", () =>
 {
@@ -136,8 +153,12 @@ Check("任务为空不判定完成", () =>
 });
 Check("明确难度完成才结束", () =>
 {
-    var s = New(); s.State.Quest!.Complete = true; s.WaitState("completed");
-    Assert(s.Machine.Status.Phase == "completed", "明确完成未结束");
+    foreach (var difficulty in new[] { 1, 2 })
+    {
+        var s = New(); s.State.Quest!.Difficulty = difficulty; s.State.Quest.Complete = true;
+        s.State.QuicklyQuest!.Difficulty = difficulty; s.Show("quicklyQuest.auto"); s.WaitState("completed");
+        Assert(s.Machine.Status.Phase == "completed" && s.Actions.Count == 0, "明确完成后仍推进任务");
+    }
 });
 Check("回执之前的观测不能确认动作，暂停也不回退序号", () =>
 {
