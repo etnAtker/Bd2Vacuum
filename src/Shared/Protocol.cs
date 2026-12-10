@@ -55,6 +55,8 @@ public sealed class Observation
     public QuestState? Quest { get; set; }
     public QuicklyQuestState? QuicklyQuest { get; set; }
     public BattleState? Battle { get; set; }
+    public EquipmentCollectionState? EquipmentCollection { get; set; }
+    public EquipmentCraftingState? EquipmentCrafting { get; set; }
     public Dictionary<string, UiTarget> Ui { get; set; } = new Dictionary<string, UiTarget>();
 }
 
@@ -86,6 +88,60 @@ public sealed class BattleState
     public bool LoseVisible { get; set; }
 }
 
+public sealed class EquipmentCollectionState
+{
+    public EquipmentCollectionEntry[] Entries { get; set; } = Array.Empty<EquipmentCollectionEntry>();
+}
+
+public sealed class EquipmentCollectionEntry
+{
+    public int CollectionId { get; set; }
+    public int GroupId { get; set; }
+    public int EquipmentId { get; set; }
+    public string Name { get; set; } = "";
+    public int Grade { get; set; }
+    public int Quality { get; set; }
+    public bool Collected { get; set; }
+}
+
+public sealed class EquipmentCraftingState
+{
+    public bool SelectVisible { get; set; }
+    public bool DetailVisible { get; set; }
+    public bool Busy { get; set; }
+    public int? SelectedRecipeId { get; set; }
+    public int Quantity { get; set; }
+    public int MaxQuantity { get; set; }
+    public int? CharacterId { get; set; }
+    public int? TalentLevel { get; set; }
+    public long Catalyst { get; set; }
+    public string CatalystName { get; set; } = "";
+    public int EquipmentCount { get; set; }
+    public int EquipmentCapacity { get; set; }
+    public int[] ListedRecipeIds { get; set; } = Array.Empty<int>();
+    public EquipmentCraftRecipe[] Recipes { get; set; } = Array.Empty<EquipmentCraftRecipe>();
+}
+
+public sealed class EquipmentCraftRecipe
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public int TalentLevel { get; set; }
+    public int SortOrder { get; set; }
+    public int? CatalystCost { get; set; }
+    public int[] EquipmentIds { get; set; } = Array.Empty<int>();
+    public EquipmentCraftMaterial[] Materials { get; set; } = Array.Empty<EquipmentCraftMaterial>();
+}
+
+public sealed class EquipmentCraftMaterial
+{
+    public int Type { get; set; }
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public int Required { get; set; }
+    public int Owned { get; set; }
+}
+
 public sealed class UiTarget
 {
     public bool Clickable { get; set; }
@@ -99,6 +155,7 @@ public sealed class InputCommand
     public string Kind { get; set; } = "";
     public string? Target { get; set; }
     public string? Key { get; set; }
+    public float DragY { get; set; }
     public int HoldMs { get; set; } = 150;
     public int Width { get; set; }
     public int Height { get; set; }

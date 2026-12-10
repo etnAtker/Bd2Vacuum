@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Bd2Vacuum.Gui" x:Class="Bd2Vacuum.Gui.EquipmentCollectionPanel"
+             x:DataType="local:EquipmentCollectionPanelModel">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Spacing="16" Margin="12,0">
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <TextBlock Text="等待装备收藏数据" IsVisible="{Binding !HasData}" FontSize="17" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding Summary}" IsVisible="{Binding HasData}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" Classes="caption" TextWrapping="Wrap" />
+          <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,*" RowSpacing="12" ColumnSpacing="24">
+            <StackPanel Spacing="6">
+              <TextBlock Text="剩余制造件数 · 期望" Classes="caption" />
+              <TextBlock Text="{Binding ExpectedCrafts}" FontSize="26" FontWeight="SemiBold" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="6">
+              <TextBlock Text="{Binding CraftsQuantileLabel}" Classes="caption" />
+              <TextBlock Text="{Binding CraftsQuantile}" FontSize="26" FontWeight="SemiBold" />
+            </StackPanel>
+            <StackPanel Grid.Row="1" Spacing="6">
+              <TextBlock Text="剩余制造次数 · 期望" Classes="caption" />
+              <TextBlock Text="{Binding ExpectedBatches}" FontSize="26" FontWeight="SemiBold" />
+            </StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+              <TextBlock Text="{Binding BatchesQuantileLabel}" Classes="caption" />
+              <TextBlock Text="{Binding BatchesQuantile}" FontSize="26" FontWeight="SemiBold" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Text="{Binding BatchSummary}" IsVisible="{Binding HasBatchSummary}" Classes="caption" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="材料消耗预估" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button x:Name="EquipmentMaterialsToggle" Grid.Column="1" Content="{Binding MaterialsToggleLabel}" Click="ToggleMaterials"
+                    Padding="12,4" MinHeight="30" />
+          </Grid>
+        <StackPanel x:Name="EquipmentMaterialsContent" Spacing="12" IsVisible="{Binding MaterialsExpanded}">
+          <Grid ColumnDefinitions="*,120,120,120">
+            <TextBlock Text="材料" Classes="caption" /><TextBlock Grid.Column="1" Text="期望" Classes="caption" />
+            <TextBlock Grid.Column="2" Text="{Binding QuantileLabel}" Classes="caption" /><TextBlock Grid.Column="3" Text="持有" Classes="caption" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Materials}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:EquipmentMaterialRow">
+                <Grid ColumnDefinitions="*,120,120,120" Margin="0,5">
+                  <TextBlock Text="{Binding Name}" /><TextBlock Grid.Column="1" Text="{Binding Expected}" Foreground="{Binding ExpectedColor}" />
+                  <TextBlock Grid.Column="2" Text="{Binding Quantile}" Foreground="{Binding QuantileColor}" />
+                  <TextBlock Grid.Column="3" Text="{Binding Owned}" Foreground="{Binding OwnedColor}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+        </StackPanel>
+      </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,48,64,64,64,64" Margin="8,0">
+            <TextBlock Text="装备" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="等级" Classes="caption" />
+            <TextBlock Grid.Column="2" Text="一般" Classes="caption" /><TextBlock Grid.Column="3" Text="高级" Classes="caption" />
+            <TextBlock Grid.Column="4" Text="顶级" Classes="caption" /><TextBlock Grid.Column="5" Text="传说" Classes="caption" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Equipment}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:EquipmentCollectionRow">
+                <Border Background="{Binding Background}" CornerRadius="6" Padding="8,7" Margin="0,2">
+                <Grid ColumnDefinitions="*,48,64,64,64,64">
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="{Binding NameWeight}" /><TextBlock Grid.Column="1" Text="{Binding Grade}" />
+                  <TextBlock Grid.Column="2" Text="{Binding Normal.Symbol}" Foreground="{Binding Normal.Color}" FontWeight="Bold" ToolTip.Tip="{Binding Normal.Label}" AutomationProperties.Name="{Binding Normal.Label}" />
+                  <TextBlock Grid.Column="3" Text="{Binding Advanced.Symbol}" Foreground="{Binding Advanced.Color}" FontWeight="Bold" ToolTip.Tip="{Binding Advanced.Label}" AutomationProperties.Name="{Binding Advanced.Label}" />
+                  <TextBlock Grid.Column="4" Text="{Binding Superior.Symbol}" Foreground="{Binding Superior.Color}" FontWeight="Bold" ToolTip.Tip="{Binding Superior.Label}" AutomationProperties.Name="{Binding Superior.Label}" />
+                  <TextBlock Grid.Column="5" Text="{Binding Legendary.Symbol}" Foreground="{Binding Legendary.Color}" FontWeight="Bold" ToolTip.Tip="{Binding Legendary.Label}" AutomationProperties.Name="{Binding Legendary.Label}" />
+                </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

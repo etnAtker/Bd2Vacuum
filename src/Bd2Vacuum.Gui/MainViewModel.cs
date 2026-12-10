@@ -13,6 +13,7 @@ public sealed record SettingsTab(string Name, object Content);
 public abstract class RoutinePanelModel : ObservableObject
 {
     public abstract void UpdateStatus(RoutineStatus? status);
+    public virtual void UpdateObservation(Observation? observation) { }
 }
 public sealed record TargetItem(string Id, string State, string Point, bool Clickable);
 public sealed record TrafficItem(string Time, string Direction, string Type, string Json)
@@ -57,6 +58,7 @@ public sealed class MainViewModel : ObservableObject
     public ObservableCollection<SettingsTab> SettingsTabs { get; } = [];
     public ExecutionSettings ExecutionDraft { get; }
     public MainStorySettings MainStoryDraft { get; }
+    public EquipmentCollectionSettings EquipmentCollectionDraft { get; }
     private string settingsFeedback = "";
     public string SettingsFeedback { get => settingsFeedback; private set => Set(ref settingsFeedback, value); }
     public string ConnectionText { get => connectionText; private set => Set(ref connectionText, value); }
@@ -83,6 +85,7 @@ public sealed class MainViewModel : ObservableObject
         {
             if (!Set(ref selectedRoutine, value)) return;
             value?.Panel.UpdateStatus(null);
+            value?.Panel.UpdateObservation(null);
             Notify(nameof(CurrentPanel)); Notify(nameof(CanStart));
             _ = ObserveSelectedRoutineAsync();
         }
@@ -111,6 +114,7 @@ public sealed class MainViewModel : ObservableObject
         settings = AppSettings.Load(this.settingsFile);
         ExecutionDraft = settings.Execution with { };
         MainStoryDraft = settings.MainStory with { };
+        EquipmentCollectionDraft = settings.EquipmentCollection with { };
         RefreshCommand = Command(() => { RefreshGames(); return Task.CompletedTask; });
         ConnectCommand = Command(ConnectAsync); DisconnectCommand = Command(DisconnectAsync);
         InstallCommand = Command(async () =>
@@ -150,6 +154,8 @@ public sealed class MainViewModel : ObservableObject
     {
         SettingsTabs.Add(new("通用配置", ExecutionDraft));
         RegisterRoutine(new("自动主线探索", () => new MainStoryRoutine(settings.MainStory with { }), new MainStoryPanelModel(), MainStoryDraft));
+        RegisterRoutine(new("珍藏集装备补缺", () => new EquipmentCollectionRoutine(settings.EquipmentCollection),
+            new EquipmentCollectionPanelModel(settings.EquipmentCollection), EquipmentCollectionDraft));
         SelectedRoutine = Routines.FirstOrDefault();
         RefreshGames(); RefreshProbeVersions(); timer.Start();
     }
@@ -180,15 +186,21 @@ public sealed class MainViewModel : ObservableObject
     }
     public Task SaveSettingsAsync()
     {
-        ExecutionDraft.Validate(); MainStoryDraft.Validate();
+        ExecutionDraft.Validate(); MainStoryDraft.Validate(); EquipmentCollectionDraft.Validate();
         var updated = new AppSettings
         {
             GameDirectory = GameDirectory,
-            Execution = ExecutionDraft with { }, MainStory = MainStoryDraft with { }
+            Execution = ExecutionDraft with { }, MainStory = MainStoryDraft with { }, EquipmentCollection = EquipmentCollectionDraft with { }
         };
         updated.Save(settingsFile); settings = updated;
+        if (!IsRunning) UpdateEquipmentPanelSettings();
         SettingsFeedback = "配置已保存，下次开始执行时生效";
         return Task.CompletedTask;
+    }
+    private void UpdateEquipmentPanelSettings()
+    {
+        foreach (var panel in Routines.Select(item => item.Panel).OfType<EquipmentCollectionPanelModel>())
+            panel.UpdateSettings(settings.EquipmentCollection);
     }
     public async Task ConnectAsync()
     {
@@ -240,6 +252,7 @@ public sealed class MainViewModel : ObservableObject
         Notify(nameof(CanStart)); Notify(nameof(CanTest));
         ConnectionText = probeDetails;
         lastSequence = state.Sequence;
+        CurrentPanel?.UpdateObservation(state);
         StateText = $"章节 {state.Quest?.PackId.ToString() ?? "—"}  /  难度 {state.Quest?.Difficulty.ToString() ?? "—"}  /  任务 {state.Quest?.Id?.ToString() ?? "—"}\n" +
             (state.QuicklyQuest?.Objective ?? state.Quest?.Kind ?? "暂无任务页面") + "\n" +
             $"加载：{state.Loading}   等待遮罩：{state.Blocked}   前台：{state.Focused}   剧情推进：{state.QuicklyQuest?.Busy.ToString() ?? "—"}\n" +
@@ -262,7 +275,7 @@ public sealed class MainViewModel : ObservableObject
         activeRunner.Updated += status => Dispatcher.UIThread.Post(() => ShowRoutineStatus(status, activeRunner.Paused));
         SelectedRoutine.Panel.UpdateStatus(null);
         try { running = runner.RunAsync(routine, settings.Execution, execution.Token); await running; }
-        finally { IsRunning = false; SelectedRoutine.Panel.UpdateStatus(null); execution.Dispose(); execution = null; runner = null; running = null; Notify(nameof(PauseLabel)); }
+        finally { IsRunning = false; SelectedRoutine.Panel.UpdateStatus(null); UpdateEquipmentPanelSettings(); execution.Dispose(); execution = null; runner = null; running = null; Notify(nameof(PauseLabel)); }
     }
     internal void ShowRoutineStatus(RoutineStatus status, bool paused = false)
     {
@@ -297,6 +310,7 @@ public sealed class MainViewModel : ObservableObject
         lock (journalGate) { journal?.Dispose(); journal = null; }
         Connected = false; LoadedVersion = "未连接"; ConnectionText = "未连接探针"; lastSequence = -1;
         Targets.Clear(); StateText = "等待游戏观测"; RawState = "";
+        CurrentPanel?.UpdateObservation(null);
     }
     public async Task ShutdownAsync() { timer.Stop(); await DisconnectAsync(); settings.Save(this.settingsFile); }
     public void Report(Exception error) { Message = error.Message; Phase = "需要处理"; }

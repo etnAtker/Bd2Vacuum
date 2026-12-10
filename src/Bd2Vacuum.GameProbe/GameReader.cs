@@ -12,7 +12,7 @@ using gamfs;
 
 namespace Bd2Vacuum.GameProbe;
 
-internal sealed class GameReader
+internal sealed partial class GameReader
 {
     private readonly Dictionary<string, FieldInfo> fields = new Dictionary<string, FieldInfo>();
     private readonly List<RaycastResult> hits = new List<RaycastResult>();
@@ -38,7 +38,17 @@ internal sealed class GameReader
         if (watch.Topics.Contains("quest")) state.Quest = ReadQuest();
         if (watch.Topics.Contains("quicklyQuest")) state.QuicklyQuest = ReadQuicklyQuest(visible.OfType<QuicklyQuestUI>().FirstOrDefault());
         if (watch.Topics.Contains("battle")) state.Battle = ReadBattle(visible.OfType<BattleResultUI>().FirstOrDefault());
-        foreach (var id in watch.Targets)
+        if ((watch.Topics.Contains("equipmentCollection") || watch.Topics.Contains("equipmentCrafting")) &&
+            !state.Loading && EquipmentDataReady())
+        {
+            if (watch.Topics.Contains("equipmentCollection")) state.EquipmentCollection = ReadEquipmentCollection();
+            if (watch.Topics.Contains("equipmentCrafting")) state.EquipmentCrafting = ReadEquipmentCrafting();
+        }
+        var targetIds = watch.Targets.Where(id => id != "craft.recipes");
+        if (watch.Targets.Contains("craft.recipes"))
+            targetIds = targetIds.Concat(RecipeSlots().Select(slot => "craft.recipe:" +
+                ((ὧὭὤὮὩὬὦὨὭὤὤ)slot.ὡὬὮὯὢὭὥὣὡὨὫ).ὮὬὨὮὡὠὦὥὡὨὣ));
+        foreach (var id in targetIds.Distinct())
         {
             var target = Resolve(id);
             if (target == null || !target.activeInHierarchy) continue;
@@ -61,6 +71,7 @@ internal sealed class GameReader
     internal GameObject? Resolve(string id)
     {
         Inventory();
+        if (id.StartsWith("craft.", StringComparison.Ordinal)) return ResolveCraft(id);
         var quick = Visible<QuicklyQuestUI>();
         return id switch
         {
@@ -105,7 +116,13 @@ internal sealed class GameReader
     internal Vector2? Point(string id, GameObject target)
     {
         // 奖励背景的几何中心被滚动列表占据，使用关闭提示区域作为落点。
-        var anchor = id == "reward.close" ? Child(target, "Text - TouchInfo") : target;
+        var anchor = id == "reward.close" ? Child(target, "Text - TouchInfo") :
+            id == "craft.result.close" ? Child(target, "Text - TouchInfo") ?? target : target;
+        if (id == "craft.list")
+        {
+            var scroll = target.GetComponent<ScrollRect>();
+            if (scroll != null && scroll.viewport != null) anchor = scroll.viewport.gameObject;
+        }
         if (anchor == null) return null;
         var rect = anchor.transform as RectTransform;
         var canvas = anchor.GetComponentInParent<Canvas>();
@@ -114,18 +131,25 @@ internal sealed class GameReader
         return RectTransformUtility.WorldToScreenPoint(canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera, world);
     }
 
-    internal bool Ready(string id, GameObject target, Vector2 point)
+    internal bool Ready(string id, GameObject target, Vector2 point, bool dragging = false)
     {
         if (IsBlocked() || !target.activeInHierarchy || point.x < 0 || point.y < 0 || point.x >= Screen.width || point.y >= Screen.height || EventSystem.current == null) return false;
         var selectable = target.GetComponent<Selectable>();
         if (selectable != null && !selectable.IsInteractable()) return false;
         var onOff = target.GetComponent<ButtonOnOffComponent>();
         if (onOff != null && !onOff.IsOn()) return false;
+        if (id == "craft.make")
+        {
+            var detail = Visible<EquipmentMakingUI>();
+            if (detail == null || (bool)Field(detail, "ὬὠὩὭὥὭὨὬὡὬὣ")! ||
+                ((CraftButton)Field(detail, "_craftButton")!).objDisableButton.activeInHierarchy) return false;
+        }
         var quick = Visible<QuicklyQuestUI>();
         if (id.StartsWith("quicklyQuest.", StringComparison.Ordinal) && quick != null && (bool)Field(quick, "ὮὠὦὥὯὫὯὪὭὯὯ")!) return false;
         hits.Clear();
         EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, hits);
         if (hits.Count == 0 || !(hits[0].gameObject == target || hits[0].gameObject.transform.IsChildOf(target.transform))) return false;
+        if (dragging) return ExecuteEvents.GetEventHandler<IDragHandler>(hits[0].gameObject) != null;
         if (id != "reward.close") return true;
         var receiver = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
         var expected = ExecuteEvents.GetEventHandler<IPointerClickHandler>(target);

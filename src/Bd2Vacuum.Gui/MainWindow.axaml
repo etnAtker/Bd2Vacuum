@@ -5,8 +5,10 @@
         Background="{StaticResource Canvas}" WindowStartupLocation="CenterScreen">
   <Window.DataTemplates>
     <DataTemplate DataType="local:MainStoryPanelModel"><local:MainStoryPanel /></DataTemplate>
+    <DataTemplate DataType="local:EquipmentCollectionPanelModel"><local:EquipmentCollectionPanel /></DataTemplate>
     <DataTemplate DataType="core:ExecutionSettings"><local:ExecutionSettingsView /></DataTemplate>
     <DataTemplate DataType="core:MainStorySettings"><local:MainStorySettingsView /></DataTemplate>
+    <DataTemplate DataType="core:EquipmentCollectionSettings"><local:EquipmentCollectionSettingsView /></DataTemplate>
   </Window.DataTemplates>
   <Grid RowDefinitions="Auto,*" Margin="22" RowSpacing="18">
     <Grid ColumnDefinitions="48,*" ColumnSpacing="18">

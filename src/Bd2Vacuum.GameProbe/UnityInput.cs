@@ -24,6 +24,8 @@ internal sealed class UnityInput : IDisposable
     private readonly Harmony harmony = new Harmony(ProbePlugin.PluginId + ".unity-input");
     private Packet? pending;
     private Vector2 position;
+    private Vector2 dragStart, dragEnd;
+    private float dragSince;
     private float nextStep;
     private int phase;
     private bool releaseObserved, clickInterrupted;
@@ -88,14 +90,22 @@ internal sealed class UnityInput : IDisposable
         if (pending != null) throw new InvalidOperationException("上一条输入尚未完成");
         var command = packet.Command!;
         if (command.HoldMs < 30 || command.HoldMs > 2000) throw new ArgumentOutOfRangeException(nameof(command.HoldMs), "按住时间须在 30 至 2000 毫秒之间");
-        if (command.Kind == "click")
+        if (command.Kind == "click" || command.Kind == "drag")
         {
+            if (command.Kind == "drag" && (float.IsNaN(command.DragY) || float.IsInfinity(command.DragY) ||
+                Math.Abs(command.DragY) < 40 || Math.Abs(command.DragY) > Screen.height / 3f))
+                throw new ArgumentOutOfRangeException(nameof(command.DragY), "拖动距离须至少 40 像素，且不超过画面高度的三分之一");
             if (command.Width != Screen.width || command.Height != Screen.height) throw new InvalidOperationException("画面尺寸已变化，请使用新观测");
             var target = reader.Resolve(command.Target!);
             var point = target == null ? null : reader.Point(command.Target!, target);
-            if (target == null || point == null || !reader.Ready(command.Target!, target, point.Value))
+            if (target == null || point == null || !reader.Ready(command.Target!, target, point.Value, command.Kind == "drag"))
             { result(packet.Id, false, "目标暂时不可点击，请等待新的观测", true); return; }
             position = point.Value;
+            if (command.Kind == "drag")
+            {
+                dragStart = position; dragEnd = position - new Vector2(0, command.DragY);
+                if (dragEnd.y < 0 || dragEnd.y >= Screen.height) throw new InvalidOperationException("拖动终点超出画面");
+            }
             InputSystem.QueueStateEvent(mouse!, new MouseState { position = position });
         }
         else if (command.Kind == "key")
@@ -113,20 +123,43 @@ internal sealed class UnityInput : IDisposable
         if (phase == 0)
         {
             // 移动后重新核对命中，防止布局或遮挡在按下前发生变化。
-            if (command.Kind == "click")
+            if (command.Kind == "click" || command.Kind == "drag")
             {
                 var target = reader.Resolve(command.Target!);
                 if (target == null || command.Width != Screen.width || command.Height != Screen.height ||
-                    !reader.Ready(command.Target!, target, position))
+                    !reader.Ready(command.Target!, target, position, command.Kind == "drag"))
                 { var id = pending.Id; pending = null; result(id, false, "按下前目标已不可操作", true); return; }
                 InputSystem.QueueStateEvent(mouse!, new MouseState { position = position }.WithButton(MouseButton.Left));
             }
             else InputSystem.QueueStateEvent(keyboard!, new KeyboardState(ParseKey(command.Key)));
-            phase = 1; nextStep = Time.realtimeSinceStartup + command.HoldMs / 1000f;
+            phase = command.Kind == "drag" ? 3 : 1;
+            dragSince = Time.realtimeSinceStartup;
+            nextStep = Time.realtimeSinceStartup + (command.Kind == "drag" ? 0.05f : command.HoldMs / 1000f);
+        }
+        else if (phase == 3)
+        {
+            var target = reader.Resolve(command.Target!);
+            if (target == null || !target.activeInHierarchy || reader.IsBlocked() ||
+                command.Width != Screen.width || command.Height != Screen.height)
+            {
+                InputSystem.QueueStateEvent(mouse!, new MouseState { position = position });
+                var id = pending.Id; pending = null; result(id, false, "拖动期间目标或画面已变化", true); return;
+            }
+            var progress = Mathf.Clamp01((Time.realtimeSinceStartup - dragSince) / 0.3f);
+            position = Vector2.Lerp(dragStart, dragEnd, progress);
+            InputSystem.QueueStateEvent(mouse!, new MouseState { position = position }.WithButton(MouseButton.Left));
+            if (progress >= 1)
+            {
+                phase = 1;
+                nextStep = Time.realtimeSinceStartup + Math.Max(0.3f, command.HoldMs / 1000f);
+                record(new InputRecord { Source = "automation", Kind = "drag", Target = command.Target,
+                    CommandId = pending.Id, X = position.x, Y = Screen.height - position.y });
+            }
+            else nextStep = Time.realtimeSinceStartup + 0.02f;
         }
         else if (phase == 1)
         {
-            if (command.Kind == "click") InputSystem.QueueStateEvent(mouse!, new MouseState { position = position });
+            if (command.Kind == "click" || command.Kind == "drag") InputSystem.QueueStateEvent(mouse!, new MouseState { position = position });
             else InputSystem.QueueStateEvent(keyboard!, new KeyboardState());
             phase = 2; nextStep = Time.realtimeSinceStartup + 0.08f;
         }

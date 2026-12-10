@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="using:Bd2Vacuum" x:Class="Bd2Vacuum.Gui.EquipmentCollectionSettingsView"
+             x:DataType="core:EquipmentCollectionSettings">
+  <Grid ColumnDefinitions="200,180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="24" RowSpacing="18">
+    <TextBlock Text="预估分位数（%）" VerticalAlignment="Center" />
+    <NumericUpDown x:Name="EquipmentPercentileInput" Grid.Column="1" Value="{Binding EstimatePercentile}" Minimum="1" Maximum="99" FormatString="0" />
+    <TextBlock Grid.Row="1" Text="制造范围" VerticalAlignment="Center" />
+    <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="16">
+      <CheckBox Content="N" IsChecked="{Binding IncludeN}" /><CheckBox Content="R" IsChecked="{Binding IncludeR}" />
+      <CheckBox Content="SR" IsChecked="{Binding IncludeSr}" /><CheckBox Content="UR" IsChecked="{Binding IncludeUr}" />
+    </StackPanel>
+    <TextBlock Grid.Row="2" Text="制造顺序" VerticalAlignment="Center" />
+    <ComboBox Grid.Row="2" Grid.Column="1" SelectedIndex="{Binding OrderIndex}" HorizontalAlignment="Stretch">
+      <ComboBoxItem Content="低稀有度优先" /><ComboBoxItem Content="高稀有度优先" />
+    </ComboBox>
+    <TextBlock Grid.Row="3" Text="本次制造上限（0 不限）" VerticalAlignment="Center" />
+    <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding MaxCrafts}" Minimum="0" FormatString="0" />
+    <TextBlock Grid.Row="4" Text="制造结果等待超时（秒）" VerticalAlignment="Center" />
+    <NumericUpDown Grid.Row="4" Grid.Column="1" Value="{Binding ResultTimeoutSeconds}" Minimum="1" FormatString="0" />
+    <TextBlock Grid.Row="5" Text="允许期望增耗（%）" VerticalAlignment="Center" />
+    <NumericUpDown x:Name="EquipmentExtraCraftInput" Grid.Row="5" Grid.Column="1" Value="{Binding AllowedExtraCraftPercent}" Minimum="0" Maximum="100" FormatString="0.##" />
+  </Grid>
+</UserControl>

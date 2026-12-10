@@ -13,7 +13,7 @@
 | `hello` | 探针 → 桌面端 | 探针版本、游戏程序集 MVID、进程 ID、Input System 版本 |
 | `watch` | 桌面端 → 探针 | 订阅的数据组 `topics` 和控件标识 `targets` |
 | `snapshot` | 探针 → 桌面端 | 当前完整观测 `state`，约每 100 毫秒发送一次 |
-| `command` | 桌面端 → 探针 | `begin`、`click`、`key`、`release` |
+| `command` | 桌面端 → 探针 | `begin`、`click`、`drag`、`key`、`release` |
 | `result` | 探针 → 桌面端 | 输入执行结果、错误、中断标志和观测序号下界 |
 | `heartbeat` | 桌面端 → 探针 | 约每 500 毫秒续租 |
 | `input` | 探针 → 桌面端 | 输入来源、类型、帧、坐标、命中路径及关联命令 ID |
@@ -32,8 +32,14 @@
 | `quest` | 当前章节、难度、任务、任务类型和明确完成状态 |
 | `quicklyQuest` | 可见探索页面的选中任务、难度、剧情推进状态及目标文本 |
 | `battle` | 战斗是否存在、是否已开始、自动战斗开关、结束结果及结算界面状态 |
+| `equipmentCollection` | 当前开放的通用装备收藏条目、装备 ID、分组、稀有度、品质和点亮状态 |
+| `equipmentCrafting` | 制造配方及产物、材料库存、催化剂、装备栏容量，以及制造页面的选中角色、配方和数量 |
 
 未就绪或未打开的业务对象返回 `null` 或省略。任务的订阅在整个任务期间固定；新增任务可以复用同一数据组。新增数据组需要同时实现探针读取与共享模型。
+
+装备观测在章节及账号数据就绪、加载结束后提供。`equipmentCollection.entries` 取收藏表中通用装备分类，按游戏的开放状态筛选。每个品质分别通过 `collectionId` 查询收藏记录，`quality` 的有效值包括 `0`、`1`、`2`、`3`。
+
+`equipmentCrafting.recipes` 将制造表、随机箱和奖励组展开为实际产物 `equipmentIds`。装备和材料名称通过游戏的 `NameTextTable` 读取，配方标题通过 `LocalTextTable` 读取；`catalystName` 表示游戏当前语言的天赋药名称。材料的 `owned` 表示背包数量。选中制造角色后，配方提供对应的 `catalystCost`，角色尚未确定时该值为空。`listedRecipeIds` 表示当前制造列表展示的配方，`selectedRecipeId`、`quantity` 和 `maxQuantity` 分别表示制造详情页的配方、数量和数量上限。
 
 `quest.difficulty` 优先取当前主线任务的难度，`quest.complete` 只读取同一章节、同一难度的明确完成记录；尚无该难度记录时为 `false`。新难度的首个任务未完成时，不会沿用上一难度的完成状态。没有当前主线任务时，才使用该章节已有的最高难度记录。`quicklyQuest.difficulty` 独立表示页面选中的难度，切换页签不会改写主线进度；执行前仍须与当前主线任务及难度一致。
 
@@ -54,15 +60,27 @@
 | `reward.close` | 关闭奖励界面 |
 | `battle.auto` | 切换游戏自动战斗 |
 | `battle.winExit` | 胜利结算后退出 |
+| `craft.recipes` | 订阅组，展开为当前列表中的 `craft.recipe:<配方 ID>` 控件 |
+| `craft.recipe:<配方 ID>` | 选择对应制造配方 |
+| `craft.list` | 制造配方滚动列表 |
+| `craft.back` | 从制造详情返回配方列表 |
+| `craft.minimum` | 将制造数量减至单件 |
+| `craft.plus` | 制造数量增加一件 |
+| `craft.minus` | 制造数量减少一件 |
+| `craft.ten` | 点击数量 +10；当前为一件时设为十件，并受游戏最大数量限制 |
+| `craft.make` | 普通制造按钮 |
+| `craft.result.close` | 关闭单件制造结果 |
 
 坐标采用 Unity 渲染区域的物理像素，以左上角为原点。`click` 命令同时携带控件标识与观测尺寸；探针执行前重新定位目标、核对尺寸和命中，再模拟移动、按下和抬起。窗口尺寸或布局变化后不沿用旧坐标。
+
+`craft.recipes` 只用于订阅。其配方控件可因列表裁剪而不可点击，此时保留位置供桌面端定位。`drag` 携带目标、观测尺寸与 `dragY`，从当前可操作控件中心模拟按下、移动和抬起。`dragY` 为屏幕物理像素，正值向下、负值向上，绝对值至少 40 且不超过画面高度的三分之一。执行前核对目标的拖动接收者，移动结束后保留短暂停留再抬起。任务使用后续配方位置变化确认拖动。
 
 落点按控件语义选择，例如 `reward.close` 使用关闭提示所在区域，并核对点击接收者，避免奖励滚动列表拦截。提示尚未显示时保留目标的可见状态，但标记为不可点击。
 
 ## 输入生命周期
 
 1. `begin` 创建并启用虚拟鼠标与键盘，保存原输入设置，取得游戏输入控制。
-2. `click` 或 `key` 执行通用模拟输入，探针不直接调用按钮业务回调或战斗方法。
+2. `click`、`drag` 或 `key` 执行通用模拟输入，探针不直接调用按钮业务回调或战斗方法。
 3. `release` 释放设备输入，恢复原有输入适配器、后台设置和物理设备。
 
 当前游戏 UI 使用 `StandaloneInputModule`，通过 `BaseInput.inputOverride` 读取 Input System 虚拟设备。接管期间允许后台输入，并在 Input System 事件层隔离其他鼠标和键盘的状态事件。Harmony 只调整已绑定本插件适配器的模块的失焦判断；未接管时保持原行为，插件卸载时解除补丁。
@@ -84,7 +102,7 @@
 
 回执成功不等于游戏业务成功。桌面端等待序号大于执行下界的新观测，满足任务的确认条件后才提交转移。连续满足帧数按不同观测计算，不重复使用同一快照。
 
-明确中断时 `success=false`、`interrupted=true`。编排器先检查业务是否已经推进；尚未推进时，等待原动作条件和可点击状态恢复，再进行有限重试，总共最多三次，原确认截止时间不延长。普通确认超时直接停止。
+明确中断时 `success=false`、`interrupted=true`。`RoutineMachine` 先检查业务是否已经推进；尚未推进时，等待原动作条件和可点击状态恢复，再进行有限重试，总共最多三次，原确认截止时间不延长。装备制造会话在输入中断或结果确认超时时停止，由新的运行实例重新读取实际进度。
 
 ## 输入记录与日志
 
@@ -94,7 +112,7 @@
 
 ## C# 内置任务与配置
 
-任务实现见 [IRoutine 与执行会话](../src/Bd2Vacuum.Core/Routine.cs) 和 [自动主线探索](../src/Bd2Vacuum.Core/MainStoryRoutine.cs)。任务声明 `Watch`，执行器订阅后按新观测推进会话，动作条件和确认条件直接使用强类型 C# 判断。
+任务实现见 [IRoutine 与执行会话](../src/Bd2Vacuum.Core/Routine.cs)、[自动主线探索](../src/Bd2Vacuum.Core/MainStoryRoutine.cs)和[珍藏集装备补缺](../src/Bd2Vacuum.Core/EquipmentCollectionRoutine.cs)。任务声明 `Watch`，执行器订阅后按新观测推进会话，动作条件和确认条件直接使用强类型 C# 判断。
 
 统一执行配置如下。
 
@@ -106,6 +124,10 @@
 
 主线阶段超时保存于 `mainStory`。定位默认 30 秒，探索和战前准备 60 秒，剧情 180 秒，战斗 600 秒，结算、返回和领奖各 30 秒。
 
+装备任务配置保存于 `equipmentCollection`。`estimatePercentile` 默认 90，范围 1–99；`allowedExtraCraftPercent` 默认 5，范围 0–100，允许小数；`includeN`、`includeR`、`includeSr`、`includeUr` 默认均为 `true`；`order` 为 `0` 时低稀有度优先，`1` 时高稀有度优先；`maxCrafts` 默认 `0` 表示不限，按装备件数累计；`resultTimeoutSeconds` 默认 30。至少选择一种稀有度，制造上限不能为负。
+
 配置页通过“任务设置”编辑，由应用统一保存到 `%LOCALAPPDATA%/Bd2Vacuum/settings.json`。配置文件中未提供的字段使用默认值。启动任务时复制本次使用的配置。
+
+装备会话的任务状态使用 `recipe:<配方 ID>` 标识当前处理项，由装备看板自行映射至对应装备行。制造确认使用专用结果超时，等待 `equipmentCount` 增量达到本批数量且 `busy=false`，累计实际增加的装备件数。数量调整等待对应配方的 `quantity` 达到目标值，导航动作使用通用确认参数。
 
 主线任务处理快速探索、自动剧情、可选战前剧情、战斗、结算、返回与奖励，并根据自身的章节、难度和战败观测限制运行范围。任务面板中的流程图由主线界面维护业务阶段映射。

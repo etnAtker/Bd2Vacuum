@@ -6,6 +6,7 @@ using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -52,6 +53,59 @@ internal static class SmokeTest
                 throw new InvalidDataException("安装区不在左栏");
             var graph = window.GetVisualDescendants().OfType<MainStoryGraph>().Single();
             if (graph.HasCurrentState) throw new InvalidDataException("待命时仍有当前节点高亮");
+
+            var mainTask = model.SelectedRoutine!;
+            var equipmentTask = model.Routines.Single(task => task.Panel is EquipmentCollectionPanelModel);
+            model.SelectedRoutine = equipmentTask;
+            var equipmentPanel = (EquipmentCollectionPanelModel)equipmentTask.Panel;
+            equipmentPanel.UpdateObservation(new()
+            {
+                EquipmentCollection = new() { Entries = Enumerable.Range(0, 4).Select(quality => new EquipmentCollectionEntry
+                { EquipmentId = 100 + quality, GroupId = 1, Name = "佣兵剑", Grade = 1, Quality = quality, Collected = quality < 3 }).ToArray() },
+                EquipmentCrafting = new() { EquipmentCount = 232, EquipmentCapacity = 2000, CharacterId = 1, TalentLevel = 5, Catalyst = 59021, CatalystName = "天赋神药",
+                    Recipes = [new() { Id = 1, Name = "佣兵剑", EquipmentIds = [100, 101, 102, 103], CatalystCost = 3,
+                        Materials = [new() { Type = 8, Id = 1, Name = "木材", Required = 3, Owned = 50 },
+                            new() { Type = 8, Id = 2, Name = "铁矿石", Required = 3, Owned = 8000 }] }] }
+            });
+            await Render(window, "equipment-collection.png");
+            if (equipmentPanel.ExpectedCrafts != "20.5" || equipmentPanel.CraftsQuantile != "46" ||
+                equipmentPanel.ExpectedBatches != "10.3" || equipmentPanel.BatchesQuantile != "23" ||
+                equipmentPanel.Materials[0].Owned != "50" || equipmentPanel.Materials[0].OwnedColor != Brushes.Firebrick ||
+                equipmentPanel.Materials.Last().Name != "天赋神药" ||
+                !window.GetVisualDescendants().OfType<EquipmentCollectionPanel>().Any() || model.SettingsTabs.Count != 3)
+                throw new InvalidDataException("装备看板、件数和次数预估、库存不足颜色或可选设置页不正确");
+            var equipmentLabels = window.GetVisualDescendants().OfType<EquipmentCollectionPanel>().Single()
+                .GetVisualDescendants().OfType<TextBlock>().Select(control => control.Text).ToArray();
+            if (!new[] { "剩余制造件数 · 期望", "剩余制造件数 · 90%分位", "剩余制造次数 · 期望", "剩余制造次数 · 90%分位" }
+                .All(equipmentLabels.Contains)) throw new InvalidDataException("件数与次数的四项预估标签不正确");
+            if (equipmentPanel.BatchSummary != "平均多制造2.6%的装备，预计减少48.7%的制造次数")
+                throw new InvalidDataException("批量增耗与制造轮数对比未按实际策略计算");
+            if (equipmentPanel.HasStatus || equipmentPanel.Equipment[0].Normal.Symbol != "✓" ||
+                equipmentPanel.Equipment[0].Normal.Color != Brushes.DarkGreen || equipmentPanel.Equipment[0].Legendary.Symbol != "×" ||
+                equipmentPanel.Equipment[0].Legendary.Color != Brushes.Firebrick)
+                throw new InvalidDataException("完整数据仍显示打开提示，或品质符号及颜色不正确");
+            equipmentPanel.UpdateStatus(new("recipe:1", "confirming", "制造 佣兵剑"));
+            if (!equipmentPanel.Equipment.Single().Current) throw new InvalidDataException("当前制造项未高亮");
+            var materialsToggle = window.GetVisualDescendants().OfType<Button>().Single(control => control.Name == "EquipmentMaterialsToggle");
+            var materialsContent = window.GetVisualDescendants().OfType<StackPanel>().Single(control => control.Name == "EquipmentMaterialsContent");
+            if (materialsContent.IsEffectivelyVisible || materialsToggle.Content?.ToString() != "展开") throw new InvalidDataException("材料预估未默认折叠");
+            materialsToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Render(window, "equipment-highlight-expanded.png");
+            if (!equipmentPanel.MaterialsExpanded || !materialsContent.IsEffectivelyVisible || materialsToggle.Content?.ToString() != "收起")
+                throw new InvalidDataException("材料卡片展开按钮未生效");
+            equipmentPanel.UpdateStatus(null);
+            if (equipmentPanel.HasStatus || equipmentPanel.Equipment.Single().Current) throw new InvalidDataException("停止后提示或高亮未清除");
+            equipmentPanel.UpdateSettings(new() { EstimatePercentile = 95 });
+            if (equipmentPanel.QuantileLabel != "95%分位" || equipmentPanel.CraftsQuantile != "60" ||
+                equipmentPanel.BatchesQuantile != "30" || equipmentPanel.ExpectedBatches != "10.3" ||
+                equipmentPanel.BatchesQuantileLabel != "剩余制造次数 · 95%分位")
+                throw new InvalidDataException("分位数修改未更新看板");
+            equipmentPanel.UpdateObservation(null);
+            if (equipmentPanel.Materials.Count != 0 || equipmentPanel.ExpectedBatches != "—" || equipmentPanel.BatchesQuantile != "—")
+                throw new InvalidDataException("断连后装备库存或次数预估仍显示旧值");
+            model.SelectedRoutine = mainTask;
+            await Render(window, "home-restored.png");
+            graph = window.GetVisualDescendants().OfType<MainStoryGraph>().Single();
 
             var originalDirectory = model.GameDirectory;
             var fixture = Path.Combine(Path.GetFullPath(outputDirectory), "game-installation-directory-with-a-long-name");
@@ -115,13 +169,13 @@ internal static class SmokeTest
             model.RegisterRoutine(taskWithoutSettings);
             model.SelectedRoutine = taskWithoutSettings;
             await Render(window, "task-switch.png");
-            if (panelHost.Content != taskWithoutSettings.Panel || model.SettingsTabs.Count != 2)
+            if (panelHost.Content != taskWithoutSettings.Panel || model.SettingsTabs.Count != 3)
                 throw new InvalidDataException("任务切换失败或无配置任务生成了设置页");
             model.SelectedRoutine = originalTask; model.Routines.Remove(taskWithoutSettings);
 
             tabs.SelectedIndex = 1;
             var settingsTabs = window.FindControl<TabControl>("TaskSettingsTabs")!;
-            if (!model.SettingsTabs.Select(tab => tab.Name).SequenceEqual(["通用配置", "自动主线探索"]))
+            if (!model.SettingsTabs.Select(tab => tab.Name).SequenceEqual(["通用配置", "自动主线探索", "珍藏集装备补缺"]))
                 throw new InvalidDataException("任务设置子页不符合约定");
             settingsTabs.SelectedIndex = 0;
             await Render(window, "settings-common.png");
@@ -144,10 +198,20 @@ internal static class SmokeTest
                 throw new InvalidDataException("通用和主线配置页的输入列未对齐");
             storyInput.Value = 240;
             if (model.MainStoryDraft.StoryTimeoutSeconds != 240) throw new InvalidDataException("主线配置绑定未写回参数");
+            settingsTabs.SelectedIndex = 2;
+            await Render(window, "settings-equipment.png");
+            var percentileInput = window.GetVisualDescendants().OfType<NumericUpDown>().Single(input => input.Name == "EquipmentPercentileInput");
+            percentileInput.Value = 95;
+            if (model.EquipmentCollectionDraft.EstimatePercentile != 95) throw new InvalidDataException("装备分位数编译绑定未写回参数");
+            var extraCraftInput = window.GetVisualDescendants().OfType<NumericUpDown>().Single(input => input.Name == "EquipmentExtraCraftInput");
+            if (extraCraftInput.Value != 5) throw new InvalidDataException("期望增耗默认值不是 5%");
+            extraCraftInput.Value = 7.5m;
+            if (model.EquipmentCollectionDraft.AllowedExtraCraftPercent != 7.5) throw new InvalidDataException("期望增耗编译绑定未写回参数");
             await model.SaveSettingsAsync();
             var settingsFile = Path.Combine(Path.GetFullPath(outputDirectory), "settings.json");
             var saved = AppSettings.Load(settingsFile);
-            if (saved.Execution.StableFrames != 3 || saved.MainStory.StoryTimeoutSeconds != 240)
+            if (saved.Execution.StableFrames != 3 || saved.MainStory.StoryTimeoutSeconds != 240 || saved.EquipmentCollection.EstimatePercentile != 95 ||
+                saved.EquipmentCollection.AllowedExtraCraftPercent != 7.5)
                 throw new InvalidDataException("通用和任务专用配置未统一保存");
             model.ExecutionDraft.HoldMs = 1;
             model.SaveSettingsCommand.Execute(null);
