@@ -101,6 +101,25 @@ internal static class SmokeTest
                 equipmentPanel.BatchesQuantile != "30" || equipmentPanel.ExpectedBatches != "10.3" ||
                 equipmentPanel.BatchesQuantileLabel != "剩余制造次数 · 95%分位")
                 throw new InvalidDataException("分位数修改未更新看板");
+            var qualityPanel = new EquipmentCollectionPanelModel();
+            qualityPanel.UpdateObservation(new()
+            {
+                EquipmentCollection = new() { Entries = Enumerable.Range(0, 4).Select(quality => new EquipmentCollectionEntry
+                { EquipmentId = 100 + quality, GroupId = 1, Name = "测试装备", Grade = 4, Quality = quality, Collected = quality < 2 }).ToArray() },
+                EquipmentCrafting = new() { CharacterId = 1, TalentLevel = 5,
+                    Recipes = [new() { Id = 1, EquipmentIds = [100, 101, 102, 103], CatalystCost = 3 }] }
+            });
+            if (qualityPanel.ExpectedCrafts != "0.0" || qualityPanel.ExpectedBatches != "0.0" ||
+                !qualityPanel.Summary.StartsWith("已点亮 2 / 2 · 缺少 0 个品质") ||
+                qualityPanel.Equipment.Single().Superior.Symbol != "—" || qualityPanel.Equipment.Single().Superior.Color != Brushes.Gray ||
+                !qualityPanel.Equipment.Single().Superior.Label.Contains("未纳入目标"))
+                throw new InvalidDataException("看板未按默认 UR 品质筛选统计、归零或标灰");
+            qualityPanel.UpdateSettings(new() { IncludeUrSuperior = true });
+            if (qualityPanel.Equipment.Single().Superior.Symbol != "×" || qualityPanel.ExpectedCrafts == "0.0" ||
+                !qualityPanel.Summary.StartsWith("已点亮 2 / 3 · 缺少 1 个品质"))
+                throw new InvalidDataException("保存品质目标后看板未重算缺口和预估");
+            qualityPanel.UpdateSettings(new() { IncludeUrNormal = false, IncludeUrAdvanced = false });
+            if (qualityPanel.Equipment.Count != 0) throw new InvalidDataException("全行未勾选的稀有度仍显示在目标看板");
             equipmentPanel.UpdateObservation(null);
             if (equipmentPanel.Materials.Count != 0 || equipmentPanel.ExpectedBatches != "—" || equipmentPanel.BatchesQuantile != "—")
                 throw new InvalidDataException("断连后装备库存或次数预估仍显示旧值");
@@ -232,6 +251,30 @@ internal static class SmokeTest
             if (model.MainStoryDraft.StoryTimeoutSeconds != 240) throw new InvalidDataException("主线配置绑定未写回参数");
             settingsTabs.SelectedIndex = 2;
             await Render(window, "settings-equipment.png");
+            var equipmentSettingsView = window.GetVisualDescendants().OfType<EquipmentCollectionSettingsView>().Single();
+            var qualityInputs = equipmentSettingsView.GetVisualDescendants().OfType<CheckBox>().ToArray();
+            if (qualityInputs.Length != 16) throw new InvalidDataException("制造品质设置不是 4×4 勾选矩阵");
+            string[] gradeNames = ["N", "R", "Sr", "Ur"], qualityNames = ["Normal", "Advanced", "Superior", "Legendary"];
+            for (var grade = 0; grade < 4; grade++)
+            {
+                for (var quality = 0; quality < 4; quality++)
+                {
+                    var input = qualityInputs.Single(control => control.Name == $"Equipment{gradeNames[grade]}{qualityNames[quality]}Input");
+                    var expected = grade < 2 || grade == 2 && quality < 3 || grade == 3 && quality < 2;
+                    if (input.IsChecked != expected) throw new InvalidDataException("品质矩阵默认勾选错误：" + input.Name);
+                    var before = model.EquipmentCollectionDraft with { };
+                    input.IsChecked = !expected;
+                    for (var otherGrade = 0; otherGrade < 4; otherGrade++)
+                        for (var otherQuality = 0; otherQuality < 4; otherQuality++)
+                            if (model.EquipmentCollectionDraft.Includes(otherGrade + 1, otherQuality) !=
+                                (otherGrade == grade && otherQuality == quality ? !expected : before.Includes(otherGrade + 1, otherQuality)))
+                                throw new InvalidDataException("品质矩阵编译绑定失效或影响了其他勾选：" + input.Name);
+                    input.IsChecked = expected;
+                }
+            }
+            qualityInputs.Single(control => control.Name == "EquipmentUrLegendaryInput").IsChecked = true;
+            qualityInputs.Single(control => control.Name == "EquipmentSrSuperiorInput").IsChecked = false;
+            qualityInputs.Single(control => control.Name == "EquipmentNNormalInput").IsChecked = false;
             var percentileInput = window.GetVisualDescendants().OfType<NumericUpDown>().Single(input => input.Name == "EquipmentPercentileInput");
             percentileInput.Value = 95;
             if (model.EquipmentCollectionDraft.EstimatePercentile != 95) throw new InvalidDataException("装备分位数编译绑定未写回参数");
@@ -243,8 +286,17 @@ internal static class SmokeTest
             var settingsFile = Path.Combine(Path.GetFullPath(outputDirectory), "settings.json");
             var saved = AppSettings.Load(settingsFile);
             if (saved.Execution.StableFrames != 3 || saved.MainStory.StoryTimeoutSeconds != 240 || saved.EquipmentCollection.EstimatePercentile != 95 ||
-                saved.EquipmentCollection.AllowedExtraCraftPercent != 7.5)
+                saved.EquipmentCollection.AllowedExtraCraftPercent != 7.5 || saved.EquipmentCollection != model.EquipmentCollectionDraft)
                 throw new InvalidDataException("通用和任务专用配置未统一保存");
+            foreach (var input in qualityInputs) input.IsChecked = false;
+            model.SaveSettingsCommand.Execute(null);
+            await WaitUntil(() => model.SaveSettingsCommand.CanExecute(null));
+            if (!model.SettingsFeedback.Contains("至少选择一个装备品质目标") || AppSettings.Load(settingsFile).EquipmentCollection != saved.EquipmentCollection)
+                throw new InvalidDataException("品质全不选未被拒绝，或覆盖了已保存配置");
+            for (var grade = 0; grade < 4; grade++)
+                for (var quality = 0; quality < 4; quality++)
+                    qualityInputs.Single(control => control.Name == $"Equipment{gradeNames[grade]}{qualityNames[quality]}Input").IsChecked =
+                        saved.EquipmentCollection.Includes(grade + 1, quality);
             model.ExecutionDraft.HoldMs = 1;
             model.SaveSettingsCommand.Execute(null);
             await WaitUntil(() => model.SaveSettingsCommand.CanExecute(null));
@@ -263,7 +315,7 @@ internal static class SmokeTest
             // 主动关闭客户端后，模拟端写入最后一帧或刷新写入器可能遇到断开的管道。
             try { await peer.WaitAsync(TimeSpan.FromSeconds(3)); } catch (IOException) { }
             File.WriteAllText(Path.Combine(outputDirectory, "result.txt"),
-                $"通过：任务面板、任务设置和 Debug 主 Tab，任务切换与无专用设置页，通用与主线参数编译绑定及统一保存，无效配置拒绝，独立安装按钮、长目录换行、同版本无需更新，控件交互配色，执行中下拉框，主线业务图 {graph.NodeCount} 节点与 {graph.EdgeCount} 连线及高亮，待命和停止无高亮，Debug 实时/历史/控件点击测试，内存历史容量与文本上限，日志默认不落盘、设置绑定及保存后立即启停、关闭时释放文件。\n仅使用隔离命名管道。\n");
+                $"通过：任务面板、任务设置和 Debug 主 Tab，任务切换与无专用设置页，通用与主线参数编译绑定及统一保存，4×4 品质矩阵默认值与独立绑定、统一保存、全不选拒绝、看板范围与预估刷新及未选品质标灰，无效配置拒绝，独立安装按钮、长目录换行、同版本无需更新，控件交互配色，执行中下拉框，主线业务图 {graph.NodeCount} 节点与 {graph.EdgeCount} 连线及高亮，待命和停止无高亮，Debug 实时/历史/控件点击测试，内存历史容量与文本上限，日志默认不落盘、设置绑定及保存后立即启停、关闭时释放文件。\n仅使用隔离命名管道。\n");
         }
         catch (Exception error)
         {

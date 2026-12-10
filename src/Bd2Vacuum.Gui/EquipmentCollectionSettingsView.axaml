@@ -4,10 +4,33 @@
   <Grid ColumnDefinitions="200,180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="24" RowSpacing="18">
     <TextBlock Text="预估分位数（%）" VerticalAlignment="Center" />
     <NumericUpDown x:Name="EquipmentPercentileInput" Grid.Column="1" Value="{Binding EstimatePercentile}" Minimum="1" Maximum="99" FormatString="0" />
-    <TextBlock Grid.Row="1" Text="制造范围" VerticalAlignment="Center" />
-    <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="16">
-      <CheckBox Content="N" IsChecked="{Binding IncludeN}" /><CheckBox Content="R" IsChecked="{Binding IncludeR}" />
-      <CheckBox Content="SR" IsChecked="{Binding IncludeSr}" /><CheckBox Content="UR" IsChecked="{Binding IncludeUr}" />
+    <TextBlock Grid.Row="1" Text="制造品质目标" VerticalAlignment="Top" Margin="0,8,0,0" />
+    <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Spacing="8">
+      <Grid ColumnDefinitions="48,68,68,68,68" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="6">
+        <TextBlock Grid.Column="1" Text="普通" Classes="caption" /><TextBlock Grid.Column="2" Text="高级" Classes="caption" />
+        <TextBlock Grid.Column="3" Text="顶级" Classes="caption" /><TextBlock Grid.Column="4" Text="传说" Classes="caption" />
+        <TextBlock Grid.Row="1" Text="N" VerticalAlignment="Center" />
+        <CheckBox x:Name="EquipmentNNormalInput" Grid.Row="1" Grid.Column="1" IsChecked="{Binding IncludeNNormal}" AutomationProperties.Name="N 普通" />
+        <CheckBox x:Name="EquipmentNAdvancedInput" Grid.Row="1" Grid.Column="2" IsChecked="{Binding IncludeNAdvanced}" AutomationProperties.Name="N 高级" />
+        <CheckBox x:Name="EquipmentNSuperiorInput" Grid.Row="1" Grid.Column="3" IsChecked="{Binding IncludeNSuperior}" AutomationProperties.Name="N 顶级" />
+        <CheckBox x:Name="EquipmentNLegendaryInput" Grid.Row="1" Grid.Column="4" IsChecked="{Binding IncludeNLegendary}" AutomationProperties.Name="N 传说" />
+        <TextBlock Grid.Row="2" Text="R" VerticalAlignment="Center" />
+        <CheckBox x:Name="EquipmentRNormalInput" Grid.Row="2" Grid.Column="1" IsChecked="{Binding IncludeRNormal}" AutomationProperties.Name="R 普通" />
+        <CheckBox x:Name="EquipmentRAdvancedInput" Grid.Row="2" Grid.Column="2" IsChecked="{Binding IncludeRAdvanced}" AutomationProperties.Name="R 高级" />
+        <CheckBox x:Name="EquipmentRSuperiorInput" Grid.Row="2" Grid.Column="3" IsChecked="{Binding IncludeRSuperior}" AutomationProperties.Name="R 顶级" />
+        <CheckBox x:Name="EquipmentRLegendaryInput" Grid.Row="2" Grid.Column="4" IsChecked="{Binding IncludeRLegendary}" AutomationProperties.Name="R 传说" />
+        <TextBlock Grid.Row="3" Text="SR" VerticalAlignment="Center" />
+        <CheckBox x:Name="EquipmentSrNormalInput" Grid.Row="3" Grid.Column="1" IsChecked="{Binding IncludeSrNormal}" AutomationProperties.Name="SR 普通" />
+        <CheckBox x:Name="EquipmentSrAdvancedInput" Grid.Row="3" Grid.Column="2" IsChecked="{Binding IncludeSrAdvanced}" AutomationProperties.Name="SR 高级" />
+        <CheckBox x:Name="EquipmentSrSuperiorInput" Grid.Row="3" Grid.Column="3" IsChecked="{Binding IncludeSrSuperior}" AutomationProperties.Name="SR 顶级" />
+        <CheckBox x:Name="EquipmentSrLegendaryInput" Grid.Row="3" Grid.Column="4" IsChecked="{Binding IncludeSrLegendary}" AutomationProperties.Name="SR 传说" />
+        <TextBlock Grid.Row="4" Text="UR" VerticalAlignment="Center" />
+        <CheckBox x:Name="EquipmentUrNormalInput" Grid.Row="4" Grid.Column="1" IsChecked="{Binding IncludeUrNormal}" AutomationProperties.Name="UR 普通" />
+        <CheckBox x:Name="EquipmentUrAdvancedInput" Grid.Row="4" Grid.Column="2" IsChecked="{Binding IncludeUrAdvanced}" AutomationProperties.Name="UR 高级" />
+        <CheckBox x:Name="EquipmentUrSuperiorInput" Grid.Row="4" Grid.Column="3" IsChecked="{Binding IncludeUrSuperior}" AutomationProperties.Name="UR 顶级" />
+        <CheckBox x:Name="EquipmentUrLegendaryInput" Grid.Row="4" Grid.Column="4" IsChecked="{Binding IncludeUrLegendary}" AutomationProperties.Name="UR 传说" />
+      </Grid>
+      <TextBlock Text="仅补齐勾选的品质；制造仍可能随机产出其他品质。" Classes="caption" TextWrapping="Wrap" />
     </StackPanel>
     <TextBlock Grid.Row="2" Text="制造顺序" VerticalAlignment="Center" />
     <ComboBox Grid.Row="2" Grid.Column="1" SelectedIndex="{Binding OrderIndex}" HorizontalAlignment="Stretch">

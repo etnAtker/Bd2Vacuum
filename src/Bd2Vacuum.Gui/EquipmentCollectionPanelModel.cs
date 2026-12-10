@@ -3,11 +3,11 @@ using Bd2Vacuum.Protocol;
 
 namespace Bd2Vacuum.Gui;
 
-public sealed record EquipmentQualityMark(bool Collected)
+public sealed record EquipmentQualityMark(bool Collected, bool Included)
 {
-    public string Symbol => Collected ? "✓" : "×";
-    public string Label => Collected ? "已点亮" : "缺少";
-    public IBrush Color => Collected ? Brushes.DarkGreen : Brushes.Firebrick;
+    public string Symbol => Included ? Collected ? "✓" : "×" : "—";
+    public string Label => Included ? Collected ? "已点亮" : "缺少" : $"未纳入目标（{(Collected ? "已点亮" : "缺少")}）";
+    public IBrush Color => Included ? Collected ? Brushes.DarkGreen : Brushes.Firebrick : Brushes.Gray;
 }
 
 public sealed class EquipmentCollectionRow(int? recipeId, string name, string grade,
@@ -115,7 +115,8 @@ public sealed class EquipmentCollectionPanelModel : RoutinePanelModel
             {
                 var first = group.First();
                 var recipe = crafting.Recipes.FirstOrDefault(item => item.EquipmentIds.Contains(first.EquipmentId));
-                EquipmentQualityMark Quality(int quality) => new(group.FirstOrDefault(entry => entry.Quality == quality)?.Collected == true);
+                EquipmentQualityMark Quality(int quality) => new(group.FirstOrDefault(entry => entry.Quality == quality)?.Collected == true,
+                    settings.Includes(first.Grade, quality));
                 return (Grade: first.Grade, Sort: recipe?.SortOrder ?? int.MaxValue, Row: new EquipmentCollectionRow(recipe?.Id, first.Name,
                     first.Grade switch { 1 => "N", 2 => "R", 3 => "SR", 4 => "UR", _ => first.Grade.ToString() }, Quality(0), Quality(1), Quality(2), Quality(3)));
             });

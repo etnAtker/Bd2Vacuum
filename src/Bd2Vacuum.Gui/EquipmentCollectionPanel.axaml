@@ -59,7 +59,7 @@
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,48,64,64,64,64" Margin="8,0">
             <TextBlock Text="装备" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="等级" Classes="caption" />
-            <TextBlock Grid.Column="2" Text="一般" Classes="caption" /><TextBlock Grid.Column="3" Text="高级" Classes="caption" />
+            <TextBlock Grid.Column="2" Text="普通" Classes="caption" /><TextBlock Grid.Column="3" Text="高级" Classes="caption" />
             <TextBlock Grid.Column="4" Text="顶级" Classes="caption" /><TextBlock Grid.Column="5" Text="传说" Classes="caption" />
           </Grid>
           <ItemsControl ItemsSource="{Binding Equipment}">

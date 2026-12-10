@@ -39,7 +39,7 @@
 
 ### 装备收藏与制造
 
-装备观测在章节及账号数据就绪、加载结束后提供。`equipmentCollection.entries` 取收藏表中当前开放的通用装备条目。每个品质分别通过 `collectionId` 查询收藏记录；`quality` 的 `0`、`1`、`2`、`3` 对应一般、高级、顶级、传说，`grade` 的 `1`、`2`、`3`、`4` 对应 N、R、SR、UR。
+装备观测在章节及账号数据就绪、加载结束后提供。`equipmentCollection.entries` 取收藏表中当前开放的通用装备条目。每个品质分别通过 `collectionId` 查询收藏记录；`quality` 的 `0`、`1`、`2`、`3` 对应普通、高级、顶级、传说，`grade` 的 `1`、`2`、`3`、`4` 对应 N、R、SR、UR。
 
 `equipmentCrafting.recipes` 将制造表、随机箱和奖励组展开为实际产物 `equipmentIds`。装备和材料名称通过游戏的 `NameTextTable` 读取，配方标题通过 `LocalTextTable` 读取；`catalystName` 表示游戏当前语言的天赋药名称。材料的 `owned` 表示背包数量。选中制造角色后，配方提供对应的 `catalystCost`，角色尚未确定时该值为空。`listedRecipeIds` 表示当前制造列表展示的配方，`selectedRecipeId`、`quantity` 和 `maxQuantity` 分别表示制造详情页的配方、数量和数量上限。
 
@@ -147,16 +147,21 @@
 
 ### 珍藏集装备补缺
 
-配置保存在 `equipmentCollection`，至少选择一种稀有度。
+配置保存在 `equipmentCollection`，按稀有度和品质独立选择目标，16 项中至少选择一项。某稀有度的四项均为 `false` 时，该稀有度不纳入任务。
 
 | 字段 | 含义 | 默认值与范围 |
 |---|---|---|
 | `estimatePercentile` | 件数、次数及材料预估的分位数 | 90，整数 1–99 |
 | `allowedExtraCraftPercent` | 相对逐件制造的允许期望增耗百分比 | 5，范围 0–100，允许小数 |
-| `includeN`、`includeR`、`includeSr`、`includeUr` | 纳入任务的装备稀有度 | 均为 `true` |
+| `includeNNormal`、`includeNAdvanced`、`includeNSuperior`、`includeNLegendary` | N 的普通、高级、顶级、传说目标 | 均为 `true` |
+| `includeRNormal`、`includeRAdvanced`、`includeRSuperior`、`includeRLegendary` | R 的普通、高级、顶级、传说目标 | 均为 `true` |
+| `includeSrNormal`、`includeSrAdvanced`、`includeSrSuperior`、`includeSrLegendary` | SR 的普通、高级、顶级、传说目标 | 前三项为 `true`，传说为 `false` |
+| `includeUrNormal`、`includeUrAdvanced`、`includeUrSuperior`、`includeUrLegendary` | UR 的普通、高级、顶级、传说目标 | 普通、高级为 `true`，顶级、传说为 `false` |
 | `order` | 稀有度顺序 | `0`：低稀有度优先；`1`：高稀有度优先 |
 | `maxCrafts` | 本次制造件数上限 | 0：不限；正整数按实际产出件数累计 |
 | `resultTimeoutSeconds` | 制造结果等待超时 | 30 秒，正整数 |
+
+旧字段 `includeN`、`includeR`、`includeSr`、`includeUr` 不再读取或保存。没有新品质字段的配置使用上述默认值，其余参数保留。品质筛选仅改变目标缺口，预估与执行继续使用完整的随机品质概率，不将概率重新归一化。
 
 ### 保存与执行
 

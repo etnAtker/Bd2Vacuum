@@ -121,16 +121,17 @@ internal static class EquipmentRoutineTests
             state.EquipmentCollection!.Entries = state.EquipmentCollection.Entries.Concat(Enumerable.Range(0, 4)
                 .Select(quality => new EquipmentCollectionEntry { EquipmentId = 110 + quality, GroupId = 2, Grade = 4, Quality = quality })).ToArray();
             craft.Recipes = [craft.Recipes[0], new() { Id = 2, SortOrder = -1, CatalystCost = 1, EquipmentIds = [110, 111, 112, 113] }];
-            var low = EquipmentCollectionPlanner.Create(state.EquipmentCollection, craft);
-            var high = EquipmentCollectionPlanner.Create(state.EquipmentCollection, craft, new() { Order = EquipmentCraftOrder.HighGradeFirst });
+            var all = Scope(15, 15, 15, 15);
+            var low = EquipmentCollectionPlanner.Create(state.EquipmentCollection, craft, all);
+            var high = EquipmentCollectionPlanner.Create(state.EquipmentCollection, craft, all with { Order = EquipmentCraftOrder.HighGradeFirst });
             Assert(low.CandidateRecipes[0].Id == 1 && high.CandidateRecipes[0].Id == 2, "稀有度顺序未生效");
-            var selected = new EquipmentCollectionSettings { IncludeN = false, IncludeR = false, IncludeSr = false };
+            var selected = Scope(0, 0, 0, 15);
             var scope = EquipmentCollectionPlanner.Create(state.EquipmentCollection, craft, selected);
             Assert(scope.Total == 4 && scope.CandidateRecipes.Single().Id == 2 && scope.WithoutRecipe.Count == 0, "范围外装备计入任务");
             foreach (var entry in state.EquipmentCollection.Entries.Where(entry => entry.Grade == 4 && entry.Quality < 3)) entry.Collected = true;
-            var lowEstimate = EquipmentCostEstimator.Estimate(EquipmentCollectionPlanner.Create(state.EquipmentCollection, craft), ZeroExtraPolicy);
+            var lowEstimate = EquipmentCostEstimator.Estimate(EquipmentCollectionPlanner.Create(state.EquipmentCollection, craft, all), ZeroExtraPolicy);
             var highEstimate = EquipmentCostEstimator.Estimate(EquipmentCollectionPlanner.Create(state.EquipmentCollection, craft,
-                new() { Order = EquipmentCraftOrder.HighGradeFirst }), ZeroExtraPolicy);
+                all with { Order = EquipmentCraftOrder.HighGradeFirst }), ZeroExtraPolicy);
             Assert(lowEstimate.CraftsQuantile == highEstimate.CraftsQuantile &&
                 lowEstimate.ExpectedBatches == highEstimate.ExpectedBatches && lowEstimate.BatchesQuantile == highEstimate.BatchesQuantile &&
                 lowEstimate.Materials.Select(item => item.Quantile).SequenceEqual(highEstimate.Materials.Select(item => item.Quantile)),
@@ -139,6 +140,88 @@ internal static class EquipmentRoutineTests
             var session = new EquipmentCollectionRoutine(selected).CreateSession(state, new() { StableFrames = 1 });
             _ = Tick(session, state);
             Assert(session.Status.Phase == "completed", "所选范围四品质齐全后未完成");
+        });
+        check("制造品质默认范围与各稀有度的十六种组合独立生效", () =>
+        {
+            var state = AllGradesState(); var collection = state.EquipmentCollection!; var craft = state.EquipmentCrafting!;
+            var defaults = new EquipmentCollectionSettings();
+            var plan = EquipmentCollectionPlanner.Create(collection, craft, defaults);
+            Assert(plan.Total == 13 && plan.Missing.Count == 13 && Enumerable.Range(1, 4)
+                .Select(grade => EquipmentCollectionPlanner.MissingQualities(plan, craft.Recipes[grade - 1])).SequenceEqual([15, 15, 7, 3]),
+                "默认品质目标不符合 N/R 全选、SR 前三项、UR 前两项");
+            for (var grade = 1; grade <= 4; grade++)
+            {
+                for (var mask = 0; mask < 16; mask++)
+                {
+                    var scope = Scope(grade == 1 ? mask : 0, grade == 2 ? mask : 0, grade == 3 ? mask : 0, grade == 4 ? mask : 0);
+                    plan = EquipmentCollectionPlanner.Create(collection, craft, scope);
+                    Assert(plan.Total == System.Numerics.BitOperations.PopCount((uint)mask) && plan.Missing.All(entry => entry.Grade == grade) &&
+                        plan.CandidateRecipes.Count == (mask == 0 ? 0 : 1) &&
+                        EquipmentCollectionPlanner.MissingQualities(plan, craft.Recipes[grade - 1]) == mask,
+                        $"稀有度 {grade} 的品质组合 {mask} 影响了其他目标");
+                }
+            }
+            foreach (var entry in collection.Entries.Where(entry => defaults.Includes(entry.Grade, entry.Quality))) entry.Collected = true;
+            plan = EquipmentCollectionPlanner.Create(collection, craft, defaults);
+            var completed = new EquipmentCollectionRoutine(defaults).CreateSession(state, new() { StableFrames = 1 });
+            Assert(plan.Complete && plan.Collected == 13 && plan.CandidateRecipes.Count == 0 && Tick(completed, state) == null &&
+                completed.Status.Phase == "completed", "未勾选的缺失品质阻止了默认范围完成");
+        });
+        check("十六个品质目标的件数批次材料预估与制造结束条件一致", () =>
+        {
+            double[] probabilities = [0.5, 0.3, 0.15, 0.05];
+            var policy = new EquipmentBatchPolicy(5);
+            for (var grade = 1; grade <= 4; grade++)
+            {
+                for (var quality = 0; quality < 4; quality++)
+                {
+                    var state = AllGradesState(); var craft = state.EquipmentCrafting!; var collection = state.EquipmentCollection!;
+                    var mask = 1 << quality;
+                    var scope = Scope(grade == 1 ? mask : 0, grade == 2 ? mask : 0, grade == 3 ? mask : 0, grade == 4 ? mask : 0);
+                    scope.Validate();
+                    var plan = EquipmentCollectionPlanner.Create(collection, craft, scope);
+                    var estimate = EquipmentCostEstimator.Estimate(plan, ZeroExtraPolicy);
+                    var expected = 1 / probabilities[quality];
+                    var quantile = (long)Math.Ceiling(Math.Log(0.1) / Math.Log(1 - probabilities[quality]));
+                    Assert(Math.Abs(estimate.ExpectedCrafts - expected) < 1e-8 && estimate.CraftsQuantile == quantile &&
+                        Math.Abs(estimate.ExpectedBatches - expected) < 1e-8 && estimate.BatchesQuantile == quantile &&
+                        Math.Abs(estimate.Materials.Single(item => item.Type == 8).Expected - expected * grade * 2) < 1e-8 &&
+                        estimate.Materials.Single(item => item.Type == 8).Quantile == quantile * grade * 2 &&
+                        Math.Abs(estimate.Materials.Single(item => item.Type == 12).Expected - expected * grade * 3) < 1e-8,
+                        $"稀有度 {grade} 品质 {quality} 的预估未按真实概率和对应成本计算");
+                    var batchEstimate = EquipmentCostEstimator.Estimate(plan, policy);
+                    Assert(Math.Abs(batchEstimate.ExpectedCrafts - policy.ExpectedItems(mask)) < 1e-8 &&
+                        Math.Abs(batchEstimate.ExpectedBatches - policy.ExpectedBatches(mask)) < 1e-8,
+                        "筛选后的批量预估未使用目标缺口");
+                    craft.SelectedRecipeId = grade; craft.Quantity = policy.BatchSize(mask);
+                    var session = new EquipmentCollectionRoutine(scope).CreateSession(state, new() { StableFrames = 1 });
+                    Assert(Tick(session, state)?.Target == "craft.make" && session.Status.State == "recipe:" + grade &&
+                        session.Status.Message.StartsWith($"制造 {craft.Quantity} 件"), "实际配方或批量与目标预估不一致");
+                    session.ActionCompleted(state.Sequence, false); craft.EquipmentCount += craft.Quantity;
+                    collection.Entries.Single(entry => entry.Grade == grade && entry.Quality == (quality + 1) % 4).Collected = true;
+                    _ = Tick(session, state);
+                    Assert(Tick(session, state)?.Target == "craft.make", "随机产出非目标品质便提前停止");
+                    session.ActionCompleted(state.Sequence, false); craft.EquipmentCount += craft.Quantity;
+                    collection.Entries.Single(entry => entry.Grade == grade && entry.Quality == quality).Collected = true;
+                    _ = Tick(session, state);
+                    Assert(Tick(session, state) == null && session.Status.Phase == "completed", "目标品质点亮后仍继续制造");
+                    estimate = EquipmentCostEstimator.Estimate(EquipmentCollectionPlanner.Create(collection, craft, scope), policy);
+                    Assert(estimate.ExpectedCrafts == 0 && estimate.ExpectedBatches == 0 && estimate.Materials.All(item => item.Expected == 0),
+                        "目标完成后预估未归零");
+                }
+            }
+        });
+        check("品质配置在创建任务时复制且运行实例不受后续修改影响", () =>
+        {
+            var state = AllGradesState(); var craft = state.EquipmentCrafting!;
+            var scope = Scope(0, 0, 0, 1);
+            craft.SelectedRecipeId = 4;
+            var routine = new EquipmentCollectionRoutine(scope);
+            scope.IncludeUrNormal = false; scope.IncludeUrLegendary = true;
+            var session = routine.CreateSession(state, new() { StableFrames = 1 });
+            Assert(Tick(session, state)?.Target == "craft.make", "任务未保留原来的 UR 普通目标与单件批量");
+            var next = new EquipmentCollectionRoutine(scope).CreateSession(state, new() { StableFrames = 1 });
+            Assert(Tick(next, state)?.Target == "craft.plus", "新任务未应用 UR 传说目标的两件批量");
         });
         check("装备制造上限在关闭结果后停止且参数快照独立", () =>
         {
@@ -168,15 +251,20 @@ internal static class EquipmentRoutineTests
         check("装备专用配置统一序列化并校验范围", () =>
         {
             var settings = new AppSettings { EquipmentCollection = new() { EstimatePercentile = 95, MaxCrafts = 12,
-                IncludeN = false, Order = EquipmentCraftOrder.HighGradeFirst, ResultTimeoutSeconds = 60, AllowedExtraCraftPercent = 7.5 } };
+                IncludeNNormal = false, IncludeRAdvanced = false, IncludeSrLegendary = true, IncludeUrSuperior = true,
+                Order = EquipmentCraftOrder.HighGradeFirst, ResultTimeoutSeconds = 60, AllowedExtraCraftPercent = 7.5 } };
             var json = System.Text.Json.JsonSerializer.Serialize(settings, WireJson.Default.AppSettings);
             var loaded = System.Text.Json.JsonSerializer.Deserialize(json, WireJson.Default.AppSettings)!;
             Assert(loaded.EquipmentCollection == settings.EquipmentCollection && !json.Contains("orderIndex"), "专用配置丢失或存入了界面索引");
             var defaults = System.Text.Json.JsonSerializer.Deserialize("{}", WireJson.Default.AppSettings)!.EquipmentCollection;
-            Assert(defaults.EstimatePercentile == 90 && defaults.IncludeN && defaults.IncludeUr && defaults.MaxCrafts == 0 &&
-                defaults.AllowedExtraCraftPercent == 5, "旧配置未获得默认值");
+            Assert(defaults.EstimatePercentile == 90 && defaults.MaxCrafts == 0 && defaults.AllowedExtraCraftPercent == 5 &&
+                Enumerable.Range(1, 4).Select(defaults.QualityMask).SequenceEqual([15, 15, 7, 3]), "旧配置未获得默认值");
+            var legacy = System.Text.Json.JsonSerializer.Deserialize(
+                "{\"equipmentCollection\":{\"includeN\":false,\"includeUr\":true,\"maxCrafts\":12,\"estimatePercentile\":95}}", WireJson.Default.AppSettings)!.EquipmentCollection;
+            Assert(legacy.MaxCrafts == 12 && legacy.EstimatePercentile == 95 &&
+                Enumerable.Range(1, 4).Select(legacy.QualityMask).SequenceEqual([15, 15, 7, 3]), "旧制造范围未替换为默认品质矩阵，或其他参数丢失");
             foreach (var invalid in new EquipmentCollectionSettings[] { new() { EstimatePercentile = 100 },
-                new() { IncludeN = false, IncludeR = false, IncludeSr = false, IncludeUr = false }, new() { MaxCrafts = -1 },
+                Scope(0, 0, 0, 0), new() { MaxCrafts = -1 },
                 new() { ResultTimeoutSeconds = 0 }, new() { Order = (EquipmentCraftOrder)9 },
                 new() { AllowedExtraCraftPercent = -1 }, new() { AllowedExtraCraftPercent = 101 }, new() { AllowedExtraCraftPercent = double.NaN } })
             {
@@ -287,6 +375,27 @@ internal static class EquipmentRoutineTests
 
     private static EquipmentCostEstimate Estimate(Observation state) => EquipmentCostEstimator.Estimate(
         EquipmentCollectionPlanner.Create(state.EquipmentCollection!, state.EquipmentCrafting!), ZeroExtraPolicy);
+    private static EquipmentCollectionSettings Scope(int n, int r, int sr, int ur) => new()
+    {
+        IncludeNNormal = (n & 1) != 0, IncludeNAdvanced = (n & 2) != 0, IncludeNSuperior = (n & 4) != 0, IncludeNLegendary = (n & 8) != 0,
+        IncludeRNormal = (r & 1) != 0, IncludeRAdvanced = (r & 2) != 0, IncludeRSuperior = (r & 4) != 0, IncludeRLegendary = (r & 8) != 0,
+        IncludeSrNormal = (sr & 1) != 0, IncludeSrAdvanced = (sr & 2) != 0, IncludeSrSuperior = (sr & 4) != 0, IncludeSrLegendary = (sr & 8) != 0,
+        IncludeUrNormal = (ur & 1) != 0, IncludeUrAdvanced = (ur & 2) != 0, IncludeUrSuperior = (ur & 4) != 0, IncludeUrLegendary = (ur & 8) != 0
+    };
+    private static Observation AllGradesState()
+    {
+        var state = State();
+        state.EquipmentCollection!.Entries = Enumerable.Range(1, 4).SelectMany(grade => Enumerable.Range(0, 4)
+            .Select(quality => new EquipmentCollectionEntry { EquipmentId = grade * 100 + quality, GroupId = grade, Grade = grade, Quality = quality })).ToArray();
+        var craft = state.EquipmentCrafting!;
+        craft.MaxQuantity = 100; craft.Catalyst = 10000;
+        craft.Recipes = Enumerable.Range(1, 4).Select(grade => new EquipmentCraftRecipe
+        {
+            Id = grade, TalentLevel = 1, CatalystCost = grade * 3, EquipmentIds = Enumerable.Range(grade * 100, 4).ToArray(),
+            Materials = [new() { Type = 8, Id = 1, Name = "木材", Required = grade * 2, Owned = 10000 }]
+        }).ToArray();
+        return state;
+    }
     private static IRoutineSession New(Observation state) => new EquipmentCollectionRoutine().CreateSession(state, new() { StableFrames = 1 });
     private static InputCommand? Tick(IRoutineSession session, Observation state) { state.Sequence++; return session.Advance(state.Sequence * 10 + 1, state); }
     private static Observation State() => new()

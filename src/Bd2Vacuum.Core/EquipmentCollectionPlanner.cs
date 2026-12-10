@@ -26,7 +26,7 @@ public static class EquipmentCollectionPlanner
         EquipmentCollectionSettings? settings = null)
     {
         settings ??= new();
-        var entries = collection.Entries.Where(entry => settings.Includes(entry.Grade)).ToArray();
+        var entries = collection.Entries.Where(entry => settings.Includes(entry.Grade, entry.Quality)).ToArray();
         var grades = entries.ToDictionary(entry => entry.EquipmentId, entry => entry.Grade);
         var missing = entries.Where(entry => !entry.Collected).ToArray();
         var missingIds = missing.Select(entry => entry.EquipmentId).ToHashSet();
