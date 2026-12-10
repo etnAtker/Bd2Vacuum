@@ -86,7 +86,7 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --trace "<会话 JSONL>
 .\artifacts\publish\Bd2Vacuum.exe --self-test "$env:TEMP/Bd2Vacuum-gui-check"
 ```
 
-自检使用隔离命名管道和临时配置，检查任务面板、可选配置页、参数绑定与统一保存、主线业务图和交互配色，不连接真实游戏或发送游戏点击。
+自检使用隔离命名管道和临时配置，检查任务面板、可选配置页、参数绑定与统一保存、主线业务图、交互配色、内存历史上限和日志开关的即时启停，不连接真实游戏或发送游戏点击。
 
 涉及输入或任务逻辑的修改，还应在用户授权下验证真实游戏中的剧情、直接开战、战前剧情、自动战斗、结算和奖励流程。后台及遮挡场景、暂停、停止和异常断连的输入释放也需要实际验证；离线测试不能替代这些行为检查。
 
@@ -110,6 +110,8 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --trace "<会话 JSONL>
 在 GUI 中显式注册 `RoutineItem`，提供任务工厂、专属面板模型及可选的配置对象，通过编译的 `DataTemplate` 关联任务视图。任务面板自行决定布局，流程图由需要它的任务维护展示阶段和连线。
 
 配置页由任务实现。参数统一纳入 `AppSettings`，通过主界面的保存入口校验并写入 `settings.json`，新类型会由已有 JSON 源生成上下文收集。以 `ExecutionSettings` 保存通用执行参数，专用参数使用任务自己的强类型对象。每次执行复制参数，启动后的配置修改在下一次执行时生效。
+
+`CommonSettingsView` 通过编译绑定展示通用执行参数和应用级通信日志开关。`AppSettings.WriteTrafficLog` 默认关闭，保存后由 `MainViewModel` 立即创建或关闭日志文件，不受任务运行状态和构建配置影响。`TrafficHistory` 在锁内维护最近 300 条、原始文本最多 16 MiB 的内存窗口，历史列表只在窗口变化且未暂停显示时同步，避免另设待处理报文队列。`tools/Clear-CommunicationLogs.ps1` 供用户预览和清理历史会话日志。
 
 主线进度、章节难度范围和战败判断属于 `MainStoryRoutine`。统一执行器负责输入生命周期、观测中断和暂停时钟，任务会话负责自身业务约束。所需数据组或控件尚未接入时，同时扩展共享模型和探针读取。流程决策留在桌面端，协议细节见[通信与任务配置](protocol.md)。
 

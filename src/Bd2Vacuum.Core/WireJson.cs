@@ -19,6 +19,7 @@ public partial class WireJson : JsonSerializerContext
 public sealed class AppSettings
 {
     public string GameDirectory { get; set; } = "";
+    public bool WriteTrafficLog { get; set; }
     public ExecutionSettings Execution { get; set; } = new();
     public MainStorySettings MainStory { get; set; } = new();
     public EquipmentCollectionSettings EquipmentCollection { get; set; } = new();

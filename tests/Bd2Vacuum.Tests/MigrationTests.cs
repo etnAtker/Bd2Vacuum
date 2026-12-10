@@ -10,17 +10,17 @@ internal static class MigrationTests
         {
             var settings = JsonSerializer.Deserialize("{\"gameDirectory\":\"D:/game\"}", WireJson.Default.AppSettings)!;
             Assert(settings.GameDirectory == "D:/game" && settings.Execution.StableFrames == 2 &&
-                settings.Execution.HoldMs == 150 && settings.MainStory.StoryTimeoutSeconds == 180, "旧配置加载失败");
+                settings.Execution.HoldMs == 150 && settings.MainStory.StoryTimeoutSeconds == 180 && !settings.WriteTrafficLog, "旧配置加载失败");
         });
         check("通用与主线配置统一保存并往返", () =>
         {
             var file = Path.Combine(Path.GetTempPath(), "Bd2Vacuum-settings-" + Guid.NewGuid() + ".json");
             try
             {
-                new AppSettings { GameDirectory = "D:/game", Execution = new() { HoldMs = 250 },
+                new AppSettings { GameDirectory = "D:/game", WriteTrafficLog = true, Execution = new() { HoldMs = 250 },
                     MainStory = new() { StoryTimeoutSeconds = 240 } }.Save(file);
                 var saved = AppSettings.Load(file);
-                Assert(saved.GameDirectory == "D:/game" && saved.Execution.HoldMs == 250 &&
+                Assert(saved.GameDirectory == "D:/game" && saved.WriteTrafficLog && saved.Execution.HoldMs == 250 &&
                     saved.MainStory.StoryTimeoutSeconds == 240, "统一配置往返失败");
             }
             finally { File.Delete(file); }

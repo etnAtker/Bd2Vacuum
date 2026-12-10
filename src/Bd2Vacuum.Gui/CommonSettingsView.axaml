@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Bd2Vacuum.Gui" x:Class="Bd2Vacuum.Gui.CommonSettingsView"
+             x:DataType="local:MainViewModel">
+  <Grid ColumnDefinitions="200,180,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="24" RowSpacing="18">
+    <TextBlock Text="连续稳定观测次数" VerticalAlignment="Center" />
+    <NumericUpDown x:Name="StableFramesInput" Grid.Column="1" Value="{Binding ExecutionDraft.StableFrames}" Minimum="1" FormatString="0" />
+    <TextBlock Grid.Row="1" Text="动作确认超时（毫秒）" VerticalAlignment="Center" />
+    <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding ExecutionDraft.ConfirmationTimeoutMs}" Minimum="1" Increment="100" FormatString="0" />
+    <TextBlock Grid.Row="2" Text="输入按住时间（毫秒）" VerticalAlignment="Center" />
+    <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding ExecutionDraft.HoldMs}" Minimum="30" Maximum="2000" Increment="10" FormatString="0" />
+    <TextBlock Grid.Row="3" Text="通信日志落盘" VerticalAlignment="Center" />
+    <CheckBox x:Name="WriteTrafficLogInput" Grid.Row="3" Grid.Column="1" IsChecked="{Binding WriteTrafficLogDraft}" Content="开启" />
+  </Grid>
+</UserControl>

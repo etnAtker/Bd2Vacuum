@@ -108,7 +108,9 @@
 
 `input.source` 为 `physical` 或 `automation`。记录包含鼠标按下、抬起、实际分发的 `ui-click` 及 `click-interrupted` 等事件；键盘仅记录 Escape、Enter、Space、Tab，文本框获得焦点时不记录按键。
 
-探针只保留待发送的最新快照，避免慢客户端积累旧状态。桌面端历史列表保留最近 300 条报文，完整收发写入 `%LOCALAPPDATA%/Bd2Vacuum/sessions/`。日志的每一行包含 `utc`、`direction` 和原始 `packet`。
+探针只保留待发送的最新快照，避免慢客户端积累旧状态。桌面端在内存中保留最近 300 条报文，原始 JSON 文本按 UTF-16 字符数计最多 16 MiB，超限淘汰最旧记录；暂停历史页显示时，后台窗口仍继续更新。
+
+`writeTrafficLog` 是统一配置中的应用级开关，默认 `false`，由“任务设置 → 通用配置”编辑。保存后立即生效；关闭时不创建或写入会话日志。开启期间的收发记录写入 `%LOCALAPPDATA%/Bd2Vacuum/sessions/<时间戳>/traffic.jsonl`，每行包含 `utc`、`direction` 和原始 `packet`。连接时按已保存设置决定是否创建文件；已连接时开启会创建新的记录文件，关闭、断连和关闭应用时释放文件。
 
 ## C# 内置任务与配置
 

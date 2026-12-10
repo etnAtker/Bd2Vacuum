@@ -6,7 +6,7 @@
   <Window.DataTemplates>
     <DataTemplate DataType="local:MainStoryPanelModel"><local:MainStoryPanel /></DataTemplate>
     <DataTemplate DataType="local:EquipmentCollectionPanelModel"><local:EquipmentCollectionPanel /></DataTemplate>
-    <DataTemplate DataType="core:ExecutionSettings"><local:ExecutionSettingsView /></DataTemplate>
+    <DataTemplate DataType="local:MainViewModel"><local:CommonSettingsView /></DataTemplate>
     <DataTemplate DataType="core:MainStorySettings"><local:MainStorySettingsView /></DataTemplate>
     <DataTemplate DataType="core:EquipmentCollectionSettings"><local:EquipmentCollectionSettingsView /></DataTemplate>
   </Window.DataTemplates>
@@ -133,15 +133,15 @@
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <CheckBox Content="暂停更新" IsChecked="{Binding MonitorPaused}" VerticalAlignment="Center" />
                 <Button Grid.Column="1" Content="清空" Command="{Binding ClearPacketsCommand}" />
-                <Button Grid.Column="2" Content="打开会话目录" Command="{Binding OpenLogsCommand}" />
+                <Button Grid.Column="2" Content="打开会话目录" Command="{Binding OpenLogsCommand}" IsEnabled="{Binding CanOpenLogs}" />
               </Grid>
               <Grid Grid.Row="1" ColumnDefinitions="270,*" ColumnSpacing="12">
-                <ListBox ItemsSource="{Binding Packets}" SelectedItem="{Binding SelectedPacket}" ToolTip.Tip="显示最近 300 条，完整记录保存在会话文件">
+                <ListBox ItemsSource="{Binding Packets}" SelectedItem="{Binding SelectedPacket}" ToolTip.Tip="内存保留最近 300 条报文，原始文本最多 16 MiB">
                   <ListBox.ItemTemplate><DataTemplate x:DataType="local:TrafficItem"><TextBlock Text="{Binding Summary}" FontFamily="Consolas" FontSize="12" /></DataTemplate></ListBox.ItemTemplate>
                 </ListBox>
                 <TextBox Grid.Column="1" Classes="code" Text="{Binding PacketText}" IsReadOnly="True" PlaceholderText="选择报文" />
               </Grid>
-              <SelectableTextBlock Grid.Row="2" Text="{Binding LogPath}" FontSize="11" TextWrapping="Wrap" />
+              <SelectableTextBlock Grid.Row="2" Text="{Binding LogStatus}" FontSize="11" TextWrapping="Wrap" />
             </Grid>
           </TabItem>
           <TabItem Header="控件点击测试">

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Text;
@@ -16,15 +15,10 @@ public abstract class RoutinePanelModel : ObservableObject
     public virtual void UpdateObservation(Observation? observation) { }
 }
 public sealed record TargetItem(string Id, string State, string Point, bool Clickable);
-public sealed record TrafficItem(string Time, string Direction, string Type, string Json)
-{
-    public string Summary => $"{Time}  {Direction}  {Type}";
-}
-
 public sealed class MainViewModel : ObservableObject
 {
     private AppSettings settings;
-    private readonly ConcurrentQueue<TrafficItem> traffic = new();
+    private readonly TrafficHistory traffic = new();
     private readonly DispatcherTimer timer;
     private readonly object journalGate = new();
     private readonly string sessionDirectory, settingsFile;
@@ -36,8 +30,8 @@ public sealed class MainViewModel : ObservableObject
     private string connectionText = "未连接探针", phase = "待命", message = "";
     private string probeDetails = "已连接探针";
     private string stateText = "等待游戏观测", rawState = "", logPath = "", packetText = "";
-    private bool connected, isRunning, monitorPaused;
-    private long lastSequence = -1;
+    private bool connected, isRunning, monitorPaused, writeTrafficLogDraft;
+    private long lastSequence = -1, historyRevision = -1;
     private GameProcess? selectedGame;
     private RoutineItem? selectedRoutine;
     private TargetItem? selectedTarget;
@@ -59,6 +53,7 @@ public sealed class MainViewModel : ObservableObject
     public ExecutionSettings ExecutionDraft { get; }
     public MainStorySettings MainStoryDraft { get; }
     public EquipmentCollectionSettings EquipmentCollectionDraft { get; }
+    public bool WriteTrafficLogDraft { get => writeTrafficLogDraft; set => Set(ref writeTrafficLogDraft, value); }
     private string settingsFeedback = "";
     public string SettingsFeedback { get => settingsFeedback; private set => Set(ref settingsFeedback, value); }
     public string ConnectionText { get => connectionText; private set => Set(ref connectionText, value); }
@@ -68,6 +63,9 @@ public sealed class MainViewModel : ObservableObject
     public string RawState { get => rawState; private set => Set(ref rawState, value); }
     public string PacketText { get => packetText; private set => Set(ref packetText, value); }
     public string LogPath { get => logPath; private set => Set(ref logPath, value); }
+    public string LogStatus => !settings.WriteTrafficLog ? "通信日志落盘已关闭，仅保留内存历史" :
+        journal == null ? "通信日志落盘已开启，连接后开始记录" : LogPath;
+    public bool CanOpenLogs => Directory.Exists(sessionDirectory);
     public bool Connected { get => connected; private set { Set(ref connected, value); if (!value) LoadedVersion = "未连接"; Notify(nameof(ConnectionStatus)); Notify(nameof(CanConnect)); Notify(nameof(CanStart)); Notify(nameof(CanTest)); } }
     public bool CanConnect => !Connected && !IsRunning;
     public bool CanStart => Connected && !IsRunning && SelectedRoutine != null && client?.Latest is { } observation &&
@@ -115,6 +113,7 @@ public sealed class MainViewModel : ObservableObject
         ExecutionDraft = settings.Execution with { };
         MainStoryDraft = settings.MainStory with { };
         EquipmentCollectionDraft = settings.EquipmentCollection with { };
+        WriteTrafficLogDraft = settings.WriteTrafficLog;
         RefreshCommand = Command(() => { RefreshGames(); return Task.CompletedTask; });
         ConnectCommand = Command(ConnectAsync); DisconnectCommand = Command(DisconnectAsync);
         InstallCommand = Command(async () =>
@@ -140,10 +139,9 @@ public sealed class MainViewModel : ObservableObject
         TestClickCommand = Command(() => TestInputAsync(new() { Kind = "click", Target = SelectedTarget?.Id ?? throw new InvalidOperationException("请先选择可点击目标") }));
         TestKeyCommand = Command(() => TestInputAsync(new() { Kind = "key", Key = "Escape" }));
         ReleaseCommand = Command(async () => { await StopAsync(); if (client?.Connected == true) await client.CommandAsync(new() { Kind = "release" }); Message = "输入已释放"; });
-        ClearPacketsCommand = Command(() => { Packets.Clear(); SelectedPacket = null; return Task.CompletedTask; });
+        ClearPacketsCommand = Command(() => { traffic.Clear(); Packets.Clear(); SelectedPacket = null; return Task.CompletedTask; });
         OpenLogsCommand = Command(() =>
         {
-            Directory.CreateDirectory(this.sessionDirectory);
             Process.Start(new ProcessStartInfo(this.sessionDirectory) { UseShellExecute = true });
             return Task.CompletedTask;
         });
@@ -152,7 +150,7 @@ public sealed class MainViewModel : ObservableObject
     private UiCommand Command(Func<Task> action) => new(action, Report);
     public void Initialize()
     {
-        SettingsTabs.Add(new("通用配置", ExecutionDraft));
+        SettingsTabs.Add(new("通用配置", this));
         RegisterRoutine(new("自动主线探索", () => new MainStoryRoutine(settings.MainStory with { }), new MainStoryPanelModel(), MainStoryDraft));
         RegisterRoutine(new("珍藏集装备补缺", () => new EquipmentCollectionRoutine(settings.EquipmentCollection),
             new EquipmentCollectionPanelModel(settings.EquipmentCollection), EquipmentCollectionDraft));
@@ -190,11 +188,13 @@ public sealed class MainViewModel : ObservableObject
         var updated = new AppSettings
         {
             GameDirectory = GameDirectory,
+            WriteTrafficLog = WriteTrafficLogDraft,
             Execution = ExecutionDraft with { }, MainStory = MainStoryDraft with { }, EquipmentCollection = EquipmentCollectionDraft with { }
         };
         updated.Save(settingsFile); settings = updated;
+        UpdateTrafficLog(client?.Connected == true);
         if (!IsRunning) UpdateEquipmentPanelSettings();
-        SettingsFeedback = "配置已保存，下次开始执行时生效";
+        SettingsFeedback = "配置已保存；日志设置立即生效，任务参数下次开始执行时生效";
         return Task.CompletedTask;
     }
     private void UpdateEquipmentPanelSettings()
@@ -207,9 +207,6 @@ public sealed class MainViewModel : ObservableObject
         if (client != null) await DisconnectAsync();
         var game = SelectedGame ?? throw new InvalidOperationException("未发现游戏进程");
         settings.Save(this.settingsFile);
-        var session = Path.Combine(sessionDirectory, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
-        Directory.CreateDirectory(session); LogPath = Path.Combine(session, "traffic.jsonl");
-        journal = new(LogPath, false, new UTF8Encoding(false)) { AutoFlush = true };
         client = new ProbeClient();
         client.Traffic += OnTraffic;
         client.Received += packet =>
@@ -222,26 +219,44 @@ public sealed class MainViewModel : ObservableObject
                 ConnectionText = probeDetails;
             });
         };
-        client.Disconnected += error => Dispatcher.UIThread.Post(() => { Connected = false; Report(error); execution?.Cancel(); });
+        client.Disconnected += error => Dispatcher.UIThread.Post(() => { Connected = false; UpdateTrafficLog(false); Report(error); execution?.Cancel(); });
         try
         {
+            UpdateTrafficLog(true);
             await client.ConnectAsync(game.Id);
             Connected = true; await client.WatchAsync(SelectedRoutine!.Create().Watch); Message = "已连接";
         }
         catch { await DisconnectAsync(); throw; }
     }
+    private void UpdateTrafficLog(bool connected)
+    {
+        lock (journalGate)
+        {
+            if (!connected || !settings.WriteTrafficLog) { journal?.Dispose(); journal = null; }
+            else if (journal == null)
+            {
+                var session = Path.Combine(sessionDirectory, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
+                Directory.CreateDirectory(session);
+                var path = Path.Combine(session, "traffic.jsonl");
+                journal = new(path, false, new UTF8Encoding(false)) { AutoFlush = true };
+                LogPath = path;
+            }
+        }
+        Notify(nameof(LogStatus)); Notify(nameof(CanOpenLogs));
+    }
     private void OnTraffic(bool outgoing, string line)
     {
         lock (journalGate) journal?.WriteLine("{\"utc\":\"" + DateTime.UtcNow.ToString("O") + "\",\"direction\":\"" + (outgoing ? "out" : "in") + "\",\"packet\":" + line + "}");
-        var packet = WireJson.Decode(line);
-        if (traffic.Count < 500) traffic.Enqueue(new(DateTime.Now.ToString("HH:mm:ss.fff"), outgoing ? "发送 →" : "接收 ←", packet.Type, line));
+        using var packet = JsonDocument.Parse(line);
+        traffic.Add(new(DateTime.Now.ToString("HH:mm:ss.fff"), outgoing ? "发送 →" : "接收 ←", packet.RootElement.GetProperty("type").GetString()!, line));
     }
     private void RefreshObservation()
     {
-        while (traffic.TryDequeue(out var item))
+        if (!MonitorPaused && traffic.TryRead(ref historyRevision, out var window))
         {
-            if (MonitorPaused) continue;
-            Packets.Add(item); if (Packets.Count > 300) Packets.RemoveAt(0);
+            while (Packets.Count > 0 && (window.Length == 0 || !ReferenceEquals(Packets[0], window[0]))) Packets.RemoveAt(0);
+            foreach (var item in window.Skip(Packets.Count)) Packets.Add(item);
+            if (SelectedPacket != null && !Packets.Contains(SelectedPacket)) SelectedPacket = null;
         }
         if (client?.Latest is not { } state || state.Sequence == lastSequence)
         {
@@ -307,7 +322,7 @@ public sealed class MainViewModel : ObservableObject
     {
         await StopAsync();
         if (client != null) { await client.DisposeAsync(); client = null; }
-        lock (journalGate) { journal?.Dispose(); journal = null; }
+        UpdateTrafficLog(false);
         Connected = false; LoadedVersion = "未连接"; ConnectionText = "未连接探针"; lastSequence = -1;
         Targets.Clear(); StateText = "等待游戏观测"; RawState = "";
         CurrentPanel?.UpdateObservation(null);

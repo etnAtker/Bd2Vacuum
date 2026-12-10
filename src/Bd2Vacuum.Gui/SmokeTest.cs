@@ -34,6 +34,7 @@ internal static class SmokeTest
         try
         {
             Directory.CreateDirectory(outputDirectory);
+            CheckTrafficHistory();
             var model = window.Model;
             var tabs = window.FindControl<TabControl>("MainTabs")!;
             var installation = window.FindControl<StackPanel>("InstallPanel")!;
@@ -138,6 +139,9 @@ internal static class SmokeTest
             await model.ConnectAsync();
             await WaitUntil(() => model.LoadedVersion == model.PackageVersion);
             await WaitUntil(() => model.CanStart);
+            var sessionDirectory = Path.Combine(Path.GetFullPath(outputDirectory), "sessions");
+            if (model.WriteTrafficLogDraft || Directory.Exists(sessionDirectory) || model.CanOpenLogs)
+                throw new InvalidDataException("默认关闭日志时仍创建了会话目录或开启了落盘");
             var execution = model.StartAsync();
             await WaitUntil(() => ((MainStoryPanelModel)model.SelectedRoutine!.Panel).CurrentStage == "battle" && model.IsRunning);
             if (window.FindControl<ComboBox>("GameSelector")!.IsEnabled || window.FindControl<ComboBox>("RoutineSelector")!.IsEnabled)
@@ -180,6 +184,34 @@ internal static class SmokeTest
             settingsTabs.SelectedIndex = 0;
             await Render(window, "settings-common.png");
             var stableInput = window.GetVisualDescendants().OfType<NumericUpDown>().Single(input => input.Name == "StableFramesInput");
+            var loggingInput = window.GetVisualDescendants().OfType<CheckBox>().Single(input => input.Name == "WriteTrafficLogInput");
+            if (loggingInput.IsChecked != false) throw new InvalidDataException("通信日志开关未默认关闭");
+            loggingInput.IsChecked = true;
+            if (!model.WriteTrafficLogDraft || Directory.Exists(sessionDirectory))
+                throw new InvalidDataException("日志开关绑定失效或未保存就开始落盘");
+            await model.SaveSettingsAsync();
+            await WaitUntil(() => File.Exists(model.LogPath) && new FileInfo(model.LogPath).Length > 0);
+            var trafficLog = model.LogPath;
+            if (!AppSettings.Load(Path.Combine(outputDirectory, "settings.json")).WriteTrafficLog || !model.CanOpenLogs)
+                throw new InvalidDataException("日志开关未统一保存或会话目录不可用");
+            model.MonitorPaused = true;
+            var frozenPacket = model.Packets.LastOrDefault();
+            loggingInput.IsChecked = false;
+            await model.SaveSettingsAsync();
+            var logLength = new FileInfo(trafficLog).Length;
+            await Task.Delay(350);
+            if (new FileInfo(trafficLog).Length != logLength || !ReferenceEquals(frozenPacket, model.Packets.LastOrDefault()))
+                throw new InvalidDataException("关闭日志后仍写入文件，或暂停历史时列表仍刷新");
+            using (var firstLog = System.Text.Json.JsonDocument.Parse(File.ReadLines(trafficLog).First()))
+            {
+                if (!firstLog.RootElement.TryGetProperty("utc", out _) || !firstLog.RootElement.TryGetProperty("direction", out _) ||
+                    !firstLog.RootElement.TryGetProperty("packet", out _)) throw new InvalidDataException("通信日志格式不正确");
+            }
+            using (File.Open(trafficLog, FileMode.Open, FileAccess.Read, FileShare.None)) { }
+            model.MonitorPaused = false;
+            await WaitUntil(() => !ReferenceEquals(frozenPacket, model.Packets.LastOrDefault()));
+            model.ClearPacketsCommand.Execute(null);
+            if (model.Packets.Count != 0 || model.SelectedPacket != null) throw new InvalidDataException("清空历史未清除列表或选择");
             var commonInputX = stableInput.TranslatePoint(default, window)!.Value.X;
             var frame = window.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "SettingsContentFrame");
             var header = settingsTabs.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == "通用配置");
@@ -226,10 +258,12 @@ internal static class SmokeTest
             await Render(window, "idle.png");
             if (peer.IsCompleted) await peer;
             await model.DisconnectAsync();
+            if (new FileInfo(trafficLog).Length != logLength || AppSettings.Load(settingsFile).WriteTrafficLog)
+                throw new InvalidDataException("关闭日志设置后仍落盘或开关未保存");
             // 主动关闭客户端后，模拟端写入最后一帧或刷新写入器可能遇到断开的管道。
             try { await peer.WaitAsync(TimeSpan.FromSeconds(3)); } catch (IOException) { }
             File.WriteAllText(Path.Combine(outputDirectory, "result.txt"),
-                $"通过：任务面板、任务设置和 Debug 主 Tab，任务切换与无专用设置页，通用与主线参数编译绑定及统一保存，无效配置拒绝，独立安装按钮、长目录换行、同版本无需更新，控件交互配色，执行中下拉框，主线业务图 {graph.NodeCount} 节点与 {graph.EdgeCount} 连线及高亮，待命和停止无高亮，Debug 实时/历史/控件点击测试。\n仅使用隔离命名管道。\n");
+                $"通过：任务面板、任务设置和 Debug 主 Tab，任务切换与无专用设置页，通用与主线参数编译绑定及统一保存，无效配置拒绝，独立安装按钮、长目录换行、同版本无需更新，控件交互配色，执行中下拉框，主线业务图 {graph.NodeCount} 节点与 {graph.EdgeCount} 连线及高亮，待命和停止无高亮，Debug 实时/历史/控件点击测试，内存历史容量与文本上限，日志默认不落盘、设置绑定及保存后立即启停、关闭时释放文件。\n仅使用隔离命名管道。\n");
         }
         catch (Exception error)
         {
@@ -252,6 +286,31 @@ internal static class SmokeTest
             bitmap.Render(surface); bitmap.Save(Path.Combine(outputDirectory, file), PngBitmapEncoderOptions.Default);
         }
     }
+    private static void CheckTrafficHistory()
+    {
+        var history = new TrafficHistory(3, 1024);
+        var revision = -1L;
+        for (var index = 0; index < 5; index++) history.Add(new("", "", "snapshot", index.ToString()));
+        if (!history.TryRead(ref revision, out var window) || !window.Select(item => item.Json).SequenceEqual(["2", "3", "4"]) ||
+            history.TryRead(ref revision, out _)) throw new InvalidDataException("内存历史未淘汰最旧报文或重复刷新");
+        history.Clear();
+        if (!history.TryRead(ref revision, out window) || window.Length != 0) throw new InvalidDataException("内存历史未清空");
+        history = new TrafficHistory(300, 16);
+        foreach (var label in new[] { "1", "2", "3" }) history.Add(new(label, "", "snapshot", "四个汉字"));
+        if (!history.TryRead(ref revision, out window) || !window.Select(item => item.Time).SequenceEqual(["2", "3"]))
+            throw new InvalidDataException("内存历史没有按 UTF-16 文本大小限制");
+        history.Add(new("", "", "snapshot", new string('大', 9)));
+        if (!history.TryRead(ref revision, out window) || window.Length != 0) throw new InvalidDataException("超大报文突破了历史文本上限");
+        history = new TrafficHistory(300, 1024);
+        Parallel.For(0, 2000, index =>
+        {
+            history.Add(new("", "", "snapshot", index.ToString("D4")));
+            var seen = -1L;
+            if (history.TryRead(ref seen, out var items) && (items.Length > 300 || items.Sum(item => item.Json.Length * 2L) > 1024))
+                throw new InvalidDataException("并发收发突破内存历史上限");
+        });
+    }
+
     private static async Task CheckInteractionStylesAsync(Window window, Func<Control, string, Task> render)
     {
         var controls = window.GetVisualDescendants().OfType<Control>()
