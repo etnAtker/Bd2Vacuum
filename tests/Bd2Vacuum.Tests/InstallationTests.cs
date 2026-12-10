@@ -10,7 +10,7 @@ internal static class InstallationTests
     {
         check("首次安装 BepInEx 不安装探针，再次安装不写文件", () =>
         {
-            var fixture = new Fixture();
+            using var fixture = new Fixture();
             ProbeInstallation.InstallBepInEx(fixture.Game, fixture.Package);
             Assert(File.ReadAllText(Path.Combine(fixture.Game, "BepInEx/core/BepInEx.dll")) == "loader-core", "加载器未安装");
             Assert(File.Exists(Path.Combine(fixture.Game, "winhttp.dll")), "引导文件未安装");
@@ -22,7 +22,7 @@ internal static class InstallationTests
         });
         check("已有 BepInEx 目录时不读取安装包或补齐文件", () =>
         {
-            var fixture = new Fixture();
+            using var fixture = new Fixture();
             Directory.CreateDirectory(Path.Combine(fixture.Game, "BepInEx"));
             var before = Snapshot(fixture.Game);
             Assert(ProbeInstallation.InstallBepInEx(fixture.Game, Path.Combine(fixture.Root, "missing-package")) == "BepInEx 已存在，未执行安装。", "已有目录仍尝试安装");
@@ -33,7 +33,7 @@ internal static class InstallationTests
         {
             foreach (var marker in new[] { "winhttp.dll", "doorstop_config.ini", ".doorstop_version" })
             {
-                var fixture = new Fixture(); fixture.PutGame(marker, "existing-bootstrap");
+                using var fixture = new Fixture(); fixture.PutGame(marker, "existing-bootstrap");
                 var before = Snapshot(fixture.Game);
                 Assert(ProbeInstallation.InstallBepInEx(fixture.Game, fixture.Package) == "BepInEx 已存在，未执行安装。", "已有引导文件仍尝试安装");
                 Unchanged(before, Snapshot(fixture.Game));
@@ -42,7 +42,7 @@ internal static class InstallationTests
         });
         check("未安装加载器时拒绝安装探针且不写文件", () =>
         {
-            var fixture = new Fixture(); var before = Snapshot(fixture.Game);
+            using var fixture = new Fixture(); var before = Snapshot(fixture.Game);
             var rejected = false;
             try { ProbeInstallation.InstallProbe(fixture.Game, fixture.Package); }
             catch (InvalidOperationException error) { rejected = error.Message.Contains("请先安装 BepInEx"); }
@@ -50,7 +50,7 @@ internal static class InstallationTests
         });
         check("探针安装与重装只更新自身目录和配置", () =>
         {
-            var fixture = new Fixture();
+            using var fixture = new Fixture();
             fixture.PutGame("BepInEx/core/BepInEx.dll", "existing-loader");
             fixture.PutGame("winhttp.dll", "existing-bootstrap");
             fixture.PutGame("BepInEx/config/BepInEx.cfg", "[Chainloader]\nHideManagerGameObject = false\n");
@@ -69,7 +69,7 @@ internal static class InstallationTests
         });
         check("游戏程序集不匹配时拒绝更新探针且不写文件", () =>
         {
-            var fixture = new Fixture(); fixture.PutGame("BepInEx/core/BepInEx.dll", "existing-loader");
+            using var fixture = new Fixture(); fixture.PutGame("BepInEx/core/BepInEx.dll", "existing-loader");
             File.WriteAllText(Path.Combine(fixture.Package, "game-mvid.txt"), Guid.NewGuid().ToString("D"));
             var before = Snapshot(fixture.Game); var rejected = false;
             try { ProbeInstallation.InstallProbe(fixture.Game, fixture.Package); }
@@ -89,16 +89,14 @@ internal static class InstallationTests
         Assert(before.Count == after.Count && before.All(file => after.TryGetValue(file.Key, out var value) && value == file.Value), "文件内容、路径或修改时间发生变化");
     private static void Assert(bool condition, string message) { if (!condition) throw new Exception(message); }
 
-    private sealed class Fixture
+    private sealed class Fixture : IDisposable
     {
         public string Root { get; }
         public string Game => Path.Combine(Root, "game");
         public string Package => Path.Combine(Root, "package");
         public Fixture()
         {
-            var repository = new DirectoryInfo(AppContext.BaseDirectory);
-            while (repository != null && !File.Exists(Path.Combine(repository.FullName, "Bd2Vacuum.slnx"))) repository = repository.Parent;
-            Root = Path.Combine(repository!.FullName, "artifacts/installation-tests", Guid.NewGuid().ToString("N"));
+            Root = TestFiles.CreateDirectory("installation");
             PutGame("BrownDust II.exe", "fixture-game-marker");
             var assembly = Path.Combine(Game, "BrownDust II_Data/Managed/Assembly-CSharp.dll");
             Directory.CreateDirectory(Path.GetDirectoryName(assembly)!);
@@ -112,6 +110,7 @@ internal static class InstallationTests
             PutPackage(Plugin + "/licenses/license.txt", "probe-license");
         }
         public void PutGame(string path, string content) => Put(Path.Combine(Game, path), content);
+        public void Dispose() => Directory.Delete(Root, true);
         private void PutPackage(string path, string content) => Put(Path.Combine(Package, "files", path), content);
         private static void Put(string path, string content)
         {

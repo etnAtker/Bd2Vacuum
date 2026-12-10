@@ -18,7 +18,7 @@
           </Border>
           <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
             <TextBlock Text="棕色吸尘器" FontSize="19" FontWeight="SemiBold" />
-            <TextBlock Text="Bd2Vacuum 0.2.3" Classes="caption" />
+            <TextBlock Text="{Binding VersionText}" Classes="caption" />
           </StackPanel>
     </Grid>
     <Grid Grid.Row="1" ColumnDefinitions="280,*" ColumnSpacing="18">

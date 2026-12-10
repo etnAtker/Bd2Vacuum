@@ -6,9 +6,21 @@ using System.Security.Cryptography;
 
 const string version = "5.4.23.6";
 const string hash = "6c57a714a892efb4e9e1fef63d608a3391f30ec984031c465404e4ee381a0755";
+const string target = "win-x64";
 var root = FindRoot();
 try
 {
+    var agentBuild = args.Contains("--agent");
+    var outputArgument = Array.IndexOf(args, "--output-directory");
+    if (outputArgument >= 0 && outputArgument + 1 >= args.Length) throw new ArgumentException("--output-directory 缺少路径");
+    if (agentBuild && outputArgument >= 0) throw new ArgumentException("--agent 使用固定构建目录，不能与 --output-directory 同用");
+    if (agentBuild)
+    {
+        var temporary = Path.Combine(root, "artifacts/agent/tmp");
+        Directory.CreateDirectory(temporary);
+        Environment.SetEnvironmentVariable("TEMP", temporary);
+        Environment.SetEnvironmentVariable("TMP", temporary);
+    }
     var gameArgument = Array.IndexOf(args, "--game-directory");
     if (gameArgument >= 0 && gameArgument + 1 >= args.Length)
         throw new ArgumentException("--game-directory 缺少路径");
@@ -38,16 +50,19 @@ try
     using var pe = new PEReader(File.OpenRead(assembly));
     var metadata = pe.GetMetadataReader();
     var mvid = metadata.GetGuid(metadata.GetModuleDefinition().Mvid).ToString("D");
+    var mainVersion = Run(["msbuild", Path.Combine(root, "src/Bd2Vacuum.Gui/Bd2Vacuum.Gui.csproj"), "-nologo", "-getProperty:Version"], captureOutput: true);
+    var probeVersion = Run(["msbuild", Path.Combine(root, "src/Bd2Vacuum.GameProbe/Bd2Vacuum.GameProbe.csproj"), "-nologo", "-getProperty:Version"], captureOutput: true);
+    var versions = mainVersion + "-" + probeVersion;
+    var publish = outputArgument >= 0 ? Path.GetFullPath(args[outputArgument + 1], root) :
+        agentBuild ? Path.Combine(root, "artifacts/builds", versions) : Path.Combine(root, "artifacts/publish", versions + "-" + target);
+    Console.WriteLine("构建输出：" + publish);
     Run(["build", Path.Combine(root, "src/Bd2Vacuum.GameProbe"), "-c", "Release", "--verbosity", "quiet",
         "-p:GameDirectory=" + game, "-p:BepInExDirectory=" + unpacked]);
     if (args.Contains("--test")) Run(["run", "--project", Path.Combine(root, "tests/Bd2Vacuum.Tests"), "-c", "Release"]);
-    var outputArgument = Array.IndexOf(args, "--output-directory");
-    if (outputArgument >= 0 && outputArgument + 1 >= args.Length) throw new ArgumentException("--output-directory 缺少路径");
-    var publish = outputArgument < 0 ? Path.Combine(root, "artifacts/publish") : Path.GetFullPath(args[outputArgument + 1], root);
-    Run(["publish", Path.Combine(root, "src/Bd2Vacuum.Gui"), "-c", "Release", "-r", "win-x64", "-p:PublishAot=true",
+    Run(["publish", Path.Combine(root, "src/Bd2Vacuum.Gui"), "-c", "Release", "-r", target, "-p:PublishAot=true",
         "-p:RuntimeFrameworkVersion=10.0.15", "-p:OptimizationPreference=Size", "-p:DebugType=none",
         "--self-contained", "true", "-o", publish, "--verbosity", "minimal"]);
-    var symbols = Path.Combine(root, "artifacts/symbols");
+    var symbols = agentBuild ? Path.Combine(root, "artifacts/agent/symbols", versions + "-" + target) : Path.Combine(root, "artifacts/symbols");
     Directory.CreateDirectory(symbols);
     foreach (var file in Directory.GetFiles(publish, "*.pdb"))
         File.Move(file, Path.Combine(symbols, Path.GetFileName(file)), true);

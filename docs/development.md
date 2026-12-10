@@ -2,7 +2,7 @@
 
 [返回 README](../README.md) · [使用指南](usage.md) · [通信与任务配置](protocol.md)
 
-本项目通过 C# 内置任务自动执行棕色尘埃2的游戏操作。内置“自动主线探索”和“珍藏集装备补缺”，分别负责困难 / 超难剧情推进和通用装备四品质收藏制造。
+本指南覆盖本地编译环境、完整发行包、离线验证和 C# 任务接入。用户操作见[使用指南](usage.md)，报文与配置字段见[通信与任务配置](protocol.md)。
 
 ## 开发环境
 
@@ -43,13 +43,14 @@ dotnet restore Bd2Vacuum.slnx
 dotnet run --project tools/Bd2Vacuum.Build -- --test
 ```
 
-[构建工具](../tools/Bd2Vacuum.Build/Program.cs)依次准备 BepInEx、编译探针、运行离线测试、发布 Windows x64 NativeAOT 应用，并组装探针包与许可证。默认输出为 `artifacts/publish`。省略 `--test` 可以只构建打包。
+[构建工具](../tools/Bd2Vacuum.Build/Program.cs)依次准备 BepInEx、编译探针、运行离线测试、发布 Windows x64 NativeAOT 应用，并组装探针包与许可证。默认输出为 `artifacts/publish/{主程序版本}-{插件版本}-{target}/`，当前 `target` 为 `win-x64`。两个版本均读取对应项目的 `Version`。省略 `--test` 可以只构建打包。
 
 | 参数 | 用途 |
 |---|---|
 | `--prepare-dependencies` | 只准备固定版本 BepInEx 编译引用 |
 | `--game-directory "<游戏安装目录>"` | 本次构建临时覆盖本地配置，不修改配置文件 |
 | `--output-directory "<发行目录>"` | 指定发行目录，便于当前版本运行时另行打包 |
+| `--agent` | 输出到 `artifacts/builds/{主程序版本}-{插件版本}/`，与 `--output-directory` 互斥 |
 | `--test` | 在发布前运行离线测试 |
 
 直接使用 `dotnet build` 或 `dotnet msbuild` 时，`-p:GameDirectory` 同样优先于本地配置。
@@ -57,6 +58,33 @@ dotnet run --project tools/Bd2Vacuum.Build -- --test
 发行包包含桌面应用、原生渲染库、`probe/`、MIT 许可证及第三方声明。探针包记录构建时游戏主程序集的 MVID，安装和启动时校验该值。构建只读取游戏程序集，不安装探针或操作游戏。
 
 BepInEx 包固定为 5.4.23.6 Windows x64，首次下载后校验 SHA-256。依赖版本与许可证见[第三方声明](../THIRD_PARTY_NOTICES.md)。
+
+### Agent 构建与中间产物
+
+Agent 使用 `--agent` 构建。一次性材料和工具链临时文件集中于 `artifacts/agent/`，构建前设置当前进程的临时目录：
+
+```powershell
+$agentTemp = Join-Path (Get-Location) 'artifacts/agent/tmp'
+New-Item -ItemType Directory -Force -Path $agentTemp | Out-Null
+$env:TEMP = $agentTemp
+$env:TMP = $agentTemp
+dotnet run --project tools/Bd2Vacuum.Build -- --agent --test
+```
+
+`--agent` 同时为构建工具及其子进程设置该临时目录，调试符号放入 `artifacts/agent/symbols/`。诊断工程、自检截图、采样日志和验证报告均放在 `artifacts/agent/` 内的独立子目录。
+
+## 版本维护
+
+| 对象 | 维护方式 |
+|---|---|
+| 桌面程序 | 在 `Bd2Vacuum.Gui.csproj` 的 `Version` 中维护，界面读取实际程序集版本 |
+| 游戏内探针 | 独立维护版本，程序集、BepInEx 插件声明和 `hello.PluginVersion` 保持一致 |
+| 通信协议 | `ProtocolVersion.Current` 表示通信兼容性，不兼容变更时提升 |
+| 游戏程序集 | MVID 用于游戏适配校验 |
+
+主程序与探针独立维护版本，修改对应组件代码时提升其版本。标题区显示“主程序 x.x.x | 插件 x.x.x”，其中插件版本取随包探针版本。探针代码或游戏适配变化时提升探针版本，并核对完整发行包内 DLL 的实际版本。桌面界面、任务决策、预估算法、设置和文档使用现有探针能力时，探针版本保持不变。
+
+安装区比较随包探针与磁盘已安装探针的版本，当前加载版本从运行中探针的 `hello` 读取并显示在 Debug 中。项目不定义最低探针版本。维护规则见 [AGENTS.md](../AGENTS.md#版本维护)。
 
 ## 编译与测试
 
@@ -80,10 +108,13 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release
 dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --trace "<会话 JSONL>"
 ```
 
-发行程序支持独立 GUI 自检，输出目录可以放在系统临时目录：
+发行程序支持独立 GUI 自检，输出放入 `artifacts/agent/` 下的独立目录。使用已生成的 Agent 构建包：
 
 ```powershell
-.\artifacts\publish\Bd2Vacuum.exe --self-test "$env:TEMP/Bd2Vacuum-gui-check"
+$mainVersion = dotnet msbuild src/Bd2Vacuum.Gui/Bd2Vacuum.Gui.csproj -nologo -getProperty:Version
+$probeVersion = dotnet msbuild src/Bd2Vacuum.GameProbe/Bd2Vacuum.GameProbe.csproj -nologo -getProperty:Version
+$checkDirectory = Join-Path 'artifacts/agent' ('gui-check-' + [guid]::NewGuid().ToString('N'))
+& "./artifacts/builds/$mainVersion-$probeVersion/Bd2Vacuum.exe" --self-test $checkDirectory
 ```
 
 自检使用隔离命名管道和临时配置，检查任务面板、可选配置页、参数绑定与统一保存、主线业务图、交互配色、内存历史上限和日志开关的即时启停，不连接真实游戏或发送游戏点击。
@@ -100,25 +131,52 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --trace "<会话 JSONL>
 | [src/Shared](../src/Shared/) | 桌面端与探针共享的协议模型 |
 | [tests/Bd2Vacuum.Tests](../tests/Bd2Vacuum.Tests/) | 独立状态机、协议与安装测试 |
 | [tools/Bd2Vacuum.Build](../tools/Bd2Vacuum.Build/) | 固定依赖准备、编译、NativeAOT 发布和打包 |
+| [tools/Clear-CommunicationLogs.ps1](../tools/Clear-CommunicationLogs.ps1) | 通信日志清理与 `-WhatIf` 预览 |
 
 桌面端使用 System.Text.Json 源生成、显式任务注册和编译绑定保持 NativeAOT 兼容。探针使用游戏自带 Newtonsoft.Json，不把桌面端的 .NET 运行时注入游戏。
 
-## 扩展 routine
+## 扩展任务
 
-新增游戏流程时，实现 `IRoutine`，声明名称、观测订阅和启动校验，通过 `CreateSession` 创建独立的 `IRoutineSession`。任务用 C# 读取强类型观测、计算业务决策并保存运行状态。可以复用 `RoutineMachine` 的状态转移、稳定观测、动作确认和中断重试。
+### 任务与执行会话
 
-在 GUI 中显式注册 `RoutineItem`，提供任务工厂、专属面板模型及可选的配置对象，通过编译的 `DataTemplate` 关联任务视图。任务面板自行决定布局，流程图由需要它的任务维护展示阶段和连线。
+任务接口见 [Routine.cs](../src/Bd2Vacuum.Core/Routine.cs)。实现 `IRoutine`，声明名称、`Watch` 订阅和启动校验，通过 `CreateSession` 创建独立的 `IRoutineSession`。会话读取强类型观测、决定动作并保存运行进度；状态机形式的任务可以复用 `RoutineMachine` 的状态转移、稳定观测、动作确认和中断重试。
+
+### 看板与配置页
+
+在 [MainViewModel](../src/Bd2Vacuum.Gui/MainViewModel.cs) 中显式注册 `RoutineItem`，提供任务工厂、专属面板模型及可选的配置对象，通过编译的 `DataTemplate` 关联任务视图。任务面板自行决定布局，流程图由需要它的任务维护展示阶段和连线。提供配置对象的任务在“任务设置”中拥有专用子页。
 
 配置页由任务实现。参数统一纳入 `AppSettings`，通过主界面的保存入口校验并写入 `settings.json`，新类型会由已有 JSON 源生成上下文收集。以 `ExecutionSettings` 保存通用执行参数，专用参数使用任务自己的强类型对象。每次执行复制参数，启动后的配置修改在下一次执行时生效。
 
-`CommonSettingsView` 通过编译绑定展示通用执行参数和应用级通信日志开关。`AppSettings.WriteTrafficLog` 默认关闭，保存后由 `MainViewModel` 立即创建或关闭日志文件，不受任务运行状态和构建配置影响。`TrafficHistory` 在锁内维护最近 300 条、原始文本最多 16 MiB 的内存窗口，历史列表只在窗口变化且未暂停显示时同步，避免另设待处理报文队列。`tools/Clear-CommunicationLogs.ps1` 供用户预览和清理历史会话日志。
+`CommonSettingsView` 通过编译绑定展示 `ExecutionDraft` 和应用级通信日志开关。`AppSettings.WriteTrafficLog` 的保存时机与任务参数相同，文件记录的启停则立即生效。
+
+### 桌面端与探针边界
 
 主线进度、章节难度范围和战败判断属于 `MainStoryRoutine`。统一执行器负责输入生命周期、观测中断和暂停时钟，任务会话负责自身业务约束。所需数据组或控件尚未接入时，同时扩展共享模型和探针读取。流程决策留在桌面端，协议细节见[通信与任务配置](protocol.md)。
 
-`EquipmentCollectionRoutine` 根据真实收藏记录与配方产物选择目标，使用普通数量按钮和制造按钮执行批量制造。装备库存增量达到本批数量且游戏制造结束后才确认，未确认时不重复发送制造；次数上限按实际增加的装备件数累计。`EquipmentCollectionSettings` 保存制造范围、稀有度顺序、件数上限、结果等待超时、预估分位数和允许期望增耗。
+## 装备补缺与预估
 
-`EquipmentCollectionPlanner` 计算选定范围的品质缺口与资源可用性。`EquipmentBatchPolicy` 根据允许增耗预计算 16 个缺口状态的批量，单批最多 10 件。对每个候选批量 b，使用容斥求得的集齐时间 T 计算 E[min(T,b)]，选择满足 b ≤ (1 + 允许增耗比例) × E[min(T,b)] 的最大整数。状态仅会保持或转向缺口子集，据此递推装备件数、批次数的期望与各自的分布；两种分布分别以本批件数和一次提交为步长。累计期望装备增耗受同一比例约束。执行时按实际资源、容量和运行额度进一步缩小批量。
+`EquipmentCollectionPlanner` 根据选定稀有度计算四品质缺口，通过配方产物 ID 匹配收藏，按配置顺序选择角色等级、材料和天赋药足够的配方。
+
+`EquipmentCollectionRoutine` 使用普通数量按钮和制造按钮执行批量制造。装备库存增量达到本批数量且游戏制造结束后才确认；件数上限按实际库存增量累计。列表目标不可点击时，从当前可操作的配方处朝目标拖动，每次最多移动画面高度的四分之一，并确认后续观测中的配方位置变化。
+
+`EquipmentCollectionSettings` 保存制造范围、稀有度顺序、件数上限、结果等待超时、预估分位数和允许期望增耗。
+
+`EquipmentBatchPolicy` 根据允许增耗预计算 16 个缺口状态的批量，单批最多 10 件。设逐件集齐时间为 T、允许增耗比例为 r，对候选批量 b 计算 E[min(T,b)]，选择满足以下条件的最大整数：
+
+```text
+b ≤ (1 + r) × E[min(T,b)]
+```
+
+状态仅会保持或转向缺口子集，据此递推装备件数、批次数的期望与各自的分布；两种分布分别以本批件数和一次提交为步长。累计期望装备增耗受 r 约束。执行时按实际资源、容量和运行额度进一步缩小批量。
 
 `EquipmentCostEstimator` 使用同一批量策略，以 32768 份固定种子分层样本分别估算多个配方累计件数、累计制造次数与各材料总消耗的指定分位数，期望值使用策略的状态递推结果。材料按类型与 ID 汇总，同一份件数样本累计各项消耗。看板分别显示剩余制造件数与次数的期望和分位数，并根据收藏缺口更新增耗比例和制造轮数降幅，库存独立刷新。品质状态、当前配方高亮和材料折叠由任务视图维护。
 
-源码、任务、配置模板、文档和许可证进入版本控制。本地配置、IDE 状态、依赖缓存、构建输出、运行日志和自检图片不提交。
+## 通信历史与文件记录
+
+`TrafficHistory` 在锁内维护最近 300 条、原始 JSON 文本最多 16 MiB 的内存窗口，文本大小按 UTF-16 字符数计算。历史列表在窗口变化且未暂停显示时同步；暂停只冻结界面，后台窗口继续更新。
+
+`AppSettings.WriteTrafficLog` 默认关闭。`MainViewModel` 在连接或保存配置时决定是否创建记录文件，在关闭开关、断连和应用关闭时释放文件。开关由设置页控制，启停不受构建配置影响。文件格式与路径见[通信与任务配置](protocol.md#输入记录与日志)。
+
+## 仓库文件
+
+源码、任务、配置模板、文档和许可证进入版本控制。[.gitignore](../.gitignore) 排除本地游戏目录配置、IDE 状态和构建产物。依赖位于 `artifacts/deps/`，常规发行包位于 `artifacts/publish/`，Agent 构建包位于 `artifacts/builds/`，Agent 中间产物及自检输出位于 `artifacts/agent/`。应用配置及用户开启的通信日志使用系统用户数据目录。

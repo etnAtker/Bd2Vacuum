@@ -9,8 +9,16 @@
 - 暂停、停止、关闭、断连及心跳超时释放输入并恢复设置。默认不移动系统鼠标、不抢占真实前台窗口。
 - 优先复用已有代码，保持实现精简，不增加不必要的框架和静默降级。必要依赖或真实接口缺失时明确报告。
 - 游戏内验证需要用户操作时，停下来通知用户；不使用 computer-use。
-- 固定依赖与发行产物放入忽略的 artifacts。Agent 的一次性计划、诊断工程、自检截图、采样日志与验证报告放在仓库外的系统临时目录；测试生成的临时材料在验证结束后移出或清除，不写入公开文档。
+- 固定依赖与发行产物放入忽略的 artifacts。Agent 的一次性计划、诊断工程、自检截图、采样日志、验证报告与工具链临时文件统一放入 artifacts/agent/，不得放入系统 %TEMP% 或公开文档。执行工具链前，将当前进程的 TEMP、TMP 设置为仓库内 artifacts/agent/tmp 的绝对路径；测试临时材料也使用 artifacts/agent/，验证后清理。
 - 离线测试：dotnet run --project tests/Bd2Vacuum.Tests -c Release。
-- 完整构建：dotnet run --project tools/Bd2Vacuum.Build -- --test；游戏目录由被忽略的 Directory.Build.local.props 提供，也可用 --game-directory 临时覆盖。
-- 修改探针代码后必须同步提升探针版本号，保持 Bd2Vacuum.GameProbe.csproj 的程序集版本、BepInEx 插件版本与 hello.PluginVersion 一致。重新构建发行包并核对包内探针 DLL 的版本，确保旧版探针能被识别为待更新。
+- Agent 完整构建：dotnet run --project tools/Bd2Vacuum.Build -- --agent --test，统一输出到 artifacts/builds/{主程序版本}-{插件版本}/，不得另建 publish-* 等目录。普通构建默认输出到 artifacts/publish/{主程序版本}-{插件版本}-{target}/，当前 target 为 win-x64。版本从项目配置读取。游戏目录由被忽略的 Directory.Build.local.props 提供，也可用 --game-directory 临时覆盖。
 - 只报告实际完成的验证。提交须获得用户要求，遵循 Conventional Commits，描述用中文。不覆盖用户改动。
+
+## 版本维护
+
+- 主程序与探针独立维护版本，修改对应组件代码时提升其版本。主程序版本在 Bd2Vacuum.Gui.csproj 的 Version 中维护，界面读取实际程序集版本，不手写版本号。
+- 标题区显示“主程序 x.x.x | 插件 x.x.x”，其中插件版本取随包探针版本。已安装和当前加载的探针版本保留现有展示与读取方式。
+- 探针独立维护版本号。仅修改桌面界面、任务决策、预估算法、设置或文档时，不提升探针版本。
+- 修改探针代码或游戏适配后必须提升探针版本号，保持 Bd2Vacuum.GameProbe.csproj 的程序集版本、BepInEx 插件版本与 hello.PluginVersion 一致。重新构建发行包并核对包内探针 DLL 的版本，确保旧版探针能被识别为待更新。
+- 保留现有随包探针、已安装探针的版本展示与比较，以及通过 hello 获取的当前加载版本。磁盘安装版本与进程加载版本分别读取，不相互替代。不维护或检查最低探针版本。
+- 协议版本独立维护，仅在通信出现不兼容变更时提升。游戏程序集 MVID 按现有方式校验，不与产品或探针版本号混用。

@@ -2,6 +2,8 @@
 
 [返回 README](../README.md) · [使用指南](usage.md) · [开发与构建](development.md)
 
+本文描述桌面端与游戏内探针的通信约定、观测字段、输入确认和统一配置。数据类型以 [Protocol.cs](../src/Shared/Protocol.cs) 为准。
+
 ## 通信结构
 
 游戏内探针提供本机命名管道 `bd2vacuum-{游戏进程 ID}`，允许一个客户端连接，双向传输 UTF-8 JSONL。桌面端订阅所需状态、推进任务会话并发送模拟输入命令。探针在 Unity 主线程读取状态和执行输入。
@@ -19,8 +21,6 @@
 | `input` | 探针 → 桌面端 | 输入来源、类型、帧、坐标、命中路径及关联命令 ID |
 | `error` | 探针 → 桌面端 | 读取或协议错误 |
 
-协议类型以 [Protocol.cs](../src/Shared/Protocol.cs) 为准。
-
 ## 观测与订阅
 
 公共信息包括 `sequence`、`utcTicks`、`frame`、`focused`、`loading`、`blocked`、渲染尺寸、输入模块、虚拟设备绑定和当前可见 UI 类型。观测与输入记录共享递增序号；新快照整体替换旧快照。
@@ -35,13 +35,17 @@
 | `equipmentCollection` | 当前开放的通用装备收藏条目、装备 ID、分组、稀有度、品质和点亮状态 |
 | `equipmentCrafting` | 制造配方及产物、材料库存、催化剂、装备栏容量，以及制造页面的选中角色、配方和数量 |
 
-未就绪或未打开的业务对象返回 `null` 或省略。任务的订阅在整个任务期间固定；新增任务可以复用同一数据组。新增数据组需要同时实现探针读取与共享模型。
+未就绪或未打开的业务对象返回 `null` 或省略。任务的订阅在整个任务期间固定，切换任务时重新订阅。多个任务可复用同一数据组；接入其他数据组时需同时实现探针读取与共享模型。
 
-装备观测在章节及账号数据就绪、加载结束后提供。`equipmentCollection.entries` 取收藏表中通用装备分类，按游戏的开放状态筛选。每个品质分别通过 `collectionId` 查询收藏记录，`quality` 的有效值包括 `0`、`1`、`2`、`3`。
+### 装备收藏与制造
+
+装备观测在章节及账号数据就绪、加载结束后提供。`equipmentCollection.entries` 取收藏表中当前开放的通用装备条目。每个品质分别通过 `collectionId` 查询收藏记录；`quality` 的 `0`、`1`、`2`、`3` 对应一般、高级、顶级、传说，`grade` 的 `1`、`2`、`3`、`4` 对应 N、R、SR、UR。
 
 `equipmentCrafting.recipes` 将制造表、随机箱和奖励组展开为实际产物 `equipmentIds`。装备和材料名称通过游戏的 `NameTextTable` 读取，配方标题通过 `LocalTextTable` 读取；`catalystName` 表示游戏当前语言的天赋药名称。材料的 `owned` 表示背包数量。选中制造角色后，配方提供对应的 `catalystCost`，角色尚未确定时该值为空。`listedRecipeIds` 表示当前制造列表展示的配方，`selectedRecipeId`、`quantity` 和 `maxQuantity` 分别表示制造详情页的配方、数量和数量上限。
 
-`quest.difficulty` 优先取当前主线任务的难度，`quest.complete` 只读取同一章节、同一难度的明确完成记录；尚无该难度记录时为 `false`。新难度的首个任务未完成时，不会沿用上一难度的完成状态。没有当前主线任务时，才使用该章节已有的最高难度记录。`quicklyQuest.difficulty` 独立表示页面选中的难度，切换页签不会改写主线进度；执行前仍须与当前主线任务及难度一致。
+### 主线进度与页面状态
+
+`quest.difficulty` 优先取当前主线任务的难度，`quest.complete` 读取同一章节、同一难度的明确完成记录；尚无该难度记录时为 `false`。没有当前主线任务时，使用该章节已有的最高难度记录。`quicklyQuest.difficulty` 独立表示页面选中的难度，执行前须与当前主线任务及难度一致。
 
 `loading` 表示场景或界面加载，`blocked` 表示等待指示层或输入遮罩；它们与探索页面的 `quicklyQuest.busy` 剧情推进状态分别记录。存在加载或遮挡时，编排器不发送点击，也不以控件暂时消失确认业务已完成。
 
@@ -112,24 +116,54 @@
 
 `writeTrafficLog` 是统一配置中的应用级开关，默认 `false`，由“任务设置 → 通用配置”编辑。保存后立即生效；关闭时不创建或写入会话日志。开启期间的收发记录写入 `%LOCALAPPDATA%/Bd2Vacuum/sessions/<时间戳>/traffic.jsonl`，每行包含 `utc`、`direction` 和原始 `packet`。连接时按已保存设置决定是否创建文件；已连接时开启会创建新的记录文件，关闭、断连和关闭应用时释放文件。
 
-## C# 内置任务与配置
+## 配置字段
 
-任务实现见 [IRoutine 与执行会话](../src/Bd2Vacuum.Core/Routine.cs)、[自动主线探索](../src/Bd2Vacuum.Core/MainStoryRoutine.cs)和[珍藏集装备补缺](../src/Bd2Vacuum.Core/EquipmentCollectionRoutine.cs)。任务声明 `Watch`，执行器订阅后按新观测推进会话，动作条件和确认条件直接使用强类型 C# 判断。
+配置由“任务设置”编辑，统一保存到 `%LOCALAPPDATA%/Bd2Vacuum/settings.json`。未提供的字段使用默认值，保存时校验参数范围。
 
-统一执行配置如下。
+### 应用与通用执行配置
 
-| 字段 | 含义 | 默认值 |
+| 字段 | 含义 | 默认值与范围 |
 |---|---|---|
-| `execution.stableFrames` | 连续满足条件的不同观测次数 | 2 |
-| `execution.confirmationTimeoutMs` | 动作后的业务确认超时 | 10000 毫秒 |
-| `execution.holdMs` | 鼠标或按键的模拟按住时间 | 150 毫秒 |
+| `gameDirectory` | 游戏安装目录 | 空字符串 |
+| `writeTrafficLog` | 通信日志落盘开关 | `false`，保存后立即生效 |
+| `execution.stableFrames` | 连续满足条件的不同观测次数 | 2，正整数 |
+| `execution.confirmationTimeoutMs` | 普通动作的业务确认超时 | 10000 毫秒，正整数 |
+| `execution.holdMs` | 鼠标或按键的模拟按住时间 | 150 毫秒，范围 30–2000 |
 
-主线阶段超时保存于 `mainStory`。定位默认 30 秒，探索和战前准备 60 秒，剧情 180 秒，战斗 600 秒，结算、返回和领奖各 30 秒。
+### 自动主线探索
 
-装备任务配置保存于 `equipmentCollection`。`estimatePercentile` 默认 90，范围 1–99；`allowedExtraCraftPercent` 默认 5，范围 0–100，允许小数；`includeN`、`includeR`、`includeSr`、`includeUr` 默认均为 `true`；`order` 为 `0` 时低稀有度优先，`1` 时高稀有度优先；`maxCrafts` 默认 `0` 表示不限，按装备件数累计；`resultTimeoutSeconds` 默认 30。至少选择一种稀有度，制造上限不能为负。
+配置保存在 `mainStory`，以下时间单位均为秒，取正整数。
 
-配置页通过“任务设置”编辑，由应用统一保存到 `%LOCALAPPDATA%/Bd2Vacuum/settings.json`。配置文件中未提供的字段使用默认值。启动任务时复制本次使用的配置。
+| 字段 | 阶段 | 默认值 |
+|---|---|---|
+| `locateTimeoutSeconds` | 定位 | 30 |
+| `explorationTimeoutSeconds` | 探索 | 60 |
+| `storyTimeoutSeconds` | 自动剧情 | 180 |
+| `battleEntryTimeoutSeconds` | 战前准备 | 60 |
+| `battleTimeoutSeconds` | 战斗 | 600 |
+| `settlementTimeoutSeconds` | 结算 | 30 |
+| `returnTimeoutSeconds` | 返回 | 30 |
+| `rewardTimeoutSeconds` | 领奖 | 30 |
+
+### 珍藏集装备补缺
+
+配置保存在 `equipmentCollection`，至少选择一种稀有度。
+
+| 字段 | 含义 | 默认值与范围 |
+|---|---|---|
+| `estimatePercentile` | 件数、次数及材料预估的分位数 | 90，整数 1–99 |
+| `allowedExtraCraftPercent` | 相对逐件制造的允许期望增耗百分比 | 5，范围 0–100，允许小数 |
+| `includeN`、`includeR`、`includeSr`、`includeUr` | 纳入任务的装备稀有度 | 均为 `true` |
+| `order` | 稀有度顺序 | `0`：低稀有度优先；`1`：高稀有度优先 |
+| `maxCrafts` | 本次制造件数上限 | 0：不限；正整数按实际产出件数累计 |
+| `resultTimeoutSeconds` | 制造结果等待超时 | 30 秒，正整数 |
+
+### 保存与执行
+
+任务启动时复制本次使用的配置，运行中的任务保持该副本。空闲时保存装备设置会立即刷新看板，执行中的看板在任务结束后使用已保存设置。应用级日志开关在保存时立即启停文件记录。
 
 装备会话的任务状态使用 `recipe:<配方 ID>` 标识当前处理项，由装备看板自行映射至对应装备行。制造确认使用专用结果超时，等待 `equipmentCount` 增量达到本批数量且 `busy=false`，累计实际增加的装备件数。数量调整等待对应配方的 `quantity` 达到目标值，导航动作使用通用确认参数。
 
 主线任务处理快速探索、自动剧情、可选战前剧情、战斗、结算、返回与奖励，并根据自身的章节、难度和战败观测限制运行范围。任务面板中的流程图由主线界面维护业务阶段映射。
+
+任务接口与注册方式见[开发指南](development.md#扩展任务)。

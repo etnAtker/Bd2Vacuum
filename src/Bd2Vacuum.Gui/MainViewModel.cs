@@ -42,7 +42,9 @@ public sealed class MainViewModel : ObservableObject
     public ObservableCollection<TargetItem> Targets { get; } = [];
     public ObservableCollection<TrafficItem> Packets { get; } = [];
     public string GameDirectory { get => settings.GameDirectory; set { settings.GameDirectory = value; Notify(); RefreshProbeVersions(); } }
-    public string PackageVersion { get => packageVersion; private set { Set(ref packageVersion, value); Notify(nameof(ProbeVersionText)); } }
+    public string ProgramVersion { get; } = typeof(MainViewModel).Assembly.GetName().Version!.ToString(3);
+    public string VersionText => $"主程序 {ProgramVersion} | 插件 {PackageVersion}";
+    public string PackageVersion { get => packageVersion; private set { Set(ref packageVersion, value); Notify(nameof(ProbeVersionText)); Notify(nameof(VersionText)); } }
     public string InstalledVersion { get => installedVersion; private set { Set(ref installedVersion, value); Notify(nameof(ProbeVersionText)); } }
     public string ProbeVersionText => ProbeUpToDate ? $"无需更新：{PackageVersion}" : $"待安装版本：{PackageVersion}\n游戏内版本：{InstalledVersion}";
     private bool ProbeUpToDate => Version.TryParse(PackageVersion, out var package) && Version.TryParse(InstalledVersion, out var installed) && package == installed;

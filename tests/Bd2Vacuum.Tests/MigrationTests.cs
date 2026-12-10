@@ -14,7 +14,8 @@ internal static class MigrationTests
         });
         check("通用与主线配置统一保存并往返", () =>
         {
-            var file = Path.Combine(Path.GetTempPath(), "Bd2Vacuum-settings-" + Guid.NewGuid() + ".json");
+            var directory = TestFiles.CreateDirectory("settings");
+            var file = Path.Combine(directory, "settings.json");
             try
             {
                 new AppSettings { GameDirectory = "D:/game", WriteTrafficLog = true, Execution = new() { HoldMs = 250 },
@@ -23,7 +24,7 @@ internal static class MigrationTests
                 Assert(saved.GameDirectory == "D:/game" && saved.WriteTrafficLog && saved.Execution.HoldMs == 250 &&
                     saved.MainStory.StoryTimeoutSeconds == 240, "统一配置往返失败");
             }
-            finally { File.Delete(file); }
+            finally { Directory.Delete(directory, true); }
         });
         check("主线任务独立检查进度范围和战败", () =>
         {
