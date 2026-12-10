@@ -9,12 +9,10 @@ using GPoint = Microsoft.Msagl.Core.Geometry.Point;
 
 namespace Bd2Vacuum.Gui;
 
-public sealed class RoutineGraph : Control
+public sealed class MainStoryGraph : Control
 {
-    public static readonly StyledProperty<RoutineDefinition?> DefinitionProperty =
-        AvaloniaProperty.Register<RoutineGraph, RoutineDefinition?>(nameof(Definition));
     public static readonly StyledProperty<string?> CurrentStateProperty =
-        AvaloniaProperty.Register<RoutineGraph, string?>(nameof(CurrentState));
+        AvaloniaProperty.Register<MainStoryGraph, string?>(nameof(CurrentState));
     private readonly List<GraphNode> nodes = [];
     private readonly List<GraphEdge> edges = [];
     private Size graphSize = new(600, 400);
@@ -22,33 +20,36 @@ public sealed class RoutineGraph : Control
     private static readonly Pen EdgePen = new(Brush.Parse("#9AAFA6"), 1.5);
     private static readonly Pen NodePen = new(Brush.Parse("#C8D8D0"), 1.2);
     private static readonly Pen ActivePen = new(Accent, 2.5);
-    public RoutineDefinition? Definition { get => GetValue(DefinitionProperty); set => SetValue(DefinitionProperty, value); }
     public string? CurrentState { get => GetValue(CurrentStateProperty); set => SetValue(CurrentStateProperty, value); }
     public int NodeCount => nodes.Count;
     public int EdgeCount => edges.Count;
     public bool HasCurrentState => nodes.Any(node => node.Id == CurrentState);
 
-    static RoutineGraph() => AffectsRender<RoutineGraph>(CurrentStateProperty);
-    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
-    {
-        base.OnPropertyChanged(change);
-        if (change.Property != DefinitionProperty) return;
-        LayoutGraph(); InvalidateMeasure(); InvalidateVisual();
-    }
+    static MainStoryGraph() => AffectsRender<MainStoryGraph>(CurrentStateProperty);
+    public MainStoryGraph() => LayoutGraph();
     protected override Size MeasureOverride(Size availableSize) => graphSize;
     private void LayoutGraph()
     {
         nodes.Clear(); edges.Clear();
-        if (Definition == null) return;
+        (string Id, string Name)[] stages =
+        [
+            ("locate", "定位当前阶段"), ("exploration", "快速探索"), ("story", "自动剧情"),
+            ("battle", "战斗"), ("settlement", "胜利结算"), ("reward", "领取奖励"), ("completed", "当前难度完成")
+        ];
         var graph = new GeometryGraph();
         var byId = new Dictionary<string, Node>(StringComparer.Ordinal);
-        foreach (var state in Definition.States.Values)
+        foreach (var state in stages)
         {
             var node = new Node(CurveFactory.CreateRectangle(196, 62, new GPoint())) { UserData = state.Id };
             byId.Add(state.Id, node); graph.Nodes.Add(node);
         }
-        var links = Definition.States.Values.SelectMany(state => state.Transitions
-            .Where(transition => transition.To != state.Id).Select(transition => (From: state.Id, transition.To))).Distinct();
+        (string From, string To)[] links =
+        [
+            ("locate", "exploration"), ("locate", "battle"), ("locate", "settlement"), ("locate", "reward"), ("locate", "completed"),
+            ("exploration", "story"), ("exploration", "battle"), ("exploration", "reward"), ("exploration", "completed"),
+            ("story", "exploration"), ("story", "reward"), ("battle", "settlement"),
+            ("settlement", "exploration"), ("reward", "exploration")
+        ];
         foreach (var link in links)
         {
             var edge = new Edge(byId[link.From], byId[link.To]);
@@ -60,7 +61,7 @@ public sealed class RoutineGraph : Control
         var bounds = graph.BoundingBox;
         graphSize = new(bounds.Width + 56, bounds.Height + 56);
         Point Position(GPoint point) => new(point.X - bounds.Left + 28, bounds.Top - point.Y + 28);
-        foreach (var state in Definition.States.Values)
+        foreach (var state in stages)
         {
             var rect = byId[state.Id].BoundingBox;
             var topLeft = Position(new GPoint(rect.Left, rect.Top));

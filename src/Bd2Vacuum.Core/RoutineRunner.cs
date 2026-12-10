@@ -8,19 +8,18 @@ public sealed class RoutineRunner(ProbeClient client)
     private readonly SemaphoreSlim input = new(1);
     private volatile bool paused;
     private readonly Stopwatch clock = new();
-    private RoutineMachine? activeMachine;
+    private IRoutineSession? activeMachine;
     public bool Paused => paused;
     public event Action<RoutineStatus>? Updated;
 
-    public async Task RunAsync(RoutineDefinition definition, CancellationToken token)
+    public async Task RunAsync(IRoutine routine, ExecutionSettings settings, CancellationToken token)
     {
         var initial = client.Latest ?? throw new InvalidOperationException("尚未收到游戏观测");
-        if (initial.Quest == null) throw new InvalidOperationException("当前没有可读取的主线进度");
-        var scope = (initial.Quest.PackId, initial.Quest.Difficulty);
-        var machine = new RoutineMachine(definition); activeMachine = machine; clock.Restart();
+        settings = settings with { }; settings.Validate();
+        var machine = routine.CreateSession(initial, settings); activeMachine = machine; clock.Restart();
         try
         {
-            await client.WatchAsync(definition.Watch, token);
+            await client.WatchAsync(routine.Watch, token);
             await client.CommandAsync(new() { Kind = "begin" }, token);
             using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
             while (await timer.WaitForNextTickAsync(token))
@@ -31,14 +30,12 @@ public sealed class RoutineRunner(ProbeClient client)
                 {
                     if (paused) continue;
                     var state = client.Latest!;
-                    if (state.Battle?.LoseVisible == true) throw new InvalidOperationException("战斗失败，请手动处理");
-                    if (state.Quest != null && (state.Quest.PackId, state.Quest.Difficulty) != scope)
-                        throw new InvalidOperationException("章节或难度已变化，任务已停止");
-                    var target = machine.Advance(clock.ElapsedMilliseconds + 1, state);
+                    var command = machine.Advance(clock.ElapsedMilliseconds + 1, state);
                     Updated?.Invoke(machine.Status);
                     if (machine.Finished) break;
-                    if (target == null) continue;
-                    var receipt = await client.CommandAsync(new() { Kind = "click", Target = target, Width = state.Width, Height = state.Height }, token);
+                    if (command == null) continue;
+                    command.Width = state.Width; command.Height = state.Height; command.HoldMs = settings.HoldMs;
+                    var receipt = await client.CommandAsync(command, token);
                     machine.ActionCompleted(Math.Max(receipt.AfterSequence, client.Latest?.Sequence ?? -1), receipt.Interrupted);
                 }
                 finally { input.Release(); }

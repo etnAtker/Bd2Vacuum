@@ -19,15 +19,18 @@ public partial class WireJson : JsonSerializerContext
 public sealed class AppSettings
 {
     public string GameDirectory { get; set; } = "";
+    public ExecutionSettings Execution { get; set; } = new();
+    public MainStorySettings MainStory { get; set; } = new();
     public static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Bd2Vacuum");
-    public static AppSettings Load()
+    public static AppSettings Load(string? file = null)
     {
-        var file = Path.Combine(DirectoryPath, "settings.json");
+        file ??= Path.Combine(DirectoryPath, "settings.json");
         return File.Exists(file) ? JsonSerializer.Deserialize(File.ReadAllText(file), WireJson.Default.AppSettings)! : new();
     }
-    public void Save()
+    public void Save(string? file = null)
     {
-        Directory.CreateDirectory(DirectoryPath);
-        File.WriteAllText(Path.Combine(DirectoryPath, "settings.json"), JsonSerializer.Serialize(this, WireJson.Default.AppSettings) + "\n");
+        file ??= Path.Combine(DirectoryPath, "settings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
+        File.WriteAllText(file, JsonSerializer.Serialize(this, WireJson.Default.AppSettings) + "\n");
     }
 }

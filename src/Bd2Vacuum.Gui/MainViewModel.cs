@@ -8,7 +8,12 @@ using Bd2Vacuum.Protocol;
 
 namespace Bd2Vacuum.Gui;
 
-public sealed record RoutineItem(string Name, string Path);
+public sealed record RoutineItem(string Name, Func<IRoutine> Create, RoutinePanelModel Panel, object? Settings = null);
+public sealed record SettingsTab(string Name, object Content);
+public abstract class RoutinePanelModel : ObservableObject
+{
+    public abstract void UpdateStatus(RoutineStatus? status);
+}
 public sealed record TargetItem(string Id, string State, string Point, bool Clickable);
 public sealed record TrafficItem(string Time, string Direction, string Type, string Json)
 {
@@ -17,29 +22,26 @@ public sealed record TrafficItem(string Time, string Direction, string Type, str
 
 public sealed class MainViewModel : ObservableObject
 {
-    private readonly AppSettings settings = AppSettings.Load();
+    private AppSettings settings;
     private readonly ConcurrentQueue<TrafficItem> traffic = new();
     private readonly DispatcherTimer timer;
     private readonly object journalGate = new();
-    private readonly string sessionDirectory, routineDirectory;
+    private readonly string sessionDirectory, settingsFile;
     private StreamWriter? journal;
     private ProbeClient? client;
     private RoutineRunner? runner;
     private CancellationTokenSource? execution;
     private Task? running;
-    private RoutineDefinition? definition;
     private string connectionText = "未连接探针", phase = "待命", message = "";
     private string probeDetails = "已连接探针";
-    private string stateText = "等待游戏观测", rawState = "", yaml = "", logPath = "", packetText = "";
+    private string stateText = "等待游戏观测", rawState = "", logPath = "", packetText = "";
     private bool connected, isRunning, monitorPaused;
     private long lastSequence = -1;
-    private string? loadedYaml;
     private GameProcess? selectedGame;
     private RoutineItem? selectedRoutine;
     private TargetItem? selectedTarget;
     private TrafficItem? selectedPacket;
     private string packageVersion = "—", installedVersion = "—", loadedVersion = "未连接";
-    private string? currentStateId;
     public ObservableCollection<GameProcess> Games { get; } = [];
     public ObservableCollection<RoutineItem> Routines { get; } = [];
     public ObservableCollection<TargetItem> Targets { get; } = [];
@@ -51,9 +53,12 @@ public sealed class MainViewModel : ObservableObject
     private bool ProbeUpToDate => Version.TryParse(PackageVersion, out var package) && Version.TryParse(InstalledVersion, out var installed) && package == installed;
     public string LoadedVersion { get => loadedVersion; private set => Set(ref loadedVersion, value); }
     public string ConnectionStatus => Connected ? "已连接" : "未连接";
-    public RoutineDefinition? Definition => definition;
-    public string? CurrentStateId { get => currentStateId; private set { Set(ref currentStateId, value); Notify(nameof(CurrentStateName)); } }
-    public string CurrentStateName => CurrentStateId != null && definition?.States.TryGetValue(CurrentStateId, out var state) == true ? state.Name : "待命";
+    public RoutinePanelModel? CurrentPanel => SelectedRoutine?.Panel;
+    public ObservableCollection<SettingsTab> SettingsTabs { get; } = [];
+    public ExecutionSettings ExecutionDraft { get; }
+    public MainStorySettings MainStoryDraft { get; }
+    private string settingsFeedback = "";
+    public string SettingsFeedback { get => settingsFeedback; private set => Set(ref settingsFeedback, value); }
     public string ConnectionText { get => connectionText; private set => Set(ref connectionText, value); }
     public string Phase { get => phase; private set => Set(ref phase, value); }
     public string Message { get => message; private set => Set(ref message, value); }
@@ -63,15 +68,25 @@ public sealed class MainViewModel : ObservableObject
     public string LogPath { get => logPath; private set => Set(ref logPath, value); }
     public bool Connected { get => connected; private set { Set(ref connected, value); if (!value) LoadedVersion = "未连接"; Notify(nameof(ConnectionStatus)); Notify(nameof(CanConnect)); Notify(nameof(CanStart)); Notify(nameof(CanTest)); } }
     public bool CanConnect => !Connected && !IsRunning;
-    public bool CanStart => Connected && !IsRunning && definition != null && client?.Latest?.Quest != null && client.StateAgeMs < 1500;
+    public bool CanStart => Connected && !IsRunning && SelectedRoutine != null && client?.Latest is { } observation &&
+        client.StateAgeMs < 1500 && SelectedRoutine.Create().CheckStart(observation) == null;
     public bool CanTest => Connected && !IsRunning && client?.Latest != null && client.StateAgeMs < 1500;
     public bool IsIdle => !IsRunning;
     public bool IsRunning { get => isRunning; private set { Set(ref isRunning, value); Notify(nameof(IsIdle)); Notify(nameof(CanStart)); Notify(nameof(CanTest)); Notify(nameof(CanConnect)); } }
     public string PauseLabel => runner?.Paused == true ? "继续" : "暂停";
     public bool MonitorPaused { get => monitorPaused; set => Set(ref monitorPaused, value); }
-    public string RawYaml { get => yaml; set { if (Set(ref yaml, value)) { definition = null; Notify(nameof(Definition)); Notify(nameof(CanStart)); } } }
     public GameProcess? SelectedGame { get => selectedGame; set { Set(ref selectedGame, value); if (string.IsNullOrWhiteSpace(GameDirectory) && value?.Directory is { Length: > 0 } directory) GameDirectory = directory; } }
-    public RoutineItem? SelectedRoutine { get => selectedRoutine; set { if (Set(ref selectedRoutine, value) && value != null) LoadRoutine(); } }
+    public RoutineItem? SelectedRoutine
+    {
+        get => selectedRoutine;
+        set
+        {
+            if (!Set(ref selectedRoutine, value)) return;
+            value?.Panel.UpdateStatus(null);
+            Notify(nameof(CurrentPanel)); Notify(nameof(CanStart));
+            _ = ObserveSelectedRoutineAsync();
+        }
+    }
     public TargetItem? SelectedTarget { get => selectedTarget; set => Set(ref selectedTarget, value); }
     public TrafficItem? SelectedPacket { get => selectedPacket; set { Set(ref selectedPacket, value); PacketText = value == null ? "" : Pretty(value.Json); } }
     public UiCommand RefreshCommand { get; }
@@ -82,29 +97,31 @@ public sealed class MainViewModel : ObservableObject
     public UiCommand StartCommand { get; }
     public UiCommand PauseCommand { get; }
     public UiCommand StopCommand { get; }
-    public UiCommand ValidateCommand { get; }
-    public UiCommand SaveCommand { get; }
+    public UiCommand SaveSettingsCommand { get; }
     public UiCommand TestClickCommand { get; }
     public UiCommand TestKeyCommand { get; }
     public UiCommand ReleaseCommand { get; }
     public UiCommand ClearPacketsCommand { get; }
     public UiCommand OpenLogsCommand { get; }
 
-    public MainViewModel(string? sessionDirectory = null, string? routineDirectory = null)
+    public MainViewModel(string? sessionDirectory = null, string? settingsFile = null)
     {
         this.sessionDirectory = sessionDirectory ?? Path.Combine(AppSettings.DirectoryPath, "sessions");
-        this.routineDirectory = routineDirectory ?? Path.Combine(AppContext.BaseDirectory, "routines");
+        this.settingsFile = settingsFile ?? Path.Combine(AppSettings.DirectoryPath, "settings.json");
+        settings = AppSettings.Load(this.settingsFile);
+        ExecutionDraft = settings.Execution with { };
+        MainStoryDraft = settings.MainStory with { };
         RefreshCommand = Command(() => { RefreshGames(); return Task.CompletedTask; });
         ConnectCommand = Command(ConnectAsync); DisconnectCommand = Command(DisconnectAsync);
         InstallCommand = Command(async () =>
         {
-            settings.Save();
+            settings.Save(this.settingsFile);
             Message = await Task.Run(() => ProbeInstallation.InstallProbe(GameDirectory, Path.Combine(AppContext.BaseDirectory, "probe")));
             RefreshProbeVersions();
         });
         InstallBepInExCommand = Command(async () =>
         {
-            settings.Save();
+            settings.Save(this.settingsFile);
             Message = await Task.Run(() => ProbeInstallation.InstallBepInEx(GameDirectory, Path.Combine(AppContext.BaseDirectory, "probe")));
         });
         StartCommand = Command(StartAsync);
@@ -115,8 +132,7 @@ public sealed class MainViewModel : ObservableObject
             Phase = runner.Paused ? "已暂停" : "执行中"; Notify(nameof(PauseLabel));
         });
         StopCommand = Command(StopAsync);
-        ValidateCommand = Command(() => { Validate(); Message = "任务配置有效"; return Task.CompletedTask; });
-        SaveCommand = Command(SaveAsync);
+        SaveSettingsCommand = new(SaveSettingsAsync, error => SettingsFeedback = error.Message);
         TestClickCommand = Command(() => TestInputAsync(new() { Kind = "click", Target = SelectedTarget?.Id ?? throw new InvalidOperationException("请先选择可点击目标") }));
         TestKeyCommand = Command(() => TestInputAsync(new() { Kind = "key", Key = "Escape" }));
         ReleaseCommand = Command(async () => { await StopAsync(); if (client?.Connected == true) await client.CommandAsync(new() { Kind = "release" }); Message = "输入已释放"; });
@@ -132,10 +148,15 @@ public sealed class MainViewModel : ObservableObject
     private UiCommand Command(Func<Task> action) => new(action, Report);
     public void Initialize()
     {
-        foreach (var file in Directory.GetFiles(routineDirectory, "*.routine.yaml", SearchOption.AllDirectories))
-            Routines.Add(new(RoutineYaml.Parse(File.ReadAllText(file)).Name, file));
+        SettingsTabs.Add(new("通用配置", ExecutionDraft));
+        RegisterRoutine(new("自动主线探索", () => new MainStoryRoutine(settings.MainStory with { }), new MainStoryPanelModel(), MainStoryDraft));
         SelectedRoutine = Routines.FirstOrDefault();
         RefreshGames(); RefreshProbeVersions(); timer.Start();
+    }
+    internal void RegisterRoutine(RoutineItem routine)
+    {
+        Routines.Add(routine);
+        if (routine.Settings != null) SettingsTabs.Add(new(routine.Name, routine.Settings));
     }
     private void RefreshProbeVersions()
     {
@@ -148,29 +169,32 @@ public sealed class MainViewModel : ObservableObject
         Games.Clear(); foreach (var game in ProbeInstallation.FindGames()) Games.Add(game);
         SelectedGame = Games.FirstOrDefault();
     }
-    private void LoadRoutine()
+    private async Task ObserveSelectedRoutineAsync()
     {
-        RawYaml = File.ReadAllText(SelectedRoutine!.Path); loadedYaml = RawYaml; CurrentStateId = null; Validate();
+        try
+        {
+            if (client?.Connected == true && SelectedRoutine != null)
+                await client.WatchAsync(SelectedRoutine.Create().Watch);
+        }
+        catch (Exception error) { Report(error); }
     }
-    private void Validate()
+    public Task SaveSettingsAsync()
     {
-        definition = RoutineYaml.Parse(RawYaml); Notify(nameof(Definition)); Notify(nameof(CanStart)); Notify(nameof(CurrentStateName));
-    }
-    public Task SaveAsync() => SaveYamlAsync(RawYaml);
-    public async Task SaveYamlAsync(string text)
-    {
-        var parsed = RoutineYaml.Parse(text);
-        var path = SelectedRoutine?.Path ?? throw new InvalidOperationException("没有选择任务");
-        if (File.ReadAllText(path) != loadedYaml) throw new IOException("配置文件已被外部修改，请重新打开任务");
-        await File.WriteAllTextAsync(path, text, new UTF8Encoding(false));
-        RawYaml = text; loadedYaml = text; definition = parsed; CurrentStateId = null;
-        Notify(nameof(Definition)); Notify(nameof(CanStart)); Message = "配置已保存";
+        ExecutionDraft.Validate(); MainStoryDraft.Validate();
+        var updated = new AppSettings
+        {
+            GameDirectory = GameDirectory,
+            Execution = ExecutionDraft with { }, MainStory = MainStoryDraft with { }
+        };
+        updated.Save(settingsFile); settings = updated;
+        SettingsFeedback = "配置已保存，下次开始执行时生效";
+        return Task.CompletedTask;
     }
     public async Task ConnectAsync()
     {
         if (client != null) await DisconnectAsync();
         var game = SelectedGame ?? throw new InvalidOperationException("未发现游戏进程");
-        Validate(); settings.Save();
+        settings.Save(this.settingsFile);
         var session = Path.Combine(sessionDirectory, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
         Directory.CreateDirectory(session); LogPath = Path.Combine(session, "traffic.jsonl");
         journal = new(LogPath, false, new UTF8Encoding(false)) { AutoFlush = true };
@@ -190,7 +214,7 @@ public sealed class MainViewModel : ObservableObject
         try
         {
             await client.ConnectAsync(game.Id);
-            Connected = true; await client.WatchAsync(definition!.Watch); Message = "已连接";
+            Connected = true; await client.WatchAsync(SelectedRoutine!.Create().Watch); Message = "已连接";
         }
         catch { await DisconnectAsync(); throw; }
     }
@@ -230,18 +254,19 @@ public sealed class MainViewModel : ObservableObject
     }
     public async Task StartAsync()
     {
-        if (!CanStart) throw new InvalidOperationException("请先连接探针并校验任务");
-        Validate(); IsRunning = true; Phase = "执行中"; execution = new();
-        var activeDefinition = definition!;
+        if (!CanStart) throw new InvalidOperationException("请先连接探针并满足当前任务的启动条件");
+        var routine = SelectedRoutine!.Create();
+        settings.Execution.Validate();
+        IsRunning = true; Phase = "执行中"; execution = new();
         var activeRunner = new RoutineRunner(client!); runner = activeRunner;
         activeRunner.Updated += status => Dispatcher.UIThread.Post(() => ShowRoutineStatus(status, activeRunner.Paused));
-        CurrentStateId = activeDefinition.Start;
-        try { running = runner.RunAsync(activeDefinition, execution.Token); await running; }
-        finally { IsRunning = false; CurrentStateId = null; execution.Dispose(); execution = null; runner = null; running = null; Notify(nameof(PauseLabel)); }
+        SelectedRoutine.Panel.UpdateStatus(null);
+        try { running = runner.RunAsync(routine, settings.Execution, execution.Token); await running; }
+        finally { IsRunning = false; SelectedRoutine.Panel.UpdateStatus(null); execution.Dispose(); execution = null; runner = null; running = null; Notify(nameof(PauseLabel)); }
     }
     internal void ShowRoutineStatus(RoutineStatus status, bool paused = false)
     {
-        CurrentStateId = IsRunning ? status.State : null;
+        SelectedRoutine?.Panel.UpdateStatus(IsRunning ? status : null);
         Phase = status.Phase switch { "completed" => "已完成", "faulted" => "异常停止", "stopped" => "已停止", _ => paused ? "已暂停" : "执行中" };
         Message = status.Message;
     }
@@ -273,7 +298,7 @@ public sealed class MainViewModel : ObservableObject
         Connected = false; LoadedVersion = "未连接"; ConnectionText = "未连接探针"; lastSequence = -1;
         Targets.Clear(); StateText = "等待游戏观测"; RawState = "";
     }
-    public async Task ShutdownAsync() { timer.Stop(); await DisconnectAsync(); settings.Save(); }
+    public async Task ShutdownAsync() { timer.Stop(); await DisconnectAsync(); settings.Save(this.settingsFile); }
     public void Report(Exception error) { Message = error.Message; Phase = "需要处理"; }
     private static string Pretty(string json)
     {

@@ -7,7 +7,6 @@
 | 组件 | 固定版本 | 许可与来源 |
 |---|---|---|
 | Avalonia | 12.2.1 | [MIT](licenses/Avalonia-LICENSE.txt) · [源码](https://github.com/AvaloniaUI/Avalonia) |
-| YamlDotNet | 18.1.1 | [MIT](licenses/YamlDotNet-LICENSE.txt) · [源码](https://github.com/aaubry/YamlDotNet) |
 | MSAGL（Msagl 包） | 1.2.1 | [MIT](licenses/MSAGL-LICENSE.txt) · [源码](https://github.com/microsoft/automatic-graph-layout) |
 | SkiaSharp 原生依赖 | 3.119.4 | 包内许可证及第三方声明随发行包提供 |
 | HarfBuzzSharp 原生依赖 | 8.3.1.3 | 包内许可证及第三方声明随发行包提供 |

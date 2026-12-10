@@ -3,14 +3,14 @@ using Bd2Vacuum.Protocol;
 
 internal sealed class Scenario(RoutineDefinition definition, Observation state)
 {
-    public RoutineMachine Machine { get; } = new(definition);
+    public RoutineMachine Machine { get; } = new(definition, new());
     public Observation State { get; } = state;
     public long NowMs { get; private set; }
     public List<string> Actions { get; } = [];
     public string? Tick()
     {
         State.Sequence++; NowMs += 100;
-        var action = Machine.Advance(NowMs, State);
+        var action = Machine.Advance(NowMs, State)?.Target;
         if (action != null) Actions.Add(action);
         return action;
     }

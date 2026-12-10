@@ -2,6 +2,5 @@
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Bd2Vacuum.Core/Bd2Vacuum.Core.csproj" />
-    <None Include="../../routines/*.yaml" Link="routines/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

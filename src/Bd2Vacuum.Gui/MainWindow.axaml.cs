@@ -24,11 +24,6 @@ public sealed partial class MainWindow : Window
             finally { allowClose = true; Close(); }
         };
     }
-    private async void EditRoutine(object? sender, RoutedEventArgs args)
-    {
-        try { await new RoutineEditor(Model).ShowDialog<bool>(this); }
-        catch (Exception error) { Model.Report(error); }
-    }
     private async void PickGameDirectory(object? sender, RoutedEventArgs args)
     {
         try

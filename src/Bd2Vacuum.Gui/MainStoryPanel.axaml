@@ -1,0 +1,7 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Bd2Vacuum.Gui" x:Class="Bd2Vacuum.Gui.MainStoryPanel"
+             x:DataType="local:MainStoryPanelModel">
+  <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+    <local:MainStoryGraph CurrentState="{Binding CurrentStage}" AutomationProperties.Name="主线探索流程图" />
+  </Viewbox>
+</UserControl>

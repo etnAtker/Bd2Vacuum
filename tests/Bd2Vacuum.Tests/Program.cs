@@ -4,7 +4,8 @@ using System.Text.Json;
 using Bd2Vacuum;
 using Bd2Vacuum.Protocol;
 
-var definition = RoutineYaml.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "routines/auto-main-story.routine.yaml")));
+var routine = new MainStoryRoutine(new());
+var definition = routine.CreateDefinition();
 var passed = 0;
 InstallationTests.Run(Check);
 Check("协议往返保留遮挡和中断事实", () =>
@@ -22,13 +23,13 @@ Check("任务配置具备独立业务阶段", () =>
         definition.States.ContainsKey("story") && definition.States.ContainsKey("battle-entry") &&
         definition.States.ContainsKey("battle") && definition.States.ContainsKey("settlement") &&
         definition.States.ContainsKey("returning") && definition.States.ContainsKey("reward"), "业务阶段缺失");
-    Assert(definition.States["exploration"].Transitions.Single(t => t.Click == "quicklyQuest.battle").Confirm!.Field == "battle.playing",
-        "进入战斗仍仅以按钮消失确认");
+    var confirm = definition.States["exploration"].Transitions.Single(t => t.Click == "quicklyQuest.battle").Confirm!;
+    Assert(!confirm(State()) && confirm(new() { Battle = new() { Playing = true } }), "进入战斗确认未使用战斗事实");
 });
 Check("同一观测不能算作多帧", () =>
 {
     var state = State(); state.Sequence = 1; state.Ui["quicklyQuest.auto"] = new() { Clickable = true };
-    var machine = new RoutineMachine(definition);
+    var machine = new RoutineMachine(definition, new());
     machine.Advance(100, state); machine.Advance(200, state); machine.Advance(300, state);
     Assert(machine.Status.State == "locate" && machine.Status.Phase == "running", "重复观测推进了阶段");
 });
@@ -219,14 +220,9 @@ Check("分阶段完成剧情、可选战前剧情、战斗、奖励、再次剧�
     s.State.QuicklyQuest = new() { SelectedQuestId = 5 }; s.Show("quicklyQuest.auto"); s.WaitState("exploration"); s.Pump(4);
     s.State.QuicklyQuest.SelectedQuestId = 6; s.ExpectAction("quicklyQuest.auto");
 });
-Check("无效配置明确报错", () =>
-{
-    var rejected = false;
-    try { RoutineYaml.Parse("name: bad\nstart: x\nobserve: { topics: [unknown], targets: [] }\nstates: {}"); }
-    catch (InvalidDataException) { rejected = true; }
-    Assert(rejected, "未拒绝未知数据组");
-});
+MigrationTests.Run(Check);
 await PipeTest();
+await RunnerTests.RunAsync(); passed++; Console.WriteLine("通过：执行器支持无主线任务、通用输入参数及结束释放");
 if (args is ["--trace", var trace]) ReplayTrace(trace);
 else if (args.Length != 0) throw new ArgumentException("可选参数：--trace <会话 JSONL>");
 Console.WriteLine($"通过 {passed} 项测试。未连接或操作真实游戏。");
@@ -296,7 +292,7 @@ void ReplayTrace(string path)
     var states = packets.Where(packet => packet.State != null).Select(packet => packet.State!).ToArray();
     var start = states.Where(state => state.Sequence < interruptedUp.Sequence &&
         state.Ui.TryGetValue(command.Command!.Target!, out var ui) && ui.Clickable && !state.Ui.ContainsKey("reward.close")).TakeLast(6).First();
-    var machine = new RoutineMachine(definition);
+    var machine = new RoutineMachine(definition, new());
     var count = 0; var completed = false;
     foreach (var state in states.Where(state => state.Sequence >= start.Sequence))
     {
@@ -305,7 +301,7 @@ void ReplayTrace(string path)
             // 旧版回执未区分中断；按实际抬起命中遮罩的记录还原新版中断回执。
             machine.ActionCompleted(receipt.AfterSequence, interrupted: true); completed = true;
         }
-        var action = machine.Advance((state.UtcTicks - start.UtcTicks) / TimeSpan.TicksPerMillisecond + 1, state);
+        var action = machine.Advance((state.UtcTicks - start.UtcTicks) / TimeSpan.TicksPerMillisecond + 1, state)?.Target;
         if (action == null) continue;
         count++; Assert(action == command.Command!.Target, "回放产生了无关点击");
         if (count == 1) continue;

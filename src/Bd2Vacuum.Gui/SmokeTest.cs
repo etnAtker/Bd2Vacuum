@@ -21,10 +21,7 @@ internal static class SmokeTest
     public static MainViewModel CreateModel(string outputDirectory)
     {
         var root = Path.GetFullPath(outputDirectory);
-        var routines = Path.Combine(root, "routines"); Directory.CreateDirectory(routines);
-        foreach (var source in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "routines"), "*.routine.yaml", SearchOption.AllDirectories))
-            File.Copy(source, Path.Combine(routines, Path.GetFileName(source)), true);
-        return new(Path.Combine(root, "sessions"), routines);
+        return new(Path.Combine(root, "sessions"), Path.Combine(root, "settings.json"));
     }
 
     public static async Task RunAsync(MainWindow window, string outputDirectory)
@@ -33,7 +30,6 @@ internal static class SmokeTest
         using var server = new NamedPipeServerStream("bd2vacuum-" + Environment.ProcessId, PipeDirection.InOut, 1,
             PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         Task? peer = null;
-        RoutineEditor? editor = null;
         try
         {
             Directory.CreateDirectory(outputDirectory);
@@ -42,7 +38,7 @@ internal static class SmokeTest
             var installation = window.FindControl<StackPanel>("InstallPanel")!;
             if (model.Routines.Count == 0 || tabs.SelectedIndex != 0 || !installation.IsEffectivelyVisible)
                 throw new InvalidDataException("默认状态页、左栏安装区或任务加载失败");
-            if (!tabs.Items.OfType<TabItem>().Select(tab => tab.Header?.ToString()).SequenceEqual(["状态与任务", "Debug"]))
+            if (!tabs.Items.OfType<TabItem>().Select(tab => tab.Header?.ToString()).SequenceEqual(["任务面板", "任务设置", "Debug"]))
                 throw new InvalidDataException("主 Tab 布局不符合约定");
             var debugTabs = window.FindControl<TabControl>("DebugTabs")!;
             if (!debugTabs.Items.OfType<TabItem>().Select(tab => tab.Header?.ToString()).SequenceEqual(["实时状态", "历史报文", "控件点击测试"]))
@@ -54,7 +50,7 @@ internal static class SmokeTest
             await Render(window, "home.png");
             if (installation.TranslatePoint(default, window)!.Value.X >= tabs.TranslatePoint(default, window)!.Value.X)
                 throw new InvalidDataException("安装区不在左栏");
-            var graph = window.FindControl<RoutineGraph>("FlowGraph")!;
+            var graph = window.GetVisualDescendants().OfType<MainStoryGraph>().Single();
             if (graph.HasCurrentState) throw new InvalidDataException("待命时仍有当前节点高亮");
 
             var originalDirectory = model.GameDirectory;
@@ -89,14 +85,14 @@ internal static class SmokeTest
             await WaitUntil(() => model.LoadedVersion == model.PackageVersion);
             await WaitUntil(() => model.CanStart);
             var execution = model.StartAsync();
-            await WaitUntil(() => model.CurrentStateId == "battle" && model.IsRunning);
+            await WaitUntil(() => ((MainStoryPanelModel)model.SelectedRoutine!.Panel).CurrentStage == "battle" && model.IsRunning);
             if (window.FindControl<ComboBox>("GameSelector")!.IsEnabled || window.FindControl<ComboBox>("RoutineSelector")!.IsEnabled)
                 throw new InvalidDataException("执行期间下拉框未锁定");
 
             await Render(window, "flow-connected.png");
-            if (graph.NodeCount != model.Definition!.States.Count || !graph.HasCurrentState || graph.EdgeCount == 0)
+            if (graph.NodeCount != 7 || !graph.HasCurrentState || graph.EdgeCount == 0)
                 throw new InvalidDataException("状态图节点、连线或当前高亮缺失");
-            tabs.SelectedIndex = 1;
+            tabs.SelectedIndex = 2;
             debugTabs.SelectedIndex = 2; await Render(window, "click-test.png");
             if (!window.FindControl<ListBox>("ClickTestTargets")!.IsEffectivelyVisible)
                 throw new InvalidDataException("控件点击测试未显示在 Debug 子页");
@@ -111,40 +107,65 @@ internal static class SmokeTest
             await Render(window, "stopped.png");
             if (graph.HasCurrentState) throw new InvalidDataException("停止后仍有当前节点高亮");
 
-            var original = model.RawYaml;
-            editor = new(model) { ShowActivated = false };
-            var dialog = editor.ShowDialog<bool>(window);
-            editor.Model.Text = original + "\n# 未保存编辑\n";
-            await Render(editor, "editor.png");
-            await CheckInteractionStylesAsync(editor, Render);
-            editor.Close(false); await dialog; editor = null;
-            if (model.RawYaml != original || File.ReadAllText(model.SelectedRoutine!.Path) != original)
-                throw new IOException("取消编辑修改了任务");
+            var originalTask = model.SelectedRoutine!;
+            var panelHost = window.FindControl<ContentControl>("TaskPanelHost")!;
+            if (panelHost.Content != originalTask.Panel || panelHost.GetVisualDescendants().OfType<Border>().Any(border => border.Classes.Contains("card")))
+                throw new InvalidDataException("任务面板内容被统一卡片包裹或装配失败");
+            var taskWithoutSettings = new RoutineItem("无专用设置的自检任务", originalTask.Create, new MainStoryPanelModel());
+            model.RegisterRoutine(taskWithoutSettings);
+            model.SelectedRoutine = taskWithoutSettings;
+            await Render(window, "task-switch.png");
+            if (panelHost.Content != taskWithoutSettings.Panel || model.SettingsTabs.Count != 2)
+                throw new InvalidDataException("任务切换失败或无配置任务生成了设置页");
+            model.SelectedRoutine = originalTask; model.Routines.Remove(taskWithoutSettings);
 
-            editor = new(model) { ShowActivated = false };
-            dialog = editor.ShowDialog<bool>(window);
-            editor.Model.Text = original + "\nunknown: invalid\n";
-            editor.Model.SaveCommand.Execute(null);
-            await WaitUntil(() => editor.Model.SaveCommand.CanExecute(null));
-            if (editor.Model.Feedback.Length == 0 || model.RawYaml != original)
-                throw new InvalidDataException("无效 YAML 保存未被拒绝");
-            editor.Model.Text = original + "\n# GUI 自检保存\n";
-            editor.Model.SaveCommand.Execute(null);
-            await dialog.WaitAsync(TimeSpan.FromSeconds(4)); editor = null;
-            if (!model.RawYaml.EndsWith("# GUI 自检保存\n", StringComparison.Ordinal) ||
-                File.ReadAllText(model.SelectedRoutine!.Path) != model.RawYaml || graph.NodeCount != model.Definition!.States.Count)
-                throw new IOException("YAML 保存或图更新失败");
+            tabs.SelectedIndex = 1;
+            var settingsTabs = window.FindControl<TabControl>("TaskSettingsTabs")!;
+            if (!model.SettingsTabs.Select(tab => tab.Name).SequenceEqual(["通用配置", "自动主线探索"]))
+                throw new InvalidDataException("任务设置子页不符合约定");
+            settingsTabs.SelectedIndex = 0;
+            await Render(window, "settings-common.png");
+            var stableInput = window.GetVisualDescendants().OfType<NumericUpDown>().Single(input => input.Name == "StableFramesInput");
+            var commonInputX = stableInput.TranslatePoint(default, window)!.Value.X;
+            var frame = window.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "SettingsContentFrame");
+            var header = settingsTabs.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == "通用配置");
+            if (Math.Abs(frame.TranslatePoint(default, window)!.Value.X - header.TranslatePoint(default, window)!.Value.X) > 1)
+                throw new InvalidDataException("设置内容边框与 Tab 标题未左对齐");
+            var save = window.FindControl<Button>("SaveSettingsButton")!;
+            if (Math.Abs(save.TranslatePoint(new(save.Bounds.Width, 0), window)!.Value.X -
+                frame.TranslatePoint(new(frame.Bounds.Width, 0), window)!.Value.X) > 1)
+                throw new InvalidDataException("保存按钮与设置内容边框未右对齐");
+            stableInput.Value = 3;
+            if (model.ExecutionDraft.StableFrames != 3) throw new InvalidDataException("通用配置绑定未写回参数");
+            settingsTabs.SelectedIndex = 1;
+            await Render(window, "settings-main-story.png");
+            var storyInput = window.GetVisualDescendants().OfType<NumericUpDown>().Single(input => input.Name == "StoryTimeoutInput");
+            if (Math.Abs(storyInput.TranslatePoint(default, window)!.Value.X - commonInputX) > 1)
+                throw new InvalidDataException("通用和主线配置页的输入列未对齐");
+            storyInput.Value = 240;
+            if (model.MainStoryDraft.StoryTimeoutSeconds != 240) throw new InvalidDataException("主线配置绑定未写回参数");
+            await model.SaveSettingsAsync();
+            var settingsFile = Path.Combine(Path.GetFullPath(outputDirectory), "settings.json");
+            var saved = AppSettings.Load(settingsFile);
+            if (saved.Execution.StableFrames != 3 || saved.MainStory.StoryTimeoutSeconds != 240)
+                throw new InvalidDataException("通用和任务专用配置未统一保存");
+            model.ExecutionDraft.HoldMs = 1;
+            model.SaveSettingsCommand.Execute(null);
+            await WaitUntil(() => model.SaveSettingsCommand.CanExecute(null));
+            if (!model.SettingsFeedback.Contains("30 至 2000") || AppSettings.Load(settingsFile).Execution.HoldMs != 150)
+                throw new InvalidDataException("无效配置没有被拒绝或覆盖了已保存值");
+            model.ExecutionDraft.HoldMs = 150;
+            model.MainStoryDraft.StoryTimeoutSeconds = 300;
+            if (AppSettings.Load(settingsFile).MainStory.StoryTimeoutSeconds != 240)
+                throw new InvalidDataException("未保存的配置写入了文件");
+            tabs.SelectedIndex = 0;
             await Render(window, "idle.png");
-            if (graph.HasCurrentState) throw new InvalidDataException("编辑后待命时仍有当前节点高亮");
-
-            File.AppendAllText(model.SelectedRoutine.Path, "# 外部编辑\n");
-            var refused = false;
-            try { await model.SaveYamlAsync(model.RawYaml + "# 新草稿\n"); }
-            catch (IOException) { refused = true; }
-            if (!refused) throw new IOException("未保护外部编辑");
-            await model.DisconnectAsync(); await peer.WaitAsync(TimeSpan.FromSeconds(3));
+            if (peer.IsCompleted) await peer;
+            await model.DisconnectAsync();
+            // 主动关闭客户端后，模拟端写入最后一帧或刷新写入器可能遇到断开的管道。
+            try { await peer.WaitAsync(TimeSpan.FromSeconds(3)); } catch (IOException) { }
             File.WriteAllText(Path.Combine(outputDirectory, "result.txt"),
-                $"通过：默认状态页、独立安装按钮、长目录换行、同版本无需更新、控件普通/hover/按下/焦点/禁用及下拉展开的文字对比度、已连接和执行中下拉框、状态图 {graph.NodeCount} 节点与 {graph.EdgeCount} 连线及高亮、待命和停止无高亮、Debug 实时/历史/控件点击测试子页、编辑取消、无效 YAML、保存刷新、外部编辑保护。\n仅使用隔离命名管道，未连接或操作真实游戏。\n");
+                $"通过：任务面板、任务设置和 Debug 主 Tab，任务切换与无专用设置页，通用与主线参数编译绑定及统一保存，无效配置拒绝，独立安装按钮、长目录换行、同版本无需更新，控件交互配色，执行中下拉框，主线业务图 {graph.NodeCount} 节点与 {graph.EdgeCount} 连线及高亮，待命和停止无高亮，Debug 实时/历史/控件点击测试。\n仅使用隔离命名管道。\n");
         }
         catch (Exception error)
         {
@@ -152,7 +173,6 @@ internal static class SmokeTest
         }
         finally
         {
-            editor?.Close(false);
             await window.Model.ShutdownAsync();
             lifetime.Cancel(); server.Dispose();
             if (peer != null)
@@ -187,7 +207,7 @@ internal static class SmokeTest
                     if (state == "pressed") { classes.Add(":pressed"); classes.Add(":focus"); }
                     if (state == "focus") { classes.Add(":focus"); classes.Add(":focus-visible"); }
                 }
-                await render(window, (window is RoutineEditor ? "editor-controls-" : "controls-") + state + ".png");
+                await render(window, "controls-" + state + ".png");
                 foreach (var control in controls)
                 {
                     if (control is Button button)
@@ -217,7 +237,6 @@ internal static class SmokeTest
                 controls[index].SetCurrentValue(InputElement.IsEnabledProperty, enabled[index]);
             }
         }
-        if (window is RoutineEditor) return;
         var selector = window.FindControl<ComboBox>("RoutineSelector")!;
         selector.IsDropDownOpen = true;
         try

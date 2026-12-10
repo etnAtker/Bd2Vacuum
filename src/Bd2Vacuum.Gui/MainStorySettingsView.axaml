@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="using:Bd2Vacuum" x:Class="Bd2Vacuum.Gui.MainStorySettingsView"
+             x:DataType="core:MainStorySettings">
+  <Grid ColumnDefinitions="200,180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="24" RowSpacing="18">
+    <TextBlock Text="阶段定位超时（秒）" VerticalAlignment="Center" />
+    <NumericUpDown Grid.Column="1" Value="{Binding LocateTimeoutSeconds}" Minimum="1" FormatString="0" />
+    <TextBlock Grid.Row="1" Text="探索就绪超时（秒）" VerticalAlignment="Center" />
+    <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding ExplorationTimeoutSeconds}" Minimum="1" FormatString="0" />
+    <TextBlock Grid.Row="2" Text="剧情推进超时（秒）" VerticalAlignment="Center" />
+    <NumericUpDown x:Name="StoryTimeoutInput" Grid.Row="2" Grid.Column="1" Value="{Binding StoryTimeoutSeconds}" Minimum="1" FormatString="0" />
+    <TextBlock Grid.Row="3" Text="战前准备超时（秒）" VerticalAlignment="Center" />
+    <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding BattleEntryTimeoutSeconds}" Minimum="1" FormatString="0" />
+    <TextBlock Grid.Row="4" Text="战斗等待超时（秒）" VerticalAlignment="Center" />
+    <NumericUpDown Grid.Row="4" Grid.Column="1" Value="{Binding BattleTimeoutSeconds}" Minimum="1" FormatString="0" />
+    <TextBlock Grid.Row="5" Text="胜利结算超时（秒）" VerticalAlignment="Center" />
+    <NumericUpDown Grid.Row="5" Grid.Column="1" Value="{Binding SettlementTimeoutSeconds}" Minimum="1" FormatString="0" />
+    <TextBlock Grid.Row="6" Text="返回探索超时（秒）" VerticalAlignment="Center" />
+    <NumericUpDown Grid.Row="6" Grid.Column="1" Value="{Binding ReturnTimeoutSeconds}" Minimum="1" FormatString="0" />
+    <TextBlock Grid.Row="7" Text="领取奖励超时（秒）" VerticalAlignment="Center" />
+    <NumericUpDown Grid.Row="7" Grid.Column="1" Value="{Binding RewardTimeoutSeconds}" Minimum="1" FormatString="0" />
+  </Grid>
+</UserControl>

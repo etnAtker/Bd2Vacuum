@@ -2,6 +2,5 @@
   <PropertyGroup><IsAotCompatible>true</IsAotCompatible></PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/Protocol.cs" Link="Protocol.cs" />
-    <PackageReference Include="YamlDotNet" Version="18.1.1" />
   </ItemGroup>
 </Project>

@@ -4,7 +4,7 @@
 
 ## 通信结构
 
-游戏内探针提供本机命名管道 `bd2vacuum-{游戏进程 ID}`，允许一个客户端连接，双向传输 UTF-8 JSONL。桌面端订阅所需状态、运行任务状态机并发送模拟输入命令；探针在 Unity 主线程读取状态和执行输入。
+游戏内探针提供本机命名管道 `bd2vacuum-{游戏进程 ID}`，允许一个客户端连接，双向传输 UTF-8 JSONL。桌面端订阅所需状态、推进任务会话并发送模拟输入命令。探针在 Unity 主线程读取状态和执行输入。
 
 每条消息包含 `version` 和 `type`。当前协议版本为 **2**，不兼容版本会拒绝连接。命令的 `id` 与对应 `result.id` 关联。
 
@@ -82,7 +82,7 @@
 | `afterSequence` | 执行后的观测序号下界 |
 | `error` | 失败原因 |
 
-回执成功不等于游戏业务成功。桌面端等待序号大于执行下界的新观测，满足任务的 `confirm` 条件后才提交转移。连续满足帧数按不同观测计算，不重复使用同一快照。
+回执成功不等于游戏业务成功。桌面端等待序号大于执行下界的新观测，满足任务的确认条件后才提交转移。连续满足帧数按不同观测计算，不重复使用同一快照。
 
 明确中断时 `success=false`、`interrupted=true`。编排器先检查业务是否已经推进；尚未推进时，等待原动作条件和可点击状态恢复，再进行有限重试，总共最多三次，原确认截止时间不延长。普通确认超时直接停止。
 
@@ -92,51 +92,20 @@
 
 探针只保留待发送的最新快照，避免慢客户端积累旧状态。桌面端历史列表保留最近 300 条报文，完整收发写入 `%LOCALAPPDATA%/Bd2Vacuum/sessions/`。日志的每一行包含 `utc`、`direction` 和原始 `packet`。
 
-## 任务 YAML
+## C# 内置任务与配置
 
-任务规则（routine）放在发行目录的 `routines/` 下，文件名以 `.routine.yaml` 结尾。目前仅预置 [auto-main-story.routine.yaml](../routines/auto-main-story.routine.yaml)，通过快速探索和游戏内置自动战斗推进困难 / 超难剧情。
+任务实现见 [IRoutine 与执行会话](../src/Bd2Vacuum.Core/Routine.cs) 和 [自动主线探索](../src/Bd2Vacuum.Core/MainStoryRoutine.cs)。任务声明 `Watch`，执行器订阅后按新观测推进会话，动作条件和确认条件直接使用强类型 C# 判断。
 
-顶层字段为 `name`、`start`、`stableFrames`、`observe`、`states`。节点包含 `name`、`timeoutMs`、`transitions`；终止节点使用 `finish: true`。转移包含 `to`、`when`，以及可选的 `click`、`confirm`、`timeoutMs`。按配置顺序选择首个满足条件的转移。
+统一执行配置如下。
 
-| 条件 | 含义 |
-|---|---|
-| `field` + `eq` | 比较标量，字段缺失或为 `null` 时不匹配 |
-| `field` + `same` | 比较两个字段，例如页面选中任务与实际任务 |
-| `visible` | 已订阅目标当前可点击 |
-| `present` | 已订阅目标在可见集合中，不要求可点击 |
-| `absent` | 目标不在可见集合中，加载或遮挡期间不匹配 |
-| `all`、`any` | 全部条件满足或任一条件满足 |
+| 字段 | 含义 | 默认值 |
+|---|---|---|
+| `execution.stableFrames` | 连续满足条件的不同观测次数 | 2 |
+| `execution.confirmationTimeoutMs` | 动作后的业务确认超时 | 10000 毫秒 |
+| `execution.holdMs` | 鼠标或按键的模拟按住时间 | 150 毫秒 |
 
-`stableFrames` 默认为 2。节点等待超时默认为 1,800,000 毫秒，动作确认超时默认为 10,000 毫秒，均可在配置中指定。
+主线阶段超时保存于 `mainStory`。定位默认 30 秒，探索和战前准备 60 秒，剧情 180 秒，战斗 600 秒，结算、返回和领奖各 30 秒。
 
-下面的教学示例展示单次开启自动战斗后结束的写法，不随发行包预置。当前执行器需要主线进度来限定章节和难度，因此订阅同时包含 `quest`：
+配置页通过“任务设置”编辑，由应用统一保存到 `%LOCALAPPDATA%/Bd2Vacuum/settings.json`。配置文件中未提供的字段使用默认值。启动任务时复制本次使用的配置。
 
-```yaml
-name: 开启游戏自动战斗
-start: enable-auto
-stableFrames: 2
-observe:
-  topics: [quest, battle]
-  targets: [battle.auto]
-states:
-  enable-auto:
-    name: 开启自动战斗
-    timeoutMs: 30000
-    transitions:
-      - to: done
-        when: { field: battle.auto, eq: true }
-      - to: done
-        when:
-          all:
-            - { field: battle.playing, eq: true }
-            - { field: battle.auto, eq: false }
-            - { field: battle.ended, eq: false }
-            - { visible: battle.auto }
-        click: battle.auto
-        confirm: { field: battle.auto, eq: true }
-  done:
-    name: 已开启
-    finish: true
-```
-
-预置的“自动主线探索”routine 会持续处理困难 / 超难的快速探索、剧情、战斗、结算、返回与奖励。战前剧情可选；在准备阶段和战斗中均可开启自动战斗。当前执行器在章节或难度变化、战败、观测中断、节点或动作确认超时时停止。
+主线任务处理快速探索、自动剧情、可选战前剧情、战斗、结算、返回与奖励，并根据自身的章节、难度和战败观测限制运行范围。任务面板中的流程图由主线界面维护业务阶段映射。

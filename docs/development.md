@@ -2,7 +2,7 @@
 
 [返回 README](../README.md) · [使用指南](usage.md) · [通信与任务配置](protocol.md)
 
-本项目的开发目标是通过规则自动执行棕色尘埃2的游戏操作。当前仅预置“自动主线探索”一个 routine，通过快速探索和内置自动战斗推进困难 / 超难剧情；引擎的扩展方向与这个预置任务的覆盖范围分别说明。
+本项目的开发目标是通过 C# 内置任务自动执行棕色尘埃2的游戏操作。当前仅预置“自动主线探索”一个 routine，通过快速探索和内置自动战斗推进困难 / 超难剧情；引擎的扩展方向与这个预置任务的覆盖范围分别说明。
 
 ## 开发环境
 
@@ -54,7 +54,7 @@ dotnet run --project tools/Bd2Vacuum.Build -- --test
 
 直接使用 `dotnet build` 或 `dotnet msbuild` 时，`-p:GameDirectory` 同样优先于本地配置。
 
-发行包包含桌面应用、原生渲染库、`routines/`、`probe/`、MIT 许可证及第三方声明。探针包记录构建时游戏主程序集的 MVID，安装和启动时校验该值。构建只读取游戏程序集，不安装探针或操作游戏。
+发行包包含桌面应用、原生渲染库、`probe/`、MIT 许可证及第三方声明。探针包记录构建时游戏主程序集的 MVID，安装和启动时校验该值。构建只读取游戏程序集，不安装探针或操作游戏。
 
 BepInEx 包固定为 5.4.23.6 Windows x64，首次下载后校验 SHA-256。依赖版本与许可证见[第三方声明](../THIRD_PARTY_NOTICES.md)。
 
@@ -86,7 +86,7 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --trace "<会话 JSONL>
 .\artifacts\publish\Bd2Vacuum.exe --self-test "$env:TEMP/Bd2Vacuum-gui-check"
 ```
 
-自检使用隔离命名管道与任务副本，检查页面、编辑、状态图和交互配色，不连接真实游戏或发送游戏点击。
+自检使用隔离命名管道和临时配置，检查任务面板、可选配置页、参数绑定与统一保存、主线业务图和交互配色，不连接真实游戏或发送游戏点击。
 
 涉及输入或任务逻辑的修改，还应在用户授权下验证真实游戏中的剧情、直接开战、战前剧情、自动战斗、结算和奖励流程。后台及遮挡场景、暂停、停止和异常断连的输入释放也需要实际验证；离线测试不能替代这些行为检查。
 
@@ -94,20 +94,23 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --trace "<会话 JSONL>
 
 | 路径 | 职责 |
 |---|---|
-| [src/Bd2Vacuum.Gui](../src/Bd2Vacuum.Gui/) | Avalonia 界面、版本展示、编辑器和报文观测 |
-| [src/Bd2Vacuum.Core](../src/Bd2Vacuum.Core/) | 协议客户端、YAML 解析、状态机、输入生命周期和安装器 |
+| [src/Bd2Vacuum.Gui](../src/Bd2Vacuum.Gui/) | Avalonia 界面、任务看板与设置页、版本展示和报文观测 |
+| [src/Bd2Vacuum.Core](../src/Bd2Vacuum.Core/) | C# 内置任务、执行器、统一配置、协议客户端和安装器 |
 | [src/Bd2Vacuum.GameProbe](../src/Bd2Vacuum.GameProbe/) | Unity 主线程上的状态读取、控件定位、通用模拟输入和管道服务 |
 | [src/Shared](../src/Shared/) | 桌面端与探针共享的协议模型 |
-| [routines](../routines/) | 随发行包提供的任务 |
 | [tests/Bd2Vacuum.Tests](../tests/Bd2Vacuum.Tests/) | 独立状态机、协议与安装测试 |
 | [tools/Bd2Vacuum.Build](../tools/Bd2Vacuum.Build/) | 固定依赖准备、编译、NativeAOT 发布和打包 |
 
-桌面端使用 System.Text.Json 源生成和显式 YAML 节点映射保持 NativeAOT 兼容。探针使用游戏自带 Newtonsoft.Json，不把桌面端的 .NET 运行时注入游戏。
+桌面端使用 System.Text.Json 源生成、显式任务注册和编译绑定保持 NativeAOT 兼容。探针使用游戏自带 Newtonsoft.Json，不把桌面端的 .NET 运行时注入游戏。
 
 ## 扩展 routine
 
-新增游戏流程时，通过 `.routine.yaml` 文件定义订阅、条件、动作、状态转移和确认规则，先复用已有数据组和控件标识。当前随包预置文件只有 [auto-main-story.routine.yaml](../routines/auto-main-story.routine.yaml)。
+新增游戏流程时，实现 `IRoutine`，声明名称、观测订阅和启动校验，通过 `CreateSession` 创建独立的 `IRoutineSession`。任务用 C# 读取强类型观测、计算业务决策并保存运行状态。可以复用 `RoutineMachine` 的状态转移、稳定观测、动作确认和中断重试。
 
-所需状态或控件尚未接入时，同时扩展共享模型、探针读取与对应测试。当前执行器还包含主线章节、难度及战败的范围约束；扩展到其他业务时需要一并评估这些约束。流程决策留在桌面端，探针提供观测与通用输入，协议细节见[通信与任务配置](protocol.md)。
+在 GUI 中显式注册 `RoutineItem`，提供任务工厂、专属面板模型及可选的配置对象，通过编译的 `DataTemplate` 关联任务视图。任务面板自行决定布局，流程图由需要它的任务维护展示阶段和连线。
+
+配置页由任务实现。参数统一纳入 `AppSettings`，通过主界面的保存入口校验并写入 `settings.json`，新类型会由已有 JSON 源生成上下文收集。以 `ExecutionSettings` 保存通用执行参数，专用参数使用任务自己的强类型对象。每次执行复制参数，启动后的配置修改在下一次执行时生效。
+
+主线进度、章节难度范围和战败判断属于 `MainStoryRoutine`。统一执行器负责输入生命周期、观测中断和暂停时钟，任务会话负责自身业务约束。所需数据组或控件尚未接入时，同时扩展共享模型和探针读取。流程决策留在桌面端，协议细节见[通信与任务配置](protocol.md)。
 
 源码、任务、配置模板、文档和许可证进入版本控制。本地配置、IDE 状态、依赖缓存、构建输出、运行日志和自检图片不提交。

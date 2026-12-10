@@ -3,6 +3,11 @@
         x:Class="Bd2Vacuum.Gui.MainWindow" x:DataType="local:MainViewModel"
         Title="棕色吸尘器 · Bd2Vacuum" Width="1320" Height="880" MinWidth="1100" MinHeight="760"
         Background="{StaticResource Canvas}" WindowStartupLocation="CenterScreen">
+  <Window.DataTemplates>
+    <DataTemplate DataType="local:MainStoryPanelModel"><local:MainStoryPanel /></DataTemplate>
+    <DataTemplate DataType="core:ExecutionSettings"><local:ExecutionSettingsView /></DataTemplate>
+    <DataTemplate DataType="core:MainStorySettings"><local:MainStorySettingsView /></DataTemplate>
+  </Window.DataTemplates>
   <Grid RowDefinitions="Auto,*" Margin="22" RowSpacing="18">
     <Grid ColumnDefinitions="48,*" ColumnSpacing="18">
           <Border Background="#805738" CornerRadius="9" Width="48" Height="48">
@@ -76,22 +81,31 @@
     </Border>
 
     <TabControl Grid.Column="1" x:Name="MainTabs" Padding="0,16,0,0">
-      <TabItem Header="状态与任务">
-        <Border Classes="card">
-          <Grid RowDefinitions="Auto,*" RowSpacing="14">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <StackPanel Spacing="4">
-                <TextBlock Classes="title" Text="{Binding SelectedRoutine.Name}" />
-                <TextBlock Classes="caption" Text="{Binding CurrentStateName}" />
-              </StackPanel>
-              <Button Grid.Column="1" Content="编辑" Click="EditRoutine" IsEnabled="{Binding IsIdle}" VerticalAlignment="Center" />
-            </Grid>
-            <Viewbox Grid.Row="1" Stretch="Uniform" StretchDirection="DownOnly">
-              <local:RoutineGraph x:Name="FlowGraph" Definition="{Binding Definition}" CurrentState="{Binding CurrentStateId}" AutomationProperties.Name="任务状态流转图" />
-            </Viewbox>
+      <TabItem Header="任务面板">
+        <ContentControl x:Name="TaskPanelHost" Content="{Binding CurrentPanel}"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+      </TabItem>
+      <TabItem Header="任务设置">
+        <Grid RowDefinitions="*,Auto" RowSpacing="12">
+          <TabControl x:Name="TaskSettingsTabs" ItemsSource="{Binding SettingsTabs}" Padding="0,14,0,0">
+            <TabControl.ItemTemplate>
+              <DataTemplate x:DataType="local:SettingsTab"><TextBlock Text="{Binding Name}" /></DataTemplate>
+            </TabControl.ItemTemplate>
+            <TabControl.ContentTemplate>
+              <DataTemplate x:DataType="local:SettingsTab">
+                <Border x:Name="SettingsContentFrame" Classes="card" Margin="12,0">
+                  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <ContentControl Content="{Binding Content}" HorizontalContentAlignment="Stretch" />
+                  </ScrollViewer>
+                </Border>
+              </DataTemplate>
+            </TabControl.ContentTemplate>
+          </TabControl>
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="12,0">
+            <TextBlock Text="{Binding SettingsFeedback}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button x:Name="SaveSettingsButton" Grid.Column="1" Classes="primary" Content="保存配置" Command="{Binding SaveSettingsCommand}" />
           </Grid>
-        </Border>
-
+        </Grid>
       </TabItem>
       <TabItem Header="Debug">
         <TabControl x:Name="DebugTabs" Padding="0,14,0,0">
