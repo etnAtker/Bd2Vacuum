@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Bd2Vacuum.Protocol;
+using gamfs;
+using gamfs.Thread;
+using Proto.Design.common;
+using Proto.Net;
+using UnityEngine;
+using UnityEngine.UI;
+using TalentKind = ὣὧὫὥὥὪὫὤὤὮὫ;
+using TalentData = ὭὩὦὯὬὫὧὦὣὦὦ;
+using TalentUsage = ὧὮὠὧὡὬὧὨὫὦὥ;
+using PlayerData = ὩὣὦὮὡὬὦὮὦὭὢ;
+
+namespace Bd2Vacuum.GameProbe;
+
+internal sealed partial class GameReader
+{
+    private readonly Dictionary<int, (CharTable Row, TalentTable? Talent)> mapTalentRows = new Dictionary<int, (CharTable, TalentTable?)>();
+
+    // TimerManager.Now() 会触发校时回调。仅取最近一次同步的时间和游戏计算的经过时长。
+    private long MapServerMilliseconds(TimerManager timer)
+    {
+        var synced = (DateTime)Field(timer, "ὮὬὩὯὥὤὡὬὭὬὨ")!;
+        return (synced - timer.UnixTimeStampToDateTime(0)).Ticks / TimeSpan.TicksPerMillisecond +
+            (long)timer.LastServerUpdateTime();
+    }
+
+    private static bool IsMapTalent(TalentKind kind) => kind is TalentKind.FieldRewardResearch or
+        TalentKind.FieldRewardAbsorb or TalentKind.FieldMonsterSummon or TalentKind.Overwhelm;
+
+    // 快捷菜单也用于 NPC 互动和快捷栏编辑，这些页面不能作为技能施放入口。
+    private static bool IsSelfTalentMenu(QuickMenuUI menu) => menu.ὥὦὥὢὫὩὣὩὮὡὫ &&
+        !menu.ὧὫὫὪὪὣὤὦὢὤὠ && menu.ὨὠὥὦὬὬὮὮὯὤὩ == null && menu.ὡὢὪὡὧὣὨὩὢὦὥ == null;
+
+    private void ReadTalents(MapResourceState state, long now)
+    {
+        var characters = PlayerData.ὦὢὤὡὤὬὤὦὮὫὭ();
+        var menu = Visible<QuickMenuUI>();
+        if (menu != null && IsSelfTalentMenu(menu))
+        {
+            state.SkillsOpen = true;
+            state.Busy |= menu.ὭὨὣὩὣὬὠὣὯὮὮ || menu.ὣὮὭὫὯὫὭὮὩὪὥ;
+            var scroll = Field(menu, "_talentSkillScroll") as LoopScrollRectBase;
+            state.SkillsHorizontal = scroll != null && scroll.ὥὡὭὨὤὮὦὩὤὪὯ;
+            state.ListedCharacters = menu.TalentSkills.Select(item =>
+                characters.TryGetValue(item.ὠὤὨὬὬὨὥὬὣὥὮ, out var character) ? character.Id : 0).ToArray();
+        }
+
+        var manager = TalentSkillManager.ὥὤὫὥὫὦὩὮὬὬὬ;
+        var field = GameFieldManager.ὥὤὫὥὫὦὩὮὬὬὬ;
+        var pack = Singleton<PackManager>.m_Instance;
+        if (manager == null || field == null || field.ὨὢὧὩὧὥὣὯὮὣὭ == null ||
+            pack == null || pack.ὯὪὡὭὤὫὯὥὫὧὪ == null || PlayerData.ὠὫὬὡὦὪὧὢὪὤὦ == null)
+        {
+            state.Busy = true;
+            return;
+        }
+
+        var animation = field.ὨὢὧὩὧὥὣὯὮὣὭ.ὪὢὪὩὮὣὢὤὯὣὢ;
+        state.Busy |= manager.IsPlayingTalentAnim() || manager.IsOverwhelmActive() ||
+            manager.ὣὥὥὢὮὤὩὠὡὭὥ || manager._isAlreadyTalentSkillAttempted ||
+            TalentUsage.ὧὥὮὠὬὨὨὥὮὨὨ || manager.IsHavedTargetObjectIds() ||
+            (animation != null && animation.ὪὯὩὬὨὥὪὫὯὡὩ);
+        state.Catalyst = PlayerData.ὠὫὬὡὦὪὧὢὪὤὦ.Catalyst;
+        state.ResearchActive = manager.IsTalentSkillReseaching(TalentKind.FieldRewardResearch);
+        var skills = new List<MapTalent>();
+        foreach (var character in characters.Values)
+        {
+            // 仅缓存静态行。临时角色的章节限制、技能等级和使用次数均按当前观测读取。
+            if (!mapTalentRows.TryGetValue(character.Id, out var rows))
+            {
+                var definition = ὧὧὪὪὬὢὠὥὡὫὤ.ὡὬὩὥὫὯὣὩὨὧὡ(character.Id);
+                if (definition == null) continue;
+                rows = (definition, definition.TalentId > 0 ? TalentData.ὤὮὯὭὯὩὧὭὤὢὫ(definition.TalentId) : null);
+                mapTalentRows.Add(character.Id, rows);
+            }
+            var (row, talent) = rows;
+            if (row.Type == 1 && row.UsePackTemporary != state.PackId) continue;
+            if (talent == null || !IsMapTalent((TalentKind)talent.ClassType)) continue;
+            var skill = TalentData.ὮὨὫὦὦὭὬὪὧὫὣ(talent.TalentSkillGroupId, character.TalentLevel);
+            if (skill == null || skill.TargetType != (int)Define_TalentSkillTargetType.TstSelf) continue;
+            var kind = (TalentKind)skill.ClassType;
+            var limited = kind is TalentKind.FieldRewardAbsorb or TalentKind.FieldMonsterSummon or TalentKind.Overwhelm;
+            var until = kind == TalentKind.FieldRewardResearch ? TalentUsage.ὮὤὥὯὫὤὮὦὯὣὤ(skill.GroupId) : 0L;
+            var available = character.Hp > 0 && !ὧὧὪὪὬὢὠὥὡὫὤ.ὥὥὫὩὦὡὮὤὫὡὬ(character) &&
+                !talent.BanPackId.Contains(pack.ὯὪὡὭὤὫὯὥὫὧὪ.Id) &&
+                (!ὥὢὡὣὭὣὬὩὥὣὯ.ὡὦὧὣὯὥὢὢὢὭὠ() || ὣὢὠὠὨὧὠὪὠὢὯ.ὦὪὭὡὨὣὦὤὨὭὫ.Contains(skill.ClassType)) &&
+                !manager.IsDurationingSkill(skill.GroupId) &&
+                (until <= 0 || until <= now) &&
+                (kind != TalentKind.FieldRewardResearch || !state.ResearchActive);
+            skills.Add(new MapTalent
+            {
+                CharacterId = character.Id, GroupId = skill.GroupId, Kind = skill.ClassType,
+                Name = row.CharNameTextId > 0 ? ὨὧὣὮὢὬὣὩὯὦὩ.ὩὠὢὩὣὡὡὢὭὯὪ(row.CharNameTextId) : "", Level = character.TalentLevel,
+                Used = limited ? TalentUsage.ὥὯὪὨὣὫὠὠὡὦὧ(skill.GroupId) : 0,
+                Limit = limited ? (int)skill.ValueList[0] : 0, Cost = skill.CatalystValue,
+                Available = available
+            });
+        }
+        state.Skills = skills.ToArray();
+    }
+
+    private IEnumerable<KeyValuePair<string, GameObject>> TalentControls()
+    {
+        var menu = Visible<QuickMenuUI>();
+        if (menu == null)
+        {
+            var hud = Visible<GameFieldDefaultUI>();
+            if (hud == null) yield break;
+            var actions = Singleton<FieldActionManager>.m_Instance;
+            var group = Field(hud, "_hideObjectCanvasGroup") as CanvasGroup;
+            if ((group != null && group.alpha < 1f) || (actions != null && actions.IsInActionWithFieldItem())) yield break;
+            var open = GameObjectOf(Field(hud, "_buttonFieldSkill") as Component);
+            if (open != null) yield return new("map.skills", open);
+            yield break;
+        }
+        if (!IsSelfTalentMenu(menu) || menu.ὭὨὣὩὣὬὠὣὯὮὮ || menu.ὣὮὭὫὯὫὭὮὩὪὥ) yield break;
+        var close = Field(menu, "_objBackButton") as GameObject;
+        if (!IsVisible(close)) close = GameObjectOf(Field(menu, "_buttonClose") as Component);
+        if (close != null) yield return new("map.skills.close", close);
+        var scroll = Field(menu, "_talentSkillScroll") as LoopScrollRectBase;
+        if (scroll == null || !scroll.isActiveAndEnabled) yield break;
+        yield return new("map.skills.list", scroll.gameObject);
+        var characters = PlayerData.ὦὢὤὡὤὬὤὦὮὫὭ();
+        foreach (var slot in scroll.GetComponentsInChildren<QuickMenuTalentSkillLoopScrollItem>())
+        {
+            if (slot == null || !slot.isActiveAndEnabled) continue;
+            // 列表复用单元格，按当前绑定的角色库存索引和列表顺序双重核对。
+            var index = slot.ὧὦὩὨὮὡὢὣὣὣὢ;
+            if (index < 0 || index >= menu.TalentSkills.Count ||
+                menu.TalentSkills[index].ὠὤὨὬὬὨὥὬὣὥὮ != slot.ὤὯὤὤὠὡὪὫὭὥὨ) continue;
+            if (!characters.TryGetValue(slot.ὤὯὤὤὠὡὪὫὭὥὨ, out var character)) continue;
+            var button = GameObjectOf(Field(slot, "_multiPlatformInputBinder") as Component) ??
+                Child(slot.gameObject, "Button - TalentSkill");
+            if (button == null) continue;
+            var prefix = IsMapTalent(slot.ὤὠὠὭὭὡὬὬὩὢὣ) ? "map.skill:" : "map.slot:";
+            yield return new(prefix + character.Id, button);
+        }
+    }
+}

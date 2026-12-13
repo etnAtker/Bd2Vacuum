@@ -223,6 +223,7 @@ Check("分阶段完成剧情、可选战前剧情、战斗、奖励、再次剧�
 MigrationTests.Run(Check);
 EquipmentCollectionTests.Run(Check);
 EquipmentRoutineTests.Run(Check);
+MapResourceTests.Run(Check);
 await PipeTest();
 await RunnerTests.RunAsync(); passed++; Console.WriteLine("通过：执行器支持无主线任务、通用输入参数及结束释放");
 if (args is ["--trace", var trace]) ReplayTrace(trace);

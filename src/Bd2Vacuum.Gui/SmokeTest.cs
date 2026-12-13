@@ -56,6 +56,81 @@ internal static class SmokeTest
             if (graph.HasCurrentState) throw new InvalidDataException("待命时仍有当前节点高亮");
 
             var mainTask = model.SelectedRoutine!;
+            model.SelectedRoutine = model.Routines.Single(task => task.Panel is MapResourcePanelModel);
+            var mapPanel = (MapResourcePanelModel)model.SelectedRoutine.Panel;
+            var mapObservation = new Observation
+            {
+                MapResource = new()
+                {
+                    PackId = 1, MapId = 11, Catalyst = 120, ActiveSummon = 2,
+                    Packs = [new() { Tab = 3, PackId = 1, DisplayNumber = 7, Name = "山谷", Boxes = 5, Monsters = 3 },
+                        new() { Tab = 3, PackId = 2, DisplayNumber = 8, Name = "港口" }],
+                    Maps = [new() { MapId = 11, Name = "城镇", Normal = 2, Hidden = 1 },
+                        new() { MapId = 12, Name = "森林", Hidden = 2, Summon = -1, Overwhelm = 3 }],
+                    Skills = new[] { MapResourcePlanner.Absorb, MapResourcePlanner.Summon, MapResourcePlanner.Overwhelm,
+                        MapResourcePlanner.Research }.Select(kind => new MapTalent
+                        { Kind = kind, GroupId = kind, Limit = 10, Used = 2, Available = true }).ToArray()
+                }
+            };
+            mapPanel.UpdateObservation(mapObservation);
+            await Render(window, "map-resource.png");
+            var resourcePanel = window.GetVisualDescendants().OfType<MapResourcePanel>().Single();
+            if (!resourcePanel.GetVisualDescendants().OfType<TextBlock>().Any(label => label.Text == "章节列表") ||
+                mapPanel.Summary != "主线 7 · 山谷" || mapPanel.AbsorbBudget != "8 / 10" ||
+                mapPanel.Maps[0].Summon != "2" || mapPanel.Maps[1].Summon != "—")
+                throw new InvalidDataException("地图资源看板或天赋次数显示不正确");
+            tabs.SelectedIndex = 1;
+            window.FindControl<TabControl>("TaskSettingsTabs")!.SelectedIndex = 3;
+            await Render(window, "map-settings.png");
+            var mapSettings = window.GetVisualDescendants().OfType<MapResourceSettingsView>().Single();
+            var continueOverwhelm = mapSettings.FindControl<CheckBox>("ContinueOverwhelmInput")!;
+            mapObservation.MapResource.Skills.Single(skill => skill.Kind == MapResourcePlanner.Absorb).Used = 10;
+            mapPanel.UpdateObservation(mapObservation);
+            if (continueOverwhelm.IsChecked != false || mapPanel.Maps[1].State != "跳过" || mapPanel.Packs[1].State != "跳过")
+                throw new InvalidDataException("吸取耗尽后默认仍规划制伏");
+            continueOverwhelm.IsChecked = true;
+            void SelectChapters(string label, bool enabled)
+            {
+                mapSettings.GetVisualDescendants().OfType<Button>().Single(button => button.Content?.ToString() == label)
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (model.MapDraft.Chapters.Any(chapter => chapter.Enabled != enabled))
+                    throw new InvalidDataException($"章节{label}失败");
+            }
+            SelectChapters("全不选", false);
+            SelectChapters("全选", true);
+            mapSettings.FindControl<ItemsControl>("ChapterList")!.GetVisualDescendants().OfType<CheckBox>().First().IsChecked = false;
+            var handles = mapSettings.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("grip")).ToArray();
+            var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true);
+            var down = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+            var start = handles[0].TranslatePoint(new Point(10, 10), window)!.Value;
+            var end = handles[1].TranslatePoint(new Point(10, handles[1].Bounds.Height - 2), window)!.Value;
+            handles[0].RaiseEvent(new PointerPressedEventArgs(handles[0], pointer, window, start, 1, down, KeyModifiers.None, 1));
+            handles[0].RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, handles[0], pointer, window, end, 2, down, KeyModifiers.None));
+            if (!mapSettings.FindControl<Border>("InsertionLine")!.IsVisible) throw new InvalidDataException("拖动时未显示插入位置");
+            handles[0].RaiseEvent(new PointerReleasedEventArgs(handles[0], pointer, window, end, 3,
+                new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), KeyModifiers.None, MouseButton.Left));
+            await model.SaveSettingsAsync();
+            var savedChapters = AppSettings.Load(Path.Combine(outputDirectory, "settings.json")).MapResource;
+            if (!savedChapters.PackOrder.SequenceEqual([2, 1]) || !savedChapters.DisabledPacks.SequenceEqual([1]))
+                throw new InvalidDataException("章节排序或启用设置保存失败");
+            if (!new MapResourceDraft(savedChapters).ContinueOverwhelmAfterAbsorb ||
+                mapPanel.Maps[1].State != "待核对" || mapPanel.Packs[0].State != "待核对")
+                throw new InvalidDataException("继续制伏设置未保存或看板未刷新");
+            model.MapDraft.LoadChapters(Enumerable.Range(3, 20).Select(i =>
+                new MapResourcePack { Tab = 4, PackId = i, DisplayNumber = i - 2, Name = "测试章节" }).ToArray());
+            await Render(window, "map-long-list.png");
+            var viewport = mapSettings.FindAncestorOfType<ScrollViewer>()!;
+            var handle = mapSettings.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("grip"));
+            var edge = viewport.TranslatePoint(new Point(100, viewport.Viewport.Height - 10), window)!.Value;
+            handle.RaiseEvent(new PointerPressedEventArgs(handle, pointer, window, start, 4, down, KeyModifiers.None, 1));
+            handle.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, handle, pointer, window, edge, 5, down, KeyModifiers.None));
+            await WaitUntil(() => viewport.Offset.Y > 0);
+            pointer.Capture(null);
+            if (mapSettings.FindControl<Border>("InsertionLine")!.IsVisible || model.MapDraft.Chapters[0].Id != 2)
+                throw new InvalidDataException("取消拖动后插入线未清除或顺序意外变化");
+            viewport.Offset = default;
+            while (model.MapDraft.Chapters.Count > 2) model.MapDraft.Chapters.RemoveAt(2);
+            tabs.SelectedIndex = 0;
             var equipmentTask = model.Routines.Single(task => task.Panel is EquipmentCollectionPanelModel);
             model.SelectedRoutine = equipmentTask;
             var equipmentPanel = (EquipmentCollectionPanelModel)equipmentTask.Panel;
@@ -73,7 +148,7 @@ internal static class SmokeTest
                 equipmentPanel.ExpectedBatches != "10.3" || equipmentPanel.BatchesQuantile != "23" ||
                 equipmentPanel.Materials[0].Owned != "50" || equipmentPanel.Materials[0].OwnedColor != Brushes.Firebrick ||
                 equipmentPanel.Materials.Last().Name != "天赋神药" ||
-                !window.GetVisualDescendants().OfType<EquipmentCollectionPanel>().Any() || model.SettingsTabs.Count != 3)
+                !window.GetVisualDescendants().OfType<EquipmentCollectionPanel>().Any() || model.SettingsTabs.Count != 4)
                 throw new InvalidDataException("装备看板、件数和次数预估、库存不足颜色或可选设置页不正确");
             var equipmentLabels = window.GetVisualDescendants().OfType<EquipmentCollectionPanel>().Single()
                 .GetVisualDescendants().OfType<TextBlock>().Select(control => control.Text).ToArray();
@@ -192,13 +267,13 @@ internal static class SmokeTest
             model.RegisterRoutine(taskWithoutSettings);
             model.SelectedRoutine = taskWithoutSettings;
             await Render(window, "task-switch.png");
-            if (panelHost.Content != taskWithoutSettings.Panel || model.SettingsTabs.Count != 3)
+            if (panelHost.Content != taskWithoutSettings.Panel || model.SettingsTabs.Count != 4)
                 throw new InvalidDataException("任务切换失败或无配置任务生成了设置页");
             model.SelectedRoutine = originalTask; model.Routines.Remove(taskWithoutSettings);
 
             tabs.SelectedIndex = 1;
             var settingsTabs = window.FindControl<TabControl>("TaskSettingsTabs")!;
-            if (!model.SettingsTabs.Select(tab => tab.Name).SequenceEqual(["通用配置", "自动主线探索", "珍藏集装备补缺"]))
+            if (!model.SettingsTabs.Select(tab => tab.Name).SequenceEqual(["通用配置", "自动主线探索", "珍藏集装备补缺", "收取地图资源"]))
                 throw new InvalidDataException("任务设置子页不符合约定");
             settingsTabs.SelectedIndex = 0;
             await Render(window, "settings-common.png");

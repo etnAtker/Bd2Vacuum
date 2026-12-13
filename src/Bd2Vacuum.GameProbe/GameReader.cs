@@ -39,12 +39,19 @@ internal sealed partial class GameReader
         if (watch.Topics.Contains("quicklyQuest")) state.QuicklyQuest = ReadQuicklyQuest(visible.OfType<QuicklyQuestUI>().FirstOrDefault());
         if (watch.Topics.Contains("battle")) state.Battle = ReadBattle(visible.OfType<BattleResultUI>().FirstOrDefault());
         if ((watch.Topics.Contains("equipmentCollection") || watch.Topics.Contains("equipmentCrafting")) &&
-            !state.Loading && EquipmentDataReady())
+            !state.Loading && AccountDataReady())
         {
             if (watch.Topics.Contains("equipmentCollection")) state.EquipmentCollection = ReadEquipmentCollection();
             if (watch.Topics.Contains("equipmentCrafting")) state.EquipmentCrafting = ReadEquipmentCrafting();
         }
-        var targetIds = watch.Targets.Where(id => id != "craft.recipes");
+        if (watch.Topics.Contains("mapResource") && !state.Loading && AccountDataReady())
+        {
+            state.MapResource = ReadMapResource();
+            if (state.MapResource != null && watch.Targets.Contains("map.controls"))
+                foreach (var pair in MapControls())
+                    if (!state.Ui.ContainsKey(pair.Key)) ObserveTarget(state, pair.Key, pair.Value);
+        }
+        var targetIds = watch.Targets.Where(id => id != "craft.recipes" && id != "map.controls");
         if (watch.Targets.Contains("craft.recipes"))
             targetIds = targetIds.Concat(RecipeSlots().Select(slot => "craft.recipe:" +
                 ((ὧὭὤὮὩὬὦὨὭὤὤ)slot.ὡὬὮὯὢὭὥὣὡὨὫ).ὮὬὨὮὡὠὦὥὡὨὣ));
@@ -85,6 +92,9 @@ internal sealed partial class GameReader
     internal GameObject? Resolve(string id)
     {
         Inventory();
+        if (id == "map.controls") return null;
+        if (id.StartsWith("map.", StringComparison.Ordinal))
+            return MapControls().FirstOrDefault(pair => pair.Key == id).Value;
         if (id.StartsWith("craft.", StringComparison.Ordinal)) return ResolveCraft(id);
         var quick = Visible<QuicklyQuestUI>();
         return id switch

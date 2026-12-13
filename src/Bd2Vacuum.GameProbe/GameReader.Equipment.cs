@@ -57,7 +57,7 @@ internal sealed partial class GameReader
     }
 
     // 登录流程完成收藏请求后才进入章节，此时可以区分未获得与尚未加载。
-    private static bool EquipmentDataReady()
+    private static bool AccountDataReady()
     {
         var pack = Singleton<PackManager>.m_Instance;
         return pack != null && pack.m_bInitialized && Singleton<RawDataManager>.m_Instance != null &&

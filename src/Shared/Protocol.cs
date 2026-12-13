@@ -57,6 +57,7 @@ public sealed class Observation
     public BattleState? Battle { get; set; }
     public EquipmentCollectionState? EquipmentCollection { get; set; }
     public EquipmentCraftingState? EquipmentCrafting { get; set; }
+    public MapResourceState? MapResource { get; set; }
     public Dictionary<string, UiTarget> Ui { get; set; } = new Dictionary<string, UiTarget>();
 }
 
@@ -140,6 +141,72 @@ public sealed class EquipmentCraftMaterial
     public string Name { get; set; } = "";
     public int Required { get; set; }
     public int Owned { get; set; }
+}
+
+public sealed class MapResourceState
+{
+    public int PackId { get; set; }
+    public int MapId { get; set; }
+    public bool FieldVisible { get; set; }
+    public bool Busy { get; set; }
+    public bool SummaryReady { get; set; }
+    public MapResourcePack[] Packs { get; set; } = Array.Empty<MapResourcePack>();
+    public MapResourceRow[] Maps { get; set; } = Array.Empty<MapResourceRow>();
+    public int ActiveBoxes { get; set; }
+    public int ActiveSummon { get; set; }
+    public int ActiveOverwhelm { get; set; }
+    public long Catalyst { get; set; }
+    public MapTalent[] Skills { get; set; } = Array.Empty<MapTalent>();
+    public bool ResearchActive { get; set; }
+    public bool SkillsOpen { get; set; }
+    public bool SkillsHorizontal { get; set; }
+    public int[] ListedCharacters { get; set; } = Array.Empty<int>();
+    public int PackTab { get; set; } = -1;
+    public int[] ListedPacks { get; set; } = Array.Empty<int>();
+    public bool PacksHorizontal { get; set; }
+    public int[] TravelMapIds { get; set; } = Array.Empty<int>();
+    public int TravelPageId { get; set; }
+    public bool Navigating { get; set; }
+    public bool PortalMode { get; set; }
+    public bool WaypointMode { get; set; }
+    public int? WaypointCost { get; set; }
+    public int WaypointCurrency { get; set; }
+    public bool PortalAffordable { get; set; }
+}
+
+public sealed class MapResourcePack
+{
+    public int PackId { get; set; }
+    public int DisplayNumber { get; set; }
+    public string Name { get; set; } = "";
+    public int Tab { get; set; }
+    public int? Boxes { get; set; }
+    public int? Monsters { get; set; }
+}
+
+public sealed class MapResourceRow
+{
+    public int MapId { get; set; }
+    public bool IsHuntingGround { get; set; }
+    public bool HasWaypoint { get; set; }
+    public string Name { get; set; } = "";
+    public int Normal { get; set; }
+    public int Hidden { get; set; }
+    public int Summon { get; set; }
+    public int Overwhelm { get; set; }
+}
+
+public sealed class MapTalent
+{
+    public int CharacterId { get; set; }
+    public int GroupId { get; set; }
+    public int Kind { get; set; }
+    public string Name { get; set; } = "";
+    public int Level { get; set; }
+    public int Used { get; set; }
+    public int Limit { get; set; }
+    public int Cost { get; set; }
+    public bool Available { get; set; }
 }
 
 public sealed class UiTarget

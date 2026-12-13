@@ -55,6 +55,7 @@ public sealed class MainViewModel : ObservableObject
     public ExecutionSettings ExecutionDraft { get; }
     public MainStorySettings MainStoryDraft { get; }
     public EquipmentCollectionSettings EquipmentCollectionDraft { get; }
+    public MapResourceDraft MapDraft { get; }
     public bool WriteTrafficLogDraft { get => writeTrafficLogDraft; set => Set(ref writeTrafficLogDraft, value); }
     private string settingsFeedback = "";
     public string SettingsFeedback { get => settingsFeedback; private set => Set(ref settingsFeedback, value); }
@@ -115,6 +116,7 @@ public sealed class MainViewModel : ObservableObject
         ExecutionDraft = settings.Execution with { };
         MainStoryDraft = settings.MainStory with { };
         EquipmentCollectionDraft = settings.EquipmentCollection with { };
+        MapDraft = new(settings.MapResource);
         WriteTrafficLogDraft = settings.WriteTrafficLog;
         RefreshCommand = Command(() => { RefreshGames(); return Task.CompletedTask; });
         ConnectCommand = Command(ConnectAsync); DisconnectCommand = Command(DisconnectAsync);
@@ -156,6 +158,8 @@ public sealed class MainViewModel : ObservableObject
         RegisterRoutine(new("自动主线探索", () => new MainStoryRoutine(settings.MainStory with { }), new MainStoryPanelModel(), MainStoryDraft));
         RegisterRoutine(new("珍藏集装备补缺", () => new EquipmentCollectionRoutine(settings.EquipmentCollection),
             new EquipmentCollectionPanelModel(settings.EquipmentCollection), EquipmentCollectionDraft));
+        RegisterRoutine(new("收取地图资源", () => new MapResourceRoutine(settings.MapResource),
+            new MapResourcePanelModel(settings.MapResource, MapDraft), MapDraft));
         SelectedRoutine = Routines.FirstOrDefault();
         RefreshGames(); RefreshProbeVersions(); timer.Start();
     }
@@ -191,16 +195,20 @@ public sealed class MainViewModel : ObservableObject
         {
             GameDirectory = GameDirectory,
             WriteTrafficLog = WriteTrafficLogDraft,
+            MapResource = MapDraft.Build(),
             Execution = ExecutionDraft with { }, MainStory = MainStoryDraft with { }, EquipmentCollection = EquipmentCollectionDraft with { }
         };
         updated.Save(settingsFile); settings = updated;
         UpdateTrafficLog(client?.Connected == true);
-        if (!IsRunning) UpdateEquipmentPanelSettings();
+        if (!IsRunning) UpdatePanelSettings();
+        Notify(nameof(CanStart));
         SettingsFeedback = "配置已保存";
         return Task.CompletedTask;
     }
-    private void UpdateEquipmentPanelSettings()
+    private void UpdatePanelSettings()
     {
+        foreach (var panel in Routines.Select(item => item.Panel).OfType<MapResourcePanelModel>())
+            panel.Apply(settings.MapResource);
         foreach (var panel in Routines.Select(item => item.Panel).OfType<EquipmentCollectionPanelModel>())
             panel.UpdateSettings(settings.EquipmentCollection);
     }
@@ -270,8 +278,11 @@ public sealed class MainViewModel : ObservableObject
         ConnectionText = probeDetails;
         lastSequence = state.Sequence;
         CurrentPanel?.UpdateObservation(state);
-        StateText = $"章节 {state.Quest?.PackId.ToString() ?? "—"}  /  难度 {state.Quest?.Difficulty.ToString() ?? "—"}  /  任务 {state.Quest?.Id?.ToString() ?? "—"}\n" +
-            (state.QuicklyQuest?.Objective ?? state.Quest?.Kind ?? "暂无任务页面") + "\n" +
+        var progress = state.MapResource is { } map
+            ? $"章节 {map.PackId}  /  地图 {map.MapId}  /  预览 {map.TravelPageId}\n天赋或结算中 {map.Busy}   寻路中 {map.Navigating}"
+            : $"章节 {state.Quest?.PackId.ToString() ?? "—"}  /  难度 {state.Quest?.Difficulty.ToString() ?? "—"}  /  任务 {state.Quest?.Id?.ToString() ?? "—"}\n" +
+              (state.QuicklyQuest?.Objective ?? state.Quest?.Kind ?? "暂无任务页面");
+        StateText = progress + "\n" +
             $"加载：{state.Loading}   等待遮罩：{state.Blocked}   前台：{state.Focused}   剧情推进：{state.QuicklyQuest?.Busy.ToString() ?? "—"}\n" +
             $"战斗开始：{state.Battle?.Started}   自动战斗：{state.Battle?.Auto}   战斗结束：{state.Battle?.Ended}\n" +
             $"输入接管：{state.InputActive}   虚拟鼠标绑定：{state.VirtualMouseBound}\n" +
@@ -297,7 +308,7 @@ public sealed class MainViewModel : ObservableObject
         activeRunner.Updated += status => Dispatcher.UIThread.Post(() => ShowRoutineStatus(status, activeRunner.Paused));
         SelectedRoutine.Panel.UpdateStatus(null);
         try { running = runner.RunAsync(routine, settings.Execution, execution.Token); await running; }
-        finally { IsRunning = false; SelectedRoutine.Panel.UpdateStatus(null); UpdateEquipmentPanelSettings(); execution.Dispose(); execution = null; runner = null; running = null; Notify(nameof(PauseLabel)); }
+        finally { IsRunning = false; SelectedRoutine.Panel.UpdateStatus(null); UpdatePanelSettings(); execution.Dispose(); execution = null; runner = null; running = null; Notify(nameof(PauseLabel)); }
     }
     internal void ShowRoutineStatus(RoutineStatus status, bool paused = false)
     {

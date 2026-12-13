@@ -10,7 +10,7 @@ namespace Bd2Vacuum.GameProbe;
 public sealed class ProbePlugin : BaseUnityPlugin
 {
     public const string PluginId = "io.github.bd2vacuum.gameprobe";
-    private const string PluginVersion = "0.3.3";
+    private const string PluginVersion = "0.4.4";
     private readonly GameReader reader = new GameReader();
     private PipeHost? host;
     private UnityInput? input;
@@ -72,7 +72,8 @@ public sealed class ProbePlugin : BaseUnityPlugin
                     var requested = packet.Watch ?? throw new InvalidOperationException("缺少观测声明");
                     foreach (var topic in requested.Topics)
                         if (topic != "quest" && topic != "quicklyQuest" && topic != "battle" &&
-                            topic != "equipmentCollection" && topic != "equipmentCrafting") throw new InvalidOperationException("未知数据组：" + topic);
+                            topic != "equipmentCollection" && topic != "equipmentCrafting" && topic != "mapResource")
+                            throw new InvalidOperationException("未知数据组：" + topic);
                     foreach (var target in requested.Targets) reader.Resolve(target);
                     watch = requested; nextSample = 0; break;
                 case "command":
