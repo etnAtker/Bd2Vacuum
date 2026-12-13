@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <Version>0.4.4</Version>
+    <Version>0.5.0</Version>
     <ImplicitUsings>disable</ImplicitUsings>
     <GameManagedDirectory>$(GameDirectory)/BrownDust II_Data/Managed</GameManagedDirectory>
   </PropertyGroup>
@@ -15,6 +15,8 @@
     <Reference Include="Newtonsoft.Json" HintPath="$(GameManagedDirectory)/Newtonsoft.Json.dll" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(GameManagedDirectory)/UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(GameManagedDirectory)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.AIModule" HintPath="$(GameManagedDirectory)/UnityEngine.AIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(GameManagedDirectory)/UnityEngine.PhysicsModule.dll" Private="false" />
     <Reference Include="UnityEngine.InputLegacyModule" HintPath="$(GameManagedDirectory)/UnityEngine.InputLegacyModule.dll" Private="false" />
     <Reference Include="UnityEngine.UI" HintPath="$(GameManagedDirectory)/UnityEngine.UI.dll" Private="false" />
     <Reference Include="UnityEngine.UIModule" HintPath="$(GameManagedDirectory)/UnityEngine.UIModule.dll" Private="false" />

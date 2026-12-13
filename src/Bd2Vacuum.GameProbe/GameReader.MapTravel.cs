@@ -24,6 +24,8 @@ internal sealed partial class GameReader
             state.WaypointCurrency = pack.WaypointPriceType;
             state.WaypointCost = pack.WaypointPriceUnitCount;
             state.PortalAffordable = PortalAffordable(pack);
+            state.WaypointUses = !state.PortalAffordable ? 0 : pack.WaypointPriceUnitCount == 0 ? int.MaxValue :
+                (int)Math.Min(int.MaxValue, PlayerData.ὠὫὬὡὦὪὧὢὪὤὦ.Gold / pack.WaypointPriceUnitCount);
         }
 
         var portal = Visible<WayPointUI>();
@@ -85,8 +87,8 @@ internal sealed partial class GameReader
         if (confirm != null)
         {
             Add("map.move.cancel", GameObjectOf(Field(confirm, "_buttonCancel") as Component));
-            var id = pack == null ? 0 : MoveDestination(confirm, pack.Id, currentId);
-            if (id > 0) Add("map.move.confirm:" + id, GameObjectOf(Field(confirm, "_buttonOk") as Component));
+            if (pack != null && MoveDestination(confirm, pack.Id, currentId) is { } key)
+                Add(key, GameObjectOf(Field(confirm, "_buttonOk") as Component));
             return controls;
         }
         UIBase? page = portal != null ? portal : Visible<MapUI>();
@@ -104,9 +106,14 @@ internal sealed partial class GameReader
             Add("map.open", GameObjectOf(Field(field, "_buttonOpenMap") as Component));
             var navigation = Singleton<QuestNavigationManager>.m_Instance;
             if (navigation != null && navigation.ὠὥὫὯὦὣὦὪὡὢὡ && !(bool)Field(navigation, "ὬὮὭὦὫὦὫὪὧὦὯ")! &&
-                WalkMap((FieldObjectType)Field(navigation, "ὧὮὭὦὭὠὥὧὯὪὫ")!, (int)Field(navigation, "ὠὦὯὠὬὭὩὢὮὢὩ")!, pack.Id) == currentId &&
                 Field(field, "_autoMoveInfo") is { } auto)
-                Add("map.nav.stop:" + currentId, GameObjectOf(Field(auto, "_cancelButton") as Component));
+            {
+                var type = (FieldObjectType)Field(navigation, "ὧὮὭὦὭὠὥὧὯὪὫ")!;
+                int id = (int)Field(navigation, "ὠὦὯὠὬὭὩὢὮὢὩ")!;
+                var cancel = GameObjectOf(Field(auto, "_cancelButton") as Component);
+                if (type == FieldObjectType.Gate) Add($"map.gate.stop:{id}:{currentId}", cancel);
+                else if (WalkMap(type, id, pack.Id) == currentId) Add("map.nav.stop:" + currentId, cancel);
+            }
             // 交互键会在相邻 NPC、传送阵等对象之间切换，按键前重新核对实际绑定。
             var interaction = field.ὩὭὬὫὩὯὤὢὣὦὦ;
             if (interaction != null && PortalAffordable(pack) &&
@@ -148,10 +155,13 @@ internal sealed partial class GameReader
                 if (item == null || !item.gameObject.activeInHierarchy || (bool)Field(item, "ὬὩὦὡὨὦὠὤὥὢὫ")! ||
                     (bool)Field(item, "ὪὯὨὦὣὦὡὧὡὮὩ")!) continue;
                 var type = (FieldObjectType)Field(item, "ὧὫὬὫὪὦὭὧὥὥὪ")!;
-                if (mapId == currentId && type != FieldObjectType.WayPoint) continue;
-                if (WalkMap(type, (int)Field(item, "ὬὡὭὭὩὪὭὧὥὪὮ")!, pack.Id) != mapId) continue;
+                var id = (int)Field(item, "ὬὡὭὭὩὪὭὧὥὪὮ")!;
                 var normal = Field(item, "_goNormal") as GameObject;
-                Add("map.move.pick:" + mapId, IsVisible(normal) ? normal : Field(item, "_goScout") as GameObject);
+                var button = IsVisible(normal) ? normal : Field(item, "_goScout") as GameObject;
+                if (mapId == currentId && type == FieldObjectType.Gate && GateKey(".pick", currentId, id) is { } key)
+                    Add(key, button);
+                else if ((mapId != currentId || type == FieldObjectType.WayPoint) && WalkMap(type, id, pack.Id) == mapId)
+                    Add("map.move.pick:" + mapId, button);
             }
         }
         else
@@ -161,6 +171,10 @@ internal sealed partial class GameReader
             {
                 if (icon == null || !icon.gameObject.activeInHierarchy || icon.ὡὩὩὣὧὦὨὫὩὡὪ != null) continue;
                 var move = icon.ὬὦὣὢὭὫὤὨὮὦὢ;
+                if (mapId == currentId)
+                    foreach (var item in move.Dependency)
+                        if ((FieldObjectType)item.Type == FieldObjectType.Gate && GateKey("", currentId, item.Id) is { } key)
+                            Add(key, Field(move, "_objRoot") as GameObject);
                 if (!move.Dependency.Any(item => (mapId != currentId || (FieldObjectType)item.Type == FieldObjectType.WayPoint) &&
                     IconDestination(item, pack.Id) == mapId)) continue;
                 Add("map.move:" + mapId, Field(move, "_objRoot") as GameObject);
@@ -183,21 +197,26 @@ internal sealed partial class GameReader
         if (type != FieldObjectType.Gate) return WalkMap(type, icon.Id, packId);
         var row = ὨὨὪὢὤὫὢὦὠὩὯ.ὤὬὦὧὫὨὢὨὧὠὬ(icon.Id, type);
         if (row == null || row.AvailableAutoMove == 0) return 0;
-        return row.AutoMoveInsideNpcId > 0 ? WalkMap(FieldObjectType.NPC, row.AutoMoveInsideNpcId, packId)
-            : WalkMap(type, icon.Id, packId);
+        return row.AutoMoveInsideNpcId > 0 ? WalkMap(FieldObjectType.NPC, row.AutoMoveInsideNpcId, packId) : 0;
+    }
+
+    private string? GateKey(string suffix, int currentId, int id)
+    {
+        var field = GameFieldManager.ὥὤὫὥὫὦὩὮὬὬὬ;
+        if (mapObjectsPackId != field.ὡὧὬὡὢὩὤὧὤὥὦ.PackId ||
+            field.ὭὠὧὦὫὡὢὧὦὣὭ?.Any(item => item != null && item.ὨὩὬὨὪὢὫὨὨὯὠ == id) == true) return null;
+        var gate = mapObjects.FirstOrDefault(m => m.Id == currentId)?.Gates.FirstOrDefault(g => g.Id == id);
+        if (gate == null) return null;
+        int to = GateDestination(gate);
+        if (to <= 0 || ActiveGate(field, id, to) == null) return null;
+        var row = ὨὨὪὢὤὫὢὦὠὩὯ.ὤὬὦὧὫὨὢὨὧὠὬ(id, FieldObjectType.Gate);
+        return row != null && row.AvailableAutoMove != 0 && row.AutoMoveInsideNpcId <= 0
+            ? $"map.gate{suffix}:{currentId}:{id}:{to}" : null;
     }
 
     private static int WalkMap(FieldObjectType type, int id, int packId)
     {
         if (type == FieldObjectType.WayPoint) return WaypointMap(id);
-        if (type == FieldObjectType.Gate && id > 0)
-        {
-            // 寻路定位到门所在的 BeforeMapId，穿过门才会到 AfterMapId。特殊场景入口另有导航逻辑。
-            if (GameFieldManager.ὥὤὫὥὫὦὩὮὬὬὬ.ὭὠὧὦὫὡὢὧὦὣὭ?.Any(item => item != null && item.ὨὩὬὨὪὢὫὨὨὯὠ == id) == true) return 0;
-            var gate = ὪὤὪὦὩὩὮὪὧὭὡ.ὡὢὧὣὫὤὤὡὬὬὦ(id);
-            int origin = gate?.ὠὦὮὠὣὯὡὩὣὢὧ ?? 0;
-            return origin > 0 && !ὬὩὩὨὯὩὫὥὪὬὡ.ὬὬὪὪὬὢὪὡὣὮὧ(origin) && ὪὤὪὦὩὩὮὪὧὭὡ.ὥὩὪὯὤὡὧὨὬὪὦ(origin)?.PackId == packId ? origin : 0;
-        }
         if (type != FieldObjectType.NPC || id <= 0) return 0;
         var npc = ὩὧὭὭὥὪὫὪὥὬὮ.ὭὭὢὪὢὯὨὠὡὣὫ(id);
         if (npc == null || npc.ὮὬὮὢὣὭὮὢὫὤὪ != packId || !PlayerData.ὯὩὤὯὭὢὪὡὥὨὪ(id)) return 0;
@@ -205,15 +224,17 @@ internal sealed partial class GameReader
         return mapId > 0 && !ὬὩὩὨὯὩὫὥὪὬὡ.ὬὬὪὪὬὢὪὡὣὮὧ(mapId) ? mapId : 0;
     }
 
-    private int MoveDestination(AutoMoveConfirmPopupUI popup, int packId, int currentId)
+    private string? MoveDestination(AutoMoveConfirmPopupUI popup, int packId, int currentId)
     {
         // 普通寻路和快速传送共用弹窗。只读两种地图点击回调捕获的目标，不调用回调。
         if ((AutoMoveConfirmPopupUI.ὧὥὮὪὧὢὭὫὥὦὤ)Field(popup, "ὮὤὯὡὭὬὡὥὭὣὠ")! !=
-            AutoMoveConfirmPopupUI.ὧὥὮὪὧὢὭὫὥὦὤ.AutoMove) return 0;
+            AutoMoveConfirmPopupUI.ὧὥὮὪὧὢὭὫὥὦὤ.AutoMove) return null;
         var target = (Field(popup, "ὧὡὤὯὧὯὧὭὪὮὯ") as Action)?.Target;
-        if (target == null || target.GetType().Name is not ("ὣὠὡὤὧὠὪὨὨὡὡ" or "ὬὤὥὨὥὠὨὢὣὣὯ")) return 0;
+        if (target == null || target.GetType().Name is not ("ὣὠὡὤὧὠὪὨὨὡὡ" or "ὬὤὥὨὥὠὨὢὣὣὯ")) return null;
         var type = (FieldObjectType)Field(target, "fieldObjectType")!;
-        var mapId = WalkMap(type, (int)Field(target, "fieldObjectId")!, packId);
-        return mapId != currentId || type == FieldObjectType.WayPoint ? mapId : 0;
+        int id = (int)Field(target, "fieldObjectId")!;
+        if (type == FieldObjectType.Gate) return GateKey(".confirm", currentId, id);
+        var mapId = WalkMap(type, id, packId);
+        return mapId > 0 && (mapId != currentId || type == FieldObjectType.WayPoint) ? "map.move.confirm:" + mapId : null;
     }
 }

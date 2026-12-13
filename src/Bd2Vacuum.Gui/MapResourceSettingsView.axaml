@@ -13,7 +13,7 @@
     </Style>
   </UserControl.Styles>
   <StackPanel Spacing="10">
-    <CheckBox x:Name="ContinueOverwhelmInput" Content="吸取次数耗尽后，继续制伏剩余地图"
+    <CheckBox x:Name="ContinueOverwhelmInput" Content="吸取次数耗尽后，继续跨章制伏"
               IsChecked="{Binding ContinueOverwhelmAfterAbsorb, Mode=TwoWay}" />
     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
       <TextBlock Text="章节优先级" FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center" />

@@ -24,6 +24,10 @@ internal sealed partial class GameReader
         public readonly List<int> Summon = new();
         public readonly List<int> Overwhelm = new();
         public readonly List<int> Waypoints = new();
+        public double Speed;
+        public bool MissingGates;
+        public readonly List<FieldGateTable> Gates = new();
+        public readonly Dictionary<(ὥὬὯὮὮὬὢὤὦὠὥ Type, int Id), MapPoint> Positions = new();
     }
 
     private int mapObjectsPackId;
@@ -40,6 +44,9 @@ internal sealed partial class GameReader
             ? raw.GetTableList<FieldMonsterTable>(ὧὮὦὨὠὤὭὤὧὭὠ.DB_PACK, "FieldMonsterTable", packId)?.ToDictionary(monster => monster.Id)
             : null;
         var hasScenes = raw.CheckExistDataTableInDB(ὧὮὦὨὠὤὭὤὧὭὠ.DB_FILED_OBJECT_SCENE, "FieldObjectSceneData", packId);
+        var gates = raw.CheckExistDataTableInDB(ὧὮὦὨὠὤὭὤὧὭὠ.DB_PACK, "FieldGateTable")
+            ? raw.GetTableList<FieldGateTable>(ὧὮὦὨὠὤὭὤὧὭὠ.DB_PACK, "FieldGateTable", packId)?.ToDictionary(g => g.Id)
+            : null;
         var waypoints = ὬὤὭὣὫὠὯὩὦὦὢ.ὥὦὭὣὬὪὢὧὧὡὣ()
             ? raw.GetTableList<FieldWaypointTable>(ὧὮὦὨὠὤὭὤὧὭὠ.DB_PACK, "FieldWaypointTable", packId)?.ToLookup(w => w.MapId)
             : null;
@@ -51,6 +58,20 @@ internal sealed partial class GameReader
             var objects = new MapObjects { Id = id, IsHuntingGround = ὬὩὩὨὯὩὫὥὪὬὡ.ὬὬὪὪὬὢὪὡὣὮὧ(id),
                 Name = map.MapNameTextId > 0 ? ὨὧὣὮὢὬὣὩὯὦὩ.ὩὠὢὩὣὡὡὢὭὯὪ(map.MapNameTextId) : "" };
             result.Add(objects);
+            objects.Speed = map.MaxSpeed;
+            if (!objects.IsHuntingGround)
+            {
+                foreach (var gateId in map.GateId)
+                {
+                    if (gateId <= 0) continue;
+                    if (gates != null && gates.TryGetValue(gateId, out var gate)) objects.Gates.Add(gate);
+                    else objects.MissingGates = true;
+                }
+                if (hasScenes && !string.IsNullOrEmpty(map.MapScenePath))
+                    foreach (var item in ὢὭὩὡὧὩὮὠὫὬὡ.ὨὨὦὮὯὣὨὭὦὡὫ(packId, map.MapScenePath))
+                        if (item.ὥὤὮὬὮὩὥὣὩὥὥ is ὥὬὯὮὮὬὢὤὦὠὥ.Gate or ὥὬὯὮὮὬὢὤὦὠὥ.WayPoint)
+                            objects.Positions[(item.ὥὤὮὬὮὩὥὣὩὥὥ, item.ὡὠὬὡὥὣὩὩὮὦὥ)] = PointOnMap(item.ὥὫὠὦὪὮὣὠὨὥὤ);
+            }
             if (waypoints != null && !objects.IsHuntingGround)
                 foreach (var waypoint in waypoints[id]) objects.Waypoints.Add(waypoint.Id);
             if (groups.TryGetValue(id, out var boxes))
@@ -126,14 +147,14 @@ internal sealed partial class GameReader
         if (current == null) return;
 
         var rows = new MapResourceRow[mapObjects.Length];
+        state.RoutesReady = !mapObjects.Any(m => m.MissingGates);
         for (var i = 0; i < mapObjects.Length; i++)
         {
             var map = mapObjects[i];
             var row = new MapResourceRow { MapId = map.Id, Name = map.Name, IsHuntingGround = map.IsHuntingGround,
-                HasWaypoint = map.Waypoints.Any(id => ὩὣὦὮὡὬὦὮὦὭὢ.ὩὮὩὮὬὨὧὤὦὩὣ(id) &&
-                    (map.Id != state.MapId || UsableStation(field.GetWayPointController(id)))),
                 Summon = map.MissingMonster ? -1 : AvailableMonsters(map.Summon, now),
                 Overwhelm = map.MissingMonster ? -1 : AvailableMonsters(map.Overwhelm, now) };
+            if (!row.IsHuntingGround) ReadRoutes(field, map, row, map.Id == state.MapId);
             foreach (var group in map.Groups)
             {
                 // 游戏的已取集合访问器会为缺失的组创建集合，先查存在性以保持观测只读。

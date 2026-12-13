@@ -31,7 +31,7 @@ public sealed class MapResourcePlanner(MapResourceState state, bool continueOver
 {
     public const int Overwhelm = 3, Absorb = 4, Research = 6, Summon = 20;
     // 只看已知的每日次数，角色在本章受限、缺少天赋药或未读到吸取天赋都不能证明次数耗尽。
-    public bool StopAfterAbsorb { get; } = !continueOverwhelmAfterAbsorb &&
+    public bool StopAfterChapter { get; } = !continueOverwhelmAfterAbsorb &&
         Budget(state, Absorb) is { Limit: > 0, Remaining: 0 };
 
     public static string Label(int kind) => kind switch
@@ -60,24 +60,25 @@ public sealed class MapResourcePlanner(MapResourceState state, bool continueOver
     // 进章后角色禁用状态可能改变。只为吸取和制伏进章，汇总未知时保留核对机会。
     public bool MayCollect(MapResourcePack pack)
     {
-        if (StopAfterAbsorb) return false;
+        if (StopAfterChapter) return false;
         bool Has(int kind) => state.Skills.Any(s => s.Kind == kind && s.Used < s.Limit && s.Cost <= state.Catalyst &&
             (kind != Absorb || state.ResearchActive || state.Skills.Any(t => t.Kind == Research && (long)t.Cost + s.Cost <= state.Catalyst)));
         return (pack.Boxes != 0 && Has(Absorb)) || (pack.Monsters != 0 && Has(Overwhelm));
     }
 
-    public MapTalent? NextSkill(MapResourceRow row, bool allowSummon = false)
+    public MapTalent? NextSkill(MapResourceRow row)
     {
         if (row.IsHuntingGround) return null;
         bool here = row.MapId == state.MapId;
-        if (!StopAfterAbsorb && (here ? state.ActiveOverwhelm > 0 : row.Overwhelm != 0) && Select(state, Overwhelm) is { } overwhelm)
+        if ((here ? state.ActiveOverwhelm > 0 : row.Overwhelm != 0) && Select(state, Overwhelm) is { } overwhelm)
             return overwhelm;
-        if (!StopAfterAbsorb && row.Normal + row.Hidden > 0 && Select(state, Absorb) is { } absorb)
+        if (row.Normal + row.Hidden > 0 && Select(state, Absorb) is { } absorb)
         {
             if (state.ResearchActive) return absorb;
             if (Select(state, Research) is { } research && state.Catalyst >= (long)research.Cost + absorb.Cost)
                 return research;
         }
-        return here && allowSummon && state.ActiveSummon > 0 ? Select(state, Summon) : null;
+        // 只为已确认的奖励怪跨图。抵达后以实际激活的目标为准。
+        return (here ? state.ActiveSummon : row.Summon) > 0 ? Select(state, Summon) : null;
     }
 }

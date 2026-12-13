@@ -36,6 +36,10 @@ internal sealed class UnityInput : IDisposable
     public bool MouseBound => bridge != null && Module != null && Module.inputOverride == bridge;
     public bool KeyboardBound => keyboard != null && InputSystem.ListEnabledActions()
         .Any(action => action.controls.Any(control => control.device == keyboard));
+    public bool DirectionKeys => keyboard != null && InputSystem.ListEnabledActions().Any(action =>
+        action.name == "Move" && action.actionMap?.name == "Player" &&
+        action.controls.Contains(keyboard.wKey) && action.controls.Contains(keyboard.aKey) &&
+        action.controls.Contains(keyboard.sKey) && action.controls.Contains(keyboard.dKey));
     private static StandaloneInputModule? Module
     {
         get
@@ -125,7 +129,12 @@ internal sealed class UnityInput : IDisposable
         }
         else if (command.Kind == "key")
         {
-            _ = ParseKey(command.Key);
+            if (IsStep(command))
+            {
+                if (!DirectionKeys || !reader.StepReady(command, true))
+                { result(packet.Id, false, "出口或移动方向已变化", true); return; }
+            }
+            else _ = ParseKey(command.Key);
         }
         else throw new InvalidOperationException("未知输入动作：" + command.Kind);
         pending = packet; phase = 0; releaseObserved = false; pointerInterrupted = false;
@@ -133,8 +142,10 @@ internal sealed class UnityInput : IDisposable
     }
     public void Update()
     {
-        if (pending == null || Time.realtimeSinceStartup < nextStep) return;
+        if (pending == null) return;
         var command = pending.Command!;
+        if (Time.realtimeSinceStartup < nextStep &&
+            !(phase == 1 && IsStep(command) && !reader.StepReady(command, false))) return;
         if (phase == 0)
         {
             // 移动后重新核对命中，防止布局或遮挡在按下前发生变化。
@@ -147,6 +158,16 @@ internal sealed class UnityInput : IDisposable
                         : !reader.Ready(command.Target!, target, position)))
                 { var id = pending.Id; pending = null; result(id, false, "按下前目标已不可操作", true); return; }
                 InputSystem.QueueStateEvent(mouse!, new MouseState { position = position }.WithButton(MouseButton.Left));
+            }
+            else if (IsStep(command))
+            {
+                if (!DirectionKeys || !reader.StepReady(command, true))
+                { var id = pending.Id; pending = null; result(id, false, "按下前出口或移动方向已变化", true); return; }
+                InputSystem.QueueStateEvent(keyboard!, new KeyboardState(command.Key!.Select(c => c switch
+                {
+                    'W' => Key.W, 'A' => Key.A, 'S' => Key.S, 'D' => Key.D,
+                    _ => throw new InvalidOperationException("未知方向键")
+                }).ToArray()));
             }
             else InputSystem.QueueStateEvent(keyboard!, new KeyboardState(ParseKey(command.Key)));
             phase = command.Kind == "drag" ? 3 : 1;
@@ -197,6 +218,9 @@ internal sealed class UnityInput : IDisposable
             else result(id, true, null, false);
         }
     }
+    private static bool IsStep(InputCommand command) => command.Kind == "key" &&
+        command.Target?.StartsWith("map.step:", StringComparison.Ordinal) == true;
+
     private static Key ParseKey(string? key) => key switch
     {
         "Escape" => Key.Escape, "Enter" => Key.Enter, "Space" => Key.Space, "Tab" => Key.Tab,

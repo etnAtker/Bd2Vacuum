@@ -86,8 +86,18 @@ internal static class SmokeTest
             var continueOverwhelm = mapSettings.FindControl<CheckBox>("ContinueOverwhelmInput")!;
             mapObservation.MapResource.Skills.Single(skill => skill.Kind == MapResourcePlanner.Absorb).Used = 10;
             mapPanel.UpdateObservation(mapObservation);
-            if (continueOverwhelm.IsChecked != false || mapPanel.Maps[1].State != "跳过" || mapPanel.Packs[1].State != "跳过")
-                throw new InvalidDataException("吸取耗尽后默认仍规划制伏");
+            if (continueOverwhelm.IsChecked != false || mapPanel.Maps[1].State != "待核对" || mapPanel.Packs[1].State != "跳过")
+                throw new InvalidDataException("吸取耗尽后默认应完成本章制伏并停止切章");
+            var remote = mapObservation.MapResource.Maps[1];
+            remote.Overwhelm = 0;
+            mapPanel.UpdateObservation(mapObservation);
+            if (mapPanel.Maps[1].State != "跳过") throw new InvalidDataException("未确认奖励怪仍计划跨图");
+            remote.Summon = 1;
+            mapPanel.UpdateObservation(mapObservation);
+            if (mapPanel.Maps[1].State != "待核对") throw new InvalidDataException("已确认奖励怪未纳入本章路线");
+            remote.Summon = -1;
+            remote.Overwhelm = 3;
+            mapPanel.UpdateObservation(mapObservation);
             continueOverwhelm.IsChecked = true;
             void SelectChapters(string label, bool enabled)
             {

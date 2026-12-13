@@ -14,7 +14,7 @@ internal static class MapResourceTests
                 Budget(s.Map, Overwhelm) == (0, 1), "同组次数被重复统计");
             Assert(Select(s.Map, Absorb)?.Limit == 5 && Select(s.Map, Overwhelm) == null, "已耗尽的天赋仍可选");
             s.Map.ActiveSummon = 1;
-            Assert(new MapResourcePlanner(s.Map).NextSkill(s.Map.Maps[0]) == null, "只剩召集时仍启动了收取");
+            Assert(new MapResourcePlanner(s.Map).NextSkill(s.Map.Maps[0])?.Kind == Summon, "本图可召集时未选择召集");
         });
         check("章节排序禁用与启动时重新规划", () =>
         {
@@ -165,7 +165,7 @@ internal static class MapResourceTests
             planner = new MapResourcePlanner(s.Map);
             Assert(!planner.MayCollect(Pack(2)) && planner.NextSkill(s.Map.Maps[0]) == null, "未给吸取预留天赋药");
         });
-        check("吸取已耗尽时默认跳过本图制伏、跨图和切章，开启后仍可制伏", () =>
+        check("启动时吸取已耗尽也先完成本图制伏和召集，再清理本章其他地图", () =>
         {
             var s = new Scene();
             s.Map.Skills = [Skill(Absorb, 2, 2), Skill(Overwhelm), Skill(Summon)];
@@ -173,19 +173,24 @@ internal static class MapResourceTests
             s.Map.Maps = [new() { MapId = 11, Overwhelm = 1 }, new() { MapId = 12, Overwhelm = 2 }];
             s.Map.ActiveOverwhelm = s.Map.ActiveSummon = 1;
             s.Start();
-            s.Wait();
-            Assert(s.Session.Status.Phase == "completed" && s.Session.Status.Message.Contains("吸取次数已耗尽"),
-                "吸取已用尽仍在检查制伏");
-            s.Start(new() { ContinueOverwhelmAfterAbsorb = true });
             s.Cast(Overwhelm);
+            s.Map.Skills[1].Used++;
+            s.Map.ActiveOverwhelm = 0;
+            s.Wait(); s.Cast(Summon);
+            s.Map.Skills[2].Used++;
+            s.Map.ActiveSummon = 0;
+            s.Show("map.open");
+            s.Wait(); s.Expect("map.open");
         });
-        check("最后一次吸取仍顺手召集，仅在开启继续制伏时前往其他地图", () =>
+        check("最后一次吸取后清完本章制伏再按启动时的开关决定是否切章", () =>
         {
             foreach (bool enabled in new[] { false, true })
             {
                 var s = new Scene();
                 s.Map.Skills = [Skill(Absorb, 1, 2), Skill(Overwhelm), Skill(Summon)];
                 s.Map.Maps = [new() { MapId = 11, Normal = 1 }, new() { MapId = 12, Overwhelm = 2 }];
+                s.Map.Packs = [Pack(1), new() { PackId = 2, Monsters = 2, Boxes = 0 }];
+                s.Map.SummaryReady = true;
                 s.Map.ActiveBoxes = s.Map.ActiveSummon = 1;
                 s.Map.ResearchActive = true;
                 var options = new MapResourceSettings { ContinueOverwhelmAfterAbsorb = enabled };
@@ -200,12 +205,23 @@ internal static class MapResourceTests
                 s.Map.Skills[2].Used++;
                 s.Map.ActiveSummon = 0;
                 s.Show("map.open");
+                s.Wait(); s.Expect("map.open");
+                s.Page(12, "map.move:12");
+                s.Wait(); s.Expect("map.move:12");
+                s.Map.TravelPageId = 0;
+                s.Map.MapId = 12;
+                s.Map.ActiveOverwhelm = 2;
+                s.Show("map.skills");
+                s.Wait(); s.Cast(Overwhelm);
+                s.Map.Skills[1].Used++;
+                s.Map.ActiveOverwhelm = 0;
+                s.Show("map.packs");
                 s.Wait();
-                if (enabled) s.Expect("map.open");
+                if (enabled) s.Expect("map.packs");
                 else
                 {
                     s.Wait();
-                    Assert(s.Session.Status.Phase == "completed" && s.Session.Status.Message.Contains("2 次"), "结算后仍在跨图");
+                    Assert(s.Session.Status.Phase == "completed" && s.Session.Status.Message.Contains("3 次"), "本章结算后仍在切章");
                 }
             }
         });
@@ -233,21 +249,64 @@ internal static class MapResourceTests
             s.Start();
             s.Cast(Overwhelm);
             other.Used++;
-            s.Start();
-            s.Wait();
-            Assert(s.Session.Finished, "所有吸取组都已用尽仍然制伏");
+            var planner = new MapResourcePlanner(s.Map);
+            Assert(planner.StopAfterChapter && !planner.MayCollect(Pack(2)) &&
+                planner.NextSkill(s.Map.Maps[0])?.Kind == Overwhelm, "吸取耗尽只应阻止跨章制伏");
         });
-        check("本章仅剩奖励怪时不召集也不跨图", () =>
+        check("本章仅剩奖励怪时先召集本图再前往已确认的地图，不为未知目标跑图", () =>
         {
             var s = new Scene();
-            s.Map.Maps = [new() { MapId = 11, Summon = 1 }, new() { MapId = 12, Summon = 2 }];
-            s.Map.Skills = [Skill(Summon), Skill(Overwhelm), Skill(Research), Skill(Absorb)];
+            s.Map.RoutesReady = s.Map.DirectionKeys = true;
+            s.Map.Maps = [new() { MapId = 11, Summon = 1, Gates = [Door(31, 12), Door(33, 13)] },
+                new() { MapId = 12, Summon = 2, Gates = [Door(34, 13)] }, new() { MapId = 13, Summon = -1 }];
+            s.Map.Skills = [Skill(Summon, limit: 3)];
             s.Map.ActiveSummon = 1;
             s.Start();
-            s.Wait();
-            Assert(s.Session.Status.Phase == "completed", "为召集单独开启天赋或移动");
+            s.Cast(Summon);
+            s.Map.Skills[0].Used++;
+            s.Map.ActiveSummon = s.Map.Maps[0].Summon = 0;
+            s.Wait(); s.Expect("map.step:1:11:31:12");
+            s.Map.MapId = 12;
+            s.Wait(); s.Wait();
+            Assert(s.Session.Status.Message.Contains("等待召集"), "未等场景里的奖励怪激活");
+            s.Map.ActiveSummon = 2;
+            s.Cast(Summon);
+            s.Map.Skills[0].Used++;
+            s.Map.ActiveSummon = s.Map.Maps[1].Summon = 0;
+            s.Wait(); s.Wait();
+            Assert(s.Session.Status.Phase == "completed" && s.Session.Status.Message.Contains("2 次"), "召集后仍搜索未知地图");
         });
-        check("最后一次吸取后顺手召集，不为其他地图的奖励怪移动", () =>
+        check("无次数、无天赋药、未知奖励怪和狩猎图均不会触发召集寻路", () =>
+        {
+            foreach (var reason in new[] { "次数", "天赋药", "未知", "狩猎图", "禁用" })
+            {
+                var s = new Scene();
+                s.Map.Maps = [new() { MapId = 11 }, new() { MapId = 12, Summon = reason == "未知" ? -1 : 1,
+                    IsHuntingGround = reason == "狩猎图" }];
+                s.Map.Skills = [Skill(Summon, reason == "次数" ? 2 : 0)];
+                s.Map.Skills[0].Available = reason != "禁用";
+                if (reason == "天赋药") s.Map.Catalyst = 0;
+                s.Start();
+                s.Wait();
+                Assert(s.Session.Finished, reason + "仍触发召集寻路");
+            }
+        });
+        check("奖励怪记录为正但场景未激活时不空放技能，未知目标不等待", () =>
+        {
+            var s = new Scene();
+            s.Map.Maps = [new() { MapId = 11, Summon = 1 }];
+            s.Map.Skills = [Skill(Summon)];
+            s.Start();
+            s.Wait();
+            Assert(!s.Session.Finished, "场景刚就绪即跳过召集");
+            s.Wait(1100);
+            Assert(s.Session.Finished, "持续等待未激活的目标");
+            s.Map.Maps[0].Summon = -1;
+            s.Start();
+            s.Wait();
+            Assert(s.Session.Finished, "不应等待未知目标");
+        });
+        check("最后一次吸取后继续为本章已确认的奖励怪移动", () =>
         {
             var s = new Scene();
             s.Map.Maps = [new() { MapId = 11, Normal = 1 }, new() { MapId = 12, Summon = 2 }];
@@ -261,8 +320,39 @@ internal static class MapResourceTests
             s.Wait(); s.Cast(Summon);
             s.Map.Skills[1].Used++;
             s.Map.ActiveSummon = 0;
+            s.Show("map.open");
+            s.Wait(); s.Expect("map.open");
+        });
+        check("耗尽吸取后的本章路线覆盖召集和制伏，清完再停止切章", () =>
+        {
+            var s = new Scene();
+            s.Map.RoutesReady = s.Map.DirectionKeys = true;
+            s.Map.Packs = [Pack(1), new() { PackId = 2, Monsters = 2, Boxes = 0 }];
+            s.Map.Maps = [new() { MapId = 11, Hidden = 1, Gates = [Door(51, 12)] },
+                new() { MapId = 12, Summon = 1, Gates = [Door(52, 13)] }, new() { MapId = 13, Overwhelm = 1 }];
+            s.Map.ActiveBoxes = 1;
+            s.Map.ResearchActive = true;
+            s.Map.Skills = [Skill(Absorb, 1, 2), Skill(Summon), Skill(Overwhelm)];
+            s.Start();
+            s.Cast(Absorb);
+            s.Map.Skills[0].Used++;
+            s.Map.ActiveBoxes = s.Map.Maps[0].Hidden = 0;
+            s.Wait(); s.Expect("map.step:1:11:51:12");
+            s.Map.MapId = 12;
+            s.Map.ActiveSummon = 1;
+            s.Wait(); s.Cast(Summon);
+            s.Map.Skills[1].Used++;
+            s.Map.ActiveSummon = s.Map.Maps[1].Summon = 0;
+            s.Wait(); s.Expect("map.step:1:12:52:13");
+            s.Map.MapId = 13;
+            s.Map.ActiveOverwhelm = 1;
+            s.Wait(); s.Cast(Overwhelm);
+            s.Map.Skills[2].Used++;
+            s.Map.ActiveOverwhelm = s.Map.Maps[2].Overwhelm = 0;
+            s.Show("map.packs");
             s.Wait(); s.Wait();
-            Assert(s.Session.Status.Phase == "completed" && s.Session.Status.Message.Contains("2 次"), "顺手召集后仍跨图");
+            Assert(s.Session.Status.Phase == "completed" && s.Session.Status.Message.Contains("3 次") &&
+                s.Session.Status.Message.Contains("不再切章"), "本章路线或停止时机不正确");
         });
         check("普通和隐藏资源都先探查，显形并扣次数且资源减少才确认", () =>
         {
@@ -690,7 +780,251 @@ internal static class MapResourceTests
             s.Map.ActiveOverwhelm = 1;
             s.Wait(); s.Expect("map.skills");
         });
+        check("第六章按楼层连通关系规划，五层和二层都可作为独立终点", () =>
+        {
+            var s = new Scene();
+            s.Map.MapId = 606;
+            s.Map.TravelMapIds = [601, 606, 608, 615];
+            s.Map.Skills = [Skill(Research), Skill(Absorb, limit: 5)];
+            s.Map.Maps = Enumerable.Range(601, 6).Select(id => new MapResourceRow
+            {
+                MapId = id, Normal = id is 601 or 602 or 605 ? 1 : 0, HasWaypoint = id is 601 or 606,
+                Gates = id > 601 ? [Door(id, id - 1)] : []
+            }).ToArray();
+            s.Map.PortalAffordable = true;
+            s.Map.WaypointCost = 10;
+            var plan = Plan(s);
+            Assert(plan.Select(p => p.To).SequenceEqual([605, 604, 603, 602, 601]), "先传至一层会错过五层和二层");
+            s.Map.Maps[0].Normal = 0;
+            Assert(Plan(s)[^1].To == 602, "应在二层停止");
+            s.Map.Maps[1].Normal = 0;
+            Assert(Plan(s) is [{ To: 605 }], "只有五层需要收取时不能依赖其他导航目标");
+        });
+        check("第十章大殿没有可选图标时，按出发地图的真实出口走，经过空图后重新定位", () =>
+        {
+            var s = new Scene();
+            s.Map.PackId = 10;
+            s.Map.Packs = [Pack(10)];
+            s.Map.MapId = 102;
+            s.Map.RoutesReady = s.Map.DirectionKeys = true;
+            // 测试用连接关系，不假定游戏内地下直达大殿。
+            s.Map.Maps = [new() { MapId = 102, Gates = [Door(51, 104)], MoveSpeed = 4 },
+                new() { MapId = 103, Hidden = 6, Normal = 4, Overwhelm = 5 },
+                new() { MapId = 104, Gates = [Door(55, 103)] }];
+            s.Map.Skills = [Skill(Research), Skill(Absorb), Skill(Overwhelm)];
+            s.Start();
+            var input = s.Expect("map.step:10:102:51:104");
+            Assert(input is { Kind: "key", Key: "D", HoldMs: 250 }, "第一段应按距离控制方向键");
+            s.Map.MapId = 104;
+            s.Map.Maps[2].Gates[0].Path = new() { Length = 3, DeltaX = -1, DeltaZ = 1 };
+            s.Wait();
+            Assert(s.Expect("map.step:10:104:55:103").Key == "WA", "中转后必须读取当前场景路径");
+            s.Map.MapId = 103;
+            s.Map.ActiveOverwhelm = 5;
+            s.Wait();
+            s.Cast(Overwhelm);
+        });
+        check("已激活固定阵可以作为中转，费用不足和单向出口都参与搜索", () =>
+        {
+            var s = Travel(true);
+            s.Map.Maps = [new() { MapId = 11, Gates = [Door(1, 13), Door(2, 14)] },
+                new() { MapId = 12, Normal = 1, HasWaypoint = true }, new() { MapId = 13, HasWaypoint = true },
+                new() { MapId = 14, Gates = [Door(3, 15)] }, new() { MapId = 15, Gates = [Door(4, 12)] }];
+            Assert(Plan(s) is [{ To: 13 }, { Station: true, To: 12 }], "没有规划步行至中转阵");
+            s.Map.WaypointUses = 0;
+            Assert(Plan(s) is [{ To: 14 }, { To: 15 }, { To: 12 }], "金币不足时未改走普通路");
+            s.Map.Maps[4].Gates = [];
+            s.Map.Maps[1].Gates = [Door(5, 15)];
+            Assert(Plan(s).Length == 0, "不能推断单向门反向也可通行");
+        });
+        check("固定阵和出口在相同切图次数下比较本图实际路径，平局节省金币", () =>
+        {
+            var s = Travel(true);
+            var from = s.Map.Maps[0];
+            from.Gates = [Door(42, 12)];
+            from.MoveSpeed = 4;
+            from.WaypointPath = new() { Length = 40 };
+            Assert(!Plan(s)[0].Station, "近门应步行");
+            from.Gates[0].Path!.Length = 70;
+            Assert(Plan(s)[0].Station, "近阵应传送");
+            from.WaypointPath = from.Gates[0].Path = null;
+            Assert(!Plan(s)[0].Station, "缺少距离不应强制使用付费阵");
+        });
+        check("同图不同落点影响后续路径，不能把狩猎图当中转站", () =>
+        {
+            var s = Travel();
+            var far = Door(5, 13);
+            far.Arrival = new() { X = 100 };
+            var near = Door(6, 13);
+            near.Arrival = new() { X = 1 };
+            var exit = Door(7, 12);
+            exit.Position = new() { X = 2 };
+            s.Map.Maps = [new() { MapId = 11, Gates = [Door(4, 14), far, near], MoveSpeed = 4 },
+                new() { MapId = 12, Normal = 1 }, new() { MapId = 13, Gates = [exit], MoveSpeed = 4 },
+                new() { MapId = 14, IsHuntingGround = true, Gates = [Door(8, 12)] }];
+            Assert(Plan(s)[0].GateId == 6, "没有保留不同进门落点");
+        });
+        check("吸取次数只够一次时选近图，仍为本章制伏规划路径", () =>
+        {
+            var s = Travel();
+            s.Map.Skills = [Skill(Absorb, limit: 1), Skill(Overwhelm), Skill(Research)];
+            s.Map.Maps = [new() { MapId = 11, Gates = [Door(1, 13)] }, new() { MapId = 12, Normal = 1 },
+                new() { MapId = 13, Normal = 1, Gates = [Door(2, 14)] },
+                new() { MapId = 14, Overwhelm = 1, Gates = [Door(3, 12)] }];
+            Assert(Plan(s) is [{ To: 13 }, { To: 14 }], "吸取耗尽后的本章制伏未纳入规划");
+        });
+        check("召集按技能组和地图扣减预算，同图多只怪共用一次，未知地图不作为终点", () =>
+        {
+            var s = Travel();
+            s.Map.Skills = [Skill(Summon, limit: 1), Skill(Summon, limit: 1)];
+            s.Map.Maps = [new() { MapId = 11, Gates = [Door(1, 12)] },
+                new() { MapId = 12, Summon = 3, Gates = [Door(2, 13)] },
+                new() { MapId = 13, Summon = 1, Gates = [Door(3, 14)] },
+                new() { MapId = 14, Summon = -1 }];
+            Assert(Plan(s) is [{ To: 12 }], "重复计算了同组次数");
+            s.Map.Skills[1].GroupId++;
+            Assert(Plan(s) is [{ To: 12 }, { To: 13 }], "同图奖励怪被拆分成多次召集");
+        });
+        check("出口图标、重叠列表和确认弹窗始终核对同一扇门，无需目标预览页", () =>
+        {
+            var s = GateScene();
+            s.Expect("map.open");
+            s.Page(11, "map.gate:11:31:12");
+            s.Map.TravelMapIds = [11];
+            s.Wait(); s.Expect("map.gate:11:31:12");
+            s.Show("map.gate.pick:11:31:12", "map.gate.pick:11:32:12");
+            s.Wait(); s.Expect("map.gate.pick:11:31:12");
+            s.Observation.VisibleUi = ["AutoMoveConfirmPopupUI"];
+            s.Show("map.gate.confirm:11:31:12");
+            s.Wait(); s.Expect("map.gate.confirm:11:31:12");
+            s.Observation.VisibleUi = [];
+            s.Map.TravelPageId = 0;
+            s.Map.MapId = 12;
+            s.Map.Navigating = true;
+            s.Show("map.gate.stop:31:12");
+            s.Wait(); s.Expect("map.gate.stop:31:12");
+            s.Map.Navigating = false;
+            s.Show("map.skills");
+            s.Wait(); s.Expect("map.skills");
+        });
+        check("出口无法点击时关闭地图后改用方向键，没有进展时退出短按", () =>
+        {
+            var s = GateScene();
+            s.Expect("map.open");
+            s.Page(11, "map.close");
+            s.Wait(); s.Expect("map.close");
+            s.Map.TravelPageId = 0;
+            s.Show("map.open");
+            s.Wait(); s.Expect("map.step:1:11:31:12");
+            s.Wait(5100); s.Expect("map.open");
+        });
+        check("固定阵失效后仍可使用相同目的地的普通出口", () =>
+        {
+            var s = GateScene();
+            foreach (var row in s.Map.Maps) row.HasWaypoint = true;
+            s.Map.Maps[0].MoveSpeed = 1;
+            s.Map.Maps[0].WaypointPath = new() { Length = 0 };
+            s.Show("map.waypoint.open:11");
+            s.Expect("map.waypoint.open:11");
+            s.Map.WaypointMode = true;
+            s.Page(12, "map.close");
+            s.Wait(); s.Expect("map.close");
+            s.Map.WaypointMode = false;
+            s.Map.TravelPageId = 0;
+            s.Show("map.open");
+            s.Wait(); s.Expect("map.open");
+            s.Page(11, "map.gate:11:31:12");
+            s.Wait(); s.Expect("map.gate:11:31:12");
+        });
+        check("一个出口无法到达时保留目标并改走另一扇门", () =>
+        {
+            var s = GateScene();
+            s.Map.Maps[0].Gates = [new() { Id = 31, To = 12 }, Door(32, 13)];
+            s.Map.Maps = [.. s.Map.Maps, new() { MapId = 13, Gates = [Door(33, 12)] }];
+            s.Expect("map.open");
+            s.Page(11, "map.close");
+            s.Map.TravelMapIds = [11];
+            s.Wait(); s.Expect("map.close");
+            s.Map.TravelPageId = 0;
+            s.Show("map.open");
+            s.Wait(); s.Expect("map.step:1:11:32:13");
+        });
+        check("出口导航结束但没有切图，五秒后按实际路径接近，切图后不再按键", () =>
+        {
+            var s = GateScene();
+            s.Expect("map.open");
+            s.Page(11, "map.gate:11:31:12");
+            s.Wait(); s.Expect("map.gate:11:31:12");
+            s.Map.TravelPageId = 0;
+            s.Map.Navigating = true;
+            s.Show("map.open");
+            s.Wait(6000);
+            s.Map.Navigating = false;
+            s.Wait();
+            s.Expect("map.step:1:11:31:12");
+            s.Map.MapId = 12;
+            s.Show("map.skills");
+            s.Wait(); s.Expect("map.skills");
+        });
+        check("出口确认窗换成另一扇门时取消，避免点击错误入口", () =>
+        {
+            var s = GateScene();
+            s.Expect("map.open");
+            s.Page(11, "map.gate:11:31:12");
+            s.Wait(); s.Expect("map.gate:11:31:12");
+            s.Observation.VisibleUi = ["AutoMoveConfirmPopupUI"];
+            s.Show("map.gate.confirm:11:33:12", "map.move.cancel");
+            s.Wait(); s.Expect("map.move.cancel");
+            s.Observation.VisibleUi = [];
+            s.Show("map.close");
+            s.Wait(); s.Expect("map.close");
+            s.Map.TravelPageId = 0;
+            s.Show("map.open");
+            s.Wait(); s.Expect("map.step:1:11:31:12");
+        });
+        check("出口表缺失时明确报错，误入狩猎场后屏蔽原出口并重新规划", () =>
+        {
+            var s = GateScene();
+            s.Map.RoutesReady = false;
+            s.Wait();
+            Assert(s.Session.Status.Phase == "faulted" && s.Session.Status.Message.Contains("出口表"), "缺少出口表未报告");
+            s = GateScene();
+            s.Map.Maps[0].Gates = [Door(1, 12), Door(2, 13)];
+            s.Map.Maps = [.. s.Map.Maps, new() { MapId = 13, Gates = [Door(3, 12)] },
+                new() { MapId = 18, IsHuntingGround = true }];
+            s.Expect("map.step:1:11:1:12");
+            s.Map.MapId = 18;
+            s.Show("map.hunt.exit:18");
+            s.Wait(); s.Expect("map.hunt.exit:18");
+            s.Map.MapId = 11;
+            s.Show("map.open");
+            s.Wait(); s.Expect("map.step:1:11:2:13");
+        });
+        check("金币只能传一次时，不能计划第二次扣费", () =>
+        {
+            var s = Travel(true);
+            s.Map.Maps = [.. s.Map.Maps, new() { MapId = 13, Normal = 1, HasWaypoint = true }];
+            s.Map.WaypointUses = 1;
+            Assert(Plan(s).Length == 1, "重复使用同一笔金币");
+            s.Map.WaypointCost = 0;
+            Assert(Plan(s).Length == 2, "免费阵误用余额限制");
+        });
     }
+
+    private static MapGate Door(int id, int to) => new()
+        { Id = id, To = to, Path = new() { Length = 1, DeltaX = 1 } };
+
+    private static Scene GateScene()
+    {
+        var s = Travel();
+        s.Map.RoutesReady = s.Map.DirectionKeys = true;
+        s.Map.Maps[0].Gates = [Door(31, 12)];
+        s.Map.Maps[0].Gates[0].AutoMove = true;
+        return s;
+    }
+
+    private static MapLeg[] Plan(Scene s) => MapRoutePlanner.Plan(s.Map,
+        s.Map.Maps.Where(m => m.Normal + m.Hidden + m.Overwhelm > 0 || m.Summon != 0).ToArray(), new HashSet<MapLeg>(), 150);
 
     private static MapResourcePack Pack(int id) => new() { PackId = id, Name = $"章节{id}", Tab = 3 };
 

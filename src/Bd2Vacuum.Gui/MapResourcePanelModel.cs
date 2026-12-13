@@ -130,9 +130,9 @@ public sealed class MapResourcePanelModel(MapResourceSettings saved, MapResource
         var research = state.ResearchActive ? "生效中" : Select(state, Research) == null ? "不可用" : "可用";
         var currentMap = state.Maps.FirstOrDefault(m => m.MapId == state.MapId);
         var station = state.PortalAffordable && state.WaypointCost is >= 0 && currentMap?.HasWaypoint == true;
-        var travel = currentMap?.IsHuntingGround == true ? "离开狩猎图" : station ? "固定传送阵" : "普通寻路";
+        var travel = currentMap?.IsHuntingGround == true ? "离开狩猎图" : station ? "固定传送阵可用" : "普通寻路";
         var fee = station && state.WaypointCost > 0 ? $"    ·    传送费 {state.WaypointCost} 金币" : "";
-        Supplies = $"天赋药 {state.Catalyst:N0}    ·    探查{research}    ·    优先{travel}{fee}";
+        Supplies = $"天赋药 {state.Catalyst:N0}    ·    探查{research}    ·    {travel}{fee}";
         var rows = state.Maps.Where(m => m.MapId == state.MapId || m.Normal + m.Hidden > 0 || m.Summon != 0 || m.Overwhelm != 0);
         Sync(Maps, rows.Select(m =>
         {

@@ -10,7 +10,7 @@ namespace Bd2Vacuum.GameProbe;
 public sealed class ProbePlugin : BaseUnityPlugin
 {
     public const string PluginId = "io.github.bd2vacuum.gameprobe";
-    private const string PluginVersion = "0.4.4";
+    private const string PluginVersion = "0.5.0";
     private readonly GameReader reader = new GameReader();
     private PipeHost? host;
     private UnityInput? input;
@@ -45,6 +45,7 @@ public sealed class ProbePlugin : BaseUnityPlugin
             var state = reader.Capture(watch);
             state.Sequence = ++sequence; state.UtcTicks = DateTime.UtcNow.Ticks; state.Frame = Time.frameCount;
             state.InputActive = input.Active; state.VirtualMouseBound = input.MouseBound; state.VirtualKeyboardBound = input.KeyboardBound;
+            if (state.MapResource != null) state.MapResource.DirectionKeys = input.Active && input.DirectionKeys;
             host.Send(new Packet { Type = "snapshot", State = state });
         }
         catch (Exception error)

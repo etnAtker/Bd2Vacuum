@@ -172,6 +172,9 @@ public sealed class MapResourceState
     public int? WaypointCost { get; set; }
     public int WaypointCurrency { get; set; }
     public bool PortalAffordable { get; set; }
+    public int? WaypointUses { get; set; }
+    public bool? RoutesReady { get; set; }
+    public bool DirectionKeys { get; set; }
 }
 
 public sealed class MapResourcePack
@@ -189,11 +192,48 @@ public sealed class MapResourceRow
     public int MapId { get; set; }
     public bool IsHuntingGround { get; set; }
     public bool HasWaypoint { get; set; }
+    public MapPoint? WaypointPosition { get; set; }
+    public MapWalk? WaypointPath { get; set; }
+    public double MoveSpeed { get; set; }
+    public MapGate[] Gates { get; set; } = Array.Empty<MapGate>();
     public string Name { get; set; } = "";
     public int Normal { get; set; }
     public int Hidden { get; set; }
     public int Summon { get; set; }
     public int Overwhelm { get; set; }
+}
+
+public sealed class MapGate
+{
+    public int Id { get; set; }
+    public int To { get; set; }
+    public MapPoint? Position { get; set; }
+    public MapPoint? Arrival { get; set; }
+    public bool AutoMove { get; set; }
+    public MapWalk? Path { get; set; }
+}
+
+public sealed class MapPoint
+{
+    public float X { get; set; }
+    public float Z { get; set; }
+}
+
+public sealed class MapWalk
+{
+    public float Length { get; set; }
+    public float DeltaX { get; set; }
+    public float DeltaZ { get; set; }
+
+    // 游戏的方向输入沿世界坐标 X/Z。仅将到下个拐点的向量量化为八方向。
+    public string Direction()
+    {
+        if (DeltaX == 0 && DeltaZ == 0) return "";
+        return ((int)Math.Round(Math.Atan2(DeltaZ, DeltaX) * 4 / Math.PI) & 7) switch
+        {
+            0 => "D", 1 => "WD", 2 => "W", 3 => "WA", 4 => "A", 5 => "SA", 6 => "S", _ => "SD"
+        };
+    }
 }
 
 public sealed class MapTalent

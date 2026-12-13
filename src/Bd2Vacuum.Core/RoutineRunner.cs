@@ -34,7 +34,9 @@ public sealed class RoutineRunner(ProbeClient client)
                     Updated?.Invoke(machine.Status);
                     if (machine.Finished) break;
                     if (command == null) continue;
-                    command.Width = state.Width; command.Height = state.Height; command.HoldMs = settings.HoldMs;
+                    command.Width = state.Width; command.Height = state.Height;
+                    if (command.Kind != "key" || command.Target?.StartsWith("map.step:", StringComparison.Ordinal) != true)
+                        command.HoldMs = settings.HoldMs;
                     var receipt = await client.CommandAsync(command, token);
                     machine.ActionCompleted(Math.Max(receipt.AfterSequence, client.Latest?.Sequence ?? -1), receipt.Interrupted);
                 }

@@ -53,6 +53,10 @@
 | `packId`、`mapId`、`fieldVisible`、`busy` | 角色所在章节与地图、场景界面是否可见、技能或结算是否进行中 |
 | `summaryReady`、`packs` | 周汇总是否已加载，以及章节内部 ID `packId`、卡片编号 `displayNumber`、名称 `name`、分类 `tab`、资源余量 `boxes` 和怪物余量 `monsters`。未取得的数量为空或省略，怪物汇总未单列奖励怪 |
 | `maps` | 本章地图编号、名称、狩猎图标记 `isHuntingGround`、固定传送阵激活状态 `hasWaypoint`，普通和隐藏资源余量 `normal`、`hidden`，奖励怪及可制伏怪物估计数 `summon`、`overwhelm`。怪物数据未确认时为 -1 |
+| `routesReady` | 本章出口表能否完整解析。为真时按连接关系规划，为假时报告出口表缺失，字段缺省时通过预览页寻路 |
+| `maps[].gates` | 每个出口含编号 `id`、当前条件下的目的地 `to` 和可选的出口坐标 `position`。本图额外提供已知的落点 `arrival`、原生寻路标记 `autoMove` 和可用的路径 `path`。坐标使用世界坐标 `x`、`z` |
+| `maps[].moveSpeed`、`maps[].waypointPosition`、`maps[].waypointPath` | 移动速度、已激活阵点的位置和当前场景中通往该阵点的路径。阵点和出口路径均包含长度 `length` 与指向下一拐点的 `deltaX`、`deltaZ`。无法计算完整路径时留空 |
+| `directionKeys` | 接管期间游戏的移动动作是否绑定虚拟键盘的 W、A、S、D |
 | `activeBoxes`、`activeSummon`、`activeOverwhelm` | 当前场景已经显形的资源和实际激活目标数 |
 | `skills`、`catalyst`、`researchActive` | 角色天赋列表、天赋药库存和探查效果。天赋行包含 `characterId`、`groupId`、`kind`、`name`、`available`、`level`、`cost`、`used` 和 `limit` |
 | `skillsOpen`、`listedCharacters`、`skillsHorizontal` | 自用天赋菜单、角色顺序及滚动方向 |
@@ -60,6 +64,7 @@
 | `travelPageId`、`travelMapIds`、`navigating` | 当前预览地图、可翻页地图及寻路状态。预览页变化不能确认角色已到达 |
 | `portalMode`、`waypointMode` | 区分人物开阵窗口与固定传送阵窗口。任务只操作固定传送阵，普通地图两者均为假 |
 | `waypointCurrency`、`waypointCost`、`portalAffordable` | 固定传送阵的币种、单价及支付条件。仅允许免费或余额足够的金币费用 |
+| `waypointUses` | 按当前金币余额可支付的传送次数。免费时为 2147483647，不能支付时为 0 |
 
 `packs` 用于决定有哪些章节可排入本轮，`listedPacks` 用于定位游戏当前分类中的条目。两者都使用内部 ID。`displayNumber` 只用于显示。周汇总未知时允许进章核对，余量为零时跳过相应目标。
 
@@ -73,7 +78,7 @@
 
 ### 控件标识与坐标
 
-`state.ui` 只包含已订阅且当前已激活的控件。控件存在不代表可点击，`clickable` 还取决于加载、遮挡、控件状态和实际射线命中。列表区域和制造配方另有 `draggable` 表示能否从这里开始拖动。仅用于拖动的区域沿用旧版 `clickable` 标志表示可操作，禁止普通点击。旧探针省略 `draggable` 时，桌面端沿用旧版判断。
+`state.ui` 只包含已订阅且当前已激活的控件。控件存在不代表可点击，`clickable` 还取决于加载、遮挡、控件状态和实际射线命中。列表区域和制造配方使用 `draggable` 表示能否从这里开始拖动。该字段缺省时，桌面端按 `clickable` 判断能否拖动。仅用于拖动的区域即使 `clickable=true` 也禁止普通点击。
 
 | 标识 | 对应操作 |
 |---|---|
@@ -105,6 +110,8 @@
 | `map.waypoint.open:<本图>`、`map.waypoint:<目标地图>` | 与本图已激活的固定传送阵交互、点击目标落点直接传送 |
 | `map.move:<地图>`、`map.move.pick:<地图>`、`map.move.confirm:<地图>`、`map.move.cancel` | 普通寻路入口、重叠图标选项、确认或取消 |
 | `map.nav.stop:<地图>` | 当前地图与场景物件导航目标所在地图一致时，取消进行中的寻路 |
+| `map.gate:<起点>:<出口>:<落点>` | 当前地图的指定出口。重叠选项与确认按钮分别使用 `map.gate.pick` 和 `map.gate.confirm` 前缀，同样核对三个编号 |
+| `map.gate.stop:<出口>:<当前地图>` | 取消仍以该出口为目标的原生寻路 |
 
 坐标采用 Unity 渲染区域的物理像素，以左上角为原点。`click` 命令同时携带控件标识与观测尺寸；探针执行前重新定位目标、核对尺寸和命中，再模拟移动、按下和抬起。窗口尺寸或布局变化后不沿用旧坐标。
 
@@ -124,6 +131,10 @@
 
 `virtualMouseBound` 表示 UI 适配器已绑定，`virtualKeyboardBound` 表示有已启用的 Input Action 绑定虚拟键盘，不能据此判断所有按键都可用。
 
+场景移动使用 `kind=key`，`target` 为 `map.step:<章节>:<起点>:<出口>:<落点>`。其中起点和落点均为地图 ID。`key` 取 `W`、`A`、`S`、`D`、`WD`、`WA`、`SA` 或 `SD`。桌面端根据到下一拐点的距离和移动速度计算 `holdMs`，限制在 60–500 毫秒。速度未知时沿用通用按住时间，上限仍为 500 毫秒。
+
+探针在接收命令和按键前两次核对章节、地图、出口、画面尺寸及方向。切图或失去场景操作条件时提前松键。桌面端在后续观测中核对 `mapId` 和场景就绪状态，按键回执本身不能确认过门。
+
 暂停、停止、关闭和断连都会释放输入。心跳超时约两秒后，探针在主线程回收控制；游戏主线程暂停时，回收在恢复后执行。
 
 ### 回执、确认与重试
@@ -133,7 +144,7 @@
 | 字段 | 含义 |
 |---|---|
 | `success` | 输入过程是否成功完成 |
-| `interrupted` | 本次点击或拖动被目标变化、遮罩或事件分发中断 |
+| `interrupted` | 点击或拖动的目标不可操作、事件分发受阻，或按键前出口和移动方向与命令不符 |
 | `afterSequence` | 执行后的观测序号下界 |
 | `error` | 失败原因 |
 
@@ -145,7 +156,9 @@
 
 `input.source` 为 `physical` 或 `automation`。记录包含鼠标按下、抬起、`ui-click` 和 `click-interrupted`。`drag` 记录虚拟鼠标到达终点，`ui-drag` 和 `drag-interrupted` 记录抬起时 Unity 是否将拖动分发给预期接收者。键盘仅记录 Escape、Enter、Space、Tab，文本框获得焦点时不记录按键。
 
-探针只保留待发送的最新快照，避免慢客户端积累旧状态。桌面端在内存中保留最近 300 条报文，原始 JSON 文本按 UTF-16 字符数计最多 16 MiB，超限淘汰最旧记录；暂停历史页显示时，后台窗口仍继续更新。
+排查地图移动时，在 `command` 报文中查看 `command.target`。出口寻路使用 `map.gate:`，普通物件寻路使用 `map.move:`，固定阵落点使用 `map.waypoint:`，方向键短按使用 `map.step:`。短按方向和时长见 `command.key`、`command.holdMs`。WASD 不单独生成键盘输入记录。
+
+探针只保留待发送的最新快照，避免慢客户端积累旧状态。桌面端在内存中保留最近 300 条报文，原始 JSON 文本按 UTF-16 字符数计最多 16 MiB，超限淘汰最旧记录。暂停历史页显示时，后台窗口仍继续更新。
 
 `writeTrafficLog` 是统一配置中的应用级开关，默认 `false`，由“任务设置 → 通用配置”编辑。保存后立即生效；关闭时不创建或写入会话日志。开启期间的收发记录写入 `%LOCALAPPDATA%/Bd2Vacuum/sessions/<时间戳>/traffic.jsonl`，每行包含 `utc`、`direction` 和原始 `packet`。连接时按已保存设置决定是否创建文件；已连接时开启会创建新的记录文件，关闭、断连和关闭应用时释放文件。
 
@@ -161,7 +174,7 @@
 | `writeTrafficLog` | 通信日志落盘开关 | `false`，保存后立即生效 |
 | `execution.stableFrames` | 连续满足条件的不同观测次数 | 2，正整数 |
 | `execution.confirmationTimeoutMs` | 普通动作的业务确认超时 | 10000 毫秒，正整数 |
-| `execution.holdMs` | 鼠标或按键的模拟按住时间 | 150 毫秒，范围 30–2000 |
+| `execution.holdMs` | 鼠标或按键的通用按住时间。地图方向键按[场景移动规则](#输入生命周期)计算 | 150 毫秒，范围 30–2000 |
 
 ### 自动主线探索
 
@@ -194,7 +207,7 @@
 | `maxCrafts` | 本次制造件数上限 | 0：不限；正整数按实际产出件数累计 |
 | `resultTimeoutSeconds` | 制造结果等待超时 | 30 秒，正整数 |
 
-旧字段 `includeN`、`includeR`、`includeSr`、`includeUr` 不再读取或保存。没有新品质字段的配置使用上述默认值，其余参数保留。品质筛选仅改变目标缺口，预估与执行继续使用完整的随机品质概率，不将概率重新归一化。
+配置缺少品质字段时采用上述默认值，其他有效参数保留。`includeN`、`includeR`、`includeSr`、`includeUr` 不参与读写。品质筛选只影响目标缺口，预估与执行使用完整的随机品质概率，不将概率重新归一化。
 
 ### 收取地图资源
 
@@ -202,9 +215,9 @@
 |---|---|---|
 | `mapResource.packOrder` | 拖动排序后保存的章节内部 ID，从前到后执行，未列入的章节按 ID 升序追加 | 空数组，元素为不重复的正整数 |
 | `mapResource.disabledPacks` | 排除的章节内部 ID | 空数组，元素为不重复的正整数 |
-| `mapResource.continueOverwhelmAfterAbsorb` | 所有吸取技能组的当日次数用完后，继续制伏剩余地图。关闭时仍可在最后一次吸取后顺带召集 | `false`，旧配置缺少此项时也关闭 |
+| `mapResource.continueOverwhelmAfterAbsorb` | 吸取次数耗尽后是否继续跨章制伏。无论开关状态如何，都会完成本章可执行的制伏和已确认的召集 | `false`，字段缺省时关闭 |
 
-任务启动时按已开放章节生成本轮顺序，运行中读取最新进度和次数，不保存次日计划。只有制伏和吸取触发前往其他章节或地图。
+任务启动时按已开放章节生成本轮顺序，运行中读取最新进度和次数，不保存次日计划。只有制伏和吸取触发切章。本章其他地图的 `summon > 0` 且召集可用时可单独触发跨图，数值为 0 或 -1 时不会为召集前往。施放时要求当前场景 `activeSummon > 0`。
 
 | 操作 | 确认条件 | 等待时间 |
 |---|---|---|
@@ -212,6 +225,7 @@
 | 离开狩猎图 | 同章内实际地图编号改变，新地图数据和场景就绪 | 最长 90 秒 |
 | 固定阵传送 | 角色到达目标地图，场景可见，地图窗口关闭且寻路停止 | 最长 90 秒 |
 | 寻路列表项 | 同一页的原选项仍可点击，无确认弹窗且未开始寻路，退出地图后重试一次 | 5 秒后检查是否重开 |
+| 场景短按 | 每段后读取地图编号和出口路径，按最新拐点调整方向 | 5 秒仍未接近出口则改试相邻地图的普通寻路 |
 | 普通寻路 | 检查目的地和寻路状态。抵达目标地图时可先取消剩余寻路，误入狩猎图时转入离开流程 | 每步最长 180 秒 |
 | 探查 | 同一地图的 `researchActive` 生效 | 最长 30 秒 |
 | 制伏、吸取、召集 | 同一地图的同组 `used` 增加，结算完成，且对应的 `activeOverwhelm`、`normal + hidden` 或 `activeSummon` 减少 | 每次最长 30 秒 |

@@ -45,8 +45,15 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
         private readonly HashSet<(int From, int To)> interruptedWalks = [];
         private bool needSummary = !initial.SummaryReady && order.Any(pack => pack.PackId != initial.PackId);
         private const int PickResponseTimeoutMs = 5000;
-        private int index, destination, collected, skipped, retriedPickMap, lastCollectedMap, checkedMap;
-        private enum Route { Station, Walk }
+        private int index, destination, collected, skipped, retriedPickMap, checkedMap;
+        private enum Route { Station, Walk, Gate, Direction }
+        private readonly HashSet<MapLeg> blocked = [], traversed = [];
+        private MapLeg? leg;
+        private long progressSince;
+        private float remaining;
+        private string GateTarget(string suffix) => $"map.gate{suffix}:{leg!.Value.From}:{leg.Value.GateId}:{destination}";
+        private string StopTarget(int map) => route == Route.Gate && leg is { } path
+            ? $"map.gate.stop:{path.GateId}:{map}" : "map.nav.stop:" + map;
         private Route route;
         private bool approached, inFlight;
         private long lastSequence = -1, since;
@@ -77,12 +84,33 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                 return null;
             }
             if (!ready || state == null) { ResetObservations(); return null; }
+            if (leg is { } active && pending != null && state.PackId == Pack.PackId && state.MapId != active.From &&
+                state.FieldVisible && state.TravelPageId == 0 && CurrentMap(state) is { } landed &&
+                (landed.IsHuntingGround || !active.Station && state.MapId != destination))
+            {
+                // 走到了不同的落点。先结束本段，按实际地图重新规划。
+                if (!Stable($"landed:{state.MapId}", true)) return null;
+                if (!landed.IsHuntingGround && state.Navigating && RoutineMachine.CanClick(StopTarget(state.MapId), observation))
+                {
+                    destination = state.MapId;
+                    pending = null;
+                    ResetObservations();
+                }
+                else
+                {
+                    RejectLeg();
+                    ClearStep(now);
+                    return null;
+                }
+            }
             // 仅在同一寻路列表项仍可点击时重开地图。弹窗、切图和实际行走沿用原确认期限。
             Step? next = null;
             if (now - since >= PickResponseTimeoutMs && state.TravelPageId > 0 &&
-                pending?.Command.Target == "map.move.pick:" + state.TravelPageId &&
+                pending?.Command.Target is { } pickTarget &&
+                (pickTarget == "map.move.pick:" + state.TravelPageId ||
+                    route == Route.Gate && leg != null && pickTarget == GateTarget(".pick")) &&
                 !state.Navigating && !observation.VisibleUi.Contains("AutoMoveConfirmPopupUI") &&
-                RoutineMachine.CanClick(pending.Command.Target, observation))
+                RoutineMachine.CanClick(pickTarget, observation))
             {
                 var page = state.TravelPageId;
                 next = retriedPickMap == page
@@ -90,6 +118,21 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                     : Click("map.close", "寻路列表未响应，退出地图后重试",
                         (s, _) => s.TravelPageId == 0 && s.FieldVisible,
                         _ => { retriedPickMap = page; approached = false; });
+            }
+            else if (route == Route.Gate && leg != null && pending?.Command.Target is { } gateTarget &&
+                gateTarget.StartsWith("map.gate", StringComparison.Ordinal) &&
+                now - since >= PickResponseTimeoutMs && state.MapId == leg.Value.From &&
+                !state.Navigating && !observation.VisibleUi.Contains("AutoMoveConfirmPopupUI") &&
+                (state.TravelPageId > 0 || state.FieldVisible))
+            {
+                // 可能点了图标仍停在原页，也可能原生导航结束时尚未触碰出口。
+                if (state.TravelPageId > 0) next = LeaveMap(route, Pack.Name);
+                else
+                {
+                    route = Route.Direction;
+                    ClearStep(now);
+                    return null;
+                }
             }
             else if (pending != null)
             {
@@ -107,10 +150,11 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
             if (next == null) return null;
             var target = next.Command.Target!;
             var dragging = next.Command.Kind == "drag";
-            var available = dragging ? RoutineMachine.CanDrag(target, observation) : RoutineMachine.CanClick(target, observation);
+            var available = next.Command.Kind == "key" ? state.DirectionKeys :
+                dragging ? RoutineMachine.CanDrag(target, observation) : RoutineMachine.CanClick(target, observation);
             Status = new($"map:{(index < order.Length ? Pack.PackId : state.PackId)}:{destination}", "running",
                 dragging && !available ? "等待可用拖动起点 · " + next.Description : next.Description);
-            if (!Stable($"{state.PackId}:{state.MapId}:{destination}:{target}:{Math.Sign(next.Command.DragX)}:{Math.Sign(next.Command.DragY)}",
+            if (!Stable($"{state.PackId}:{state.MapId}:{destination}:{target}:{next.Command.Key}:{Math.Sign(next.Command.DragX)}:{Math.Sign(next.Command.DragY)}",
                 available)) return null;
             pending = next;
             scrolls = dragging ? scrolls + 1 : 0;
@@ -133,7 +177,8 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                     s =>
                     {
                         // 离开后回到同一路线的起点时，避免再次走进狩猎图。
-                        if (interruptedWalks.Contains((s.MapId, destination)))
+                        if (leg != null) RejectLeg();
+                        else if (interruptedWalks.Contains((s.MapId, destination)))
                             SkipDestination($"{Pack.Name} · {s.Maps.FirstOrDefault(m => m.MapId == destination)?.Name}");
                         destination = 0;
                         approached = false;
@@ -158,25 +203,34 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                 {
                     if (state.PackId != pack.PackId) return Enter(state, obs);
                     if (state.PackTab >= 0) return ClosePacks();
-                    if (destination > 0 && destination != state.MapId && !planner.StopAfterAbsorb) return Travel(state, obs);
-                    if (state.Navigating && route == Route.Walk && destination == state.MapId &&
-                        state.FieldVisible && state.TravelPageId == 0 && RoutineMachine.CanClick("map.nav.stop:" + destination, obs))
-                        return Click("map.nav.stop:" + destination, "已进入目标地图，停止寻路", ArrivedAndIdle);
+                    if (destination > 0 && destination != state.MapId) return Travel(now, state, obs);
+                    if (state.Navigating && route is Route.Walk or Route.Gate && destination == state.MapId &&
+                        state.FieldVisible && state.TravelPageId == 0 && RoutineMachine.CanClick(StopTarget(destination), obs))
+                        return Click(StopTarget(destination), "已进入目标地图，停止寻路", ArrivedAndIdle);
                     if (state.Navigating || !state.FieldVisible && !state.SkillsOpen) { ResetObservations(); return null; }
-                    if (!planner.StopAfterAbsorb && checkedMap != here.MapId)
+                    if (leg is { } done)
                     {
-                        // 怪物记录先于场景对象就绪。只在进图时短暂等待，施放仍以实际可制伏目标为准。
-                        if (here.Overwhelm != 0 && state.ActiveOverwhelm == 0 && Select(state, Overwhelm) != null &&
-                            now - since < Math.Min(1000, settings.ConfirmationTimeoutMs / 2))
+                        if (done.To == state.MapId) traversed.Add(done);
+                        else RejectLeg();
+                        leg = null;
+                        destination = 0;
+                    }
+                    if (checkedMap != here.MapId)
+                    {
+                        // 章节记录先于场景对象就绪。奖励怪数量未知时不等，也不影响优先制伏。
+                        bool waitOverwhelm = here.Overwhelm != 0 && state.ActiveOverwhelm == 0 && Select(state, Overwhelm) != null;
+                        bool waitSummon = here.Summon > 0 && state.ActiveSummon == 0 &&
+                            Select(state, Summon) != null && planner.NextSkill(here) == null;
+                        if ((waitOverwhelm || waitSummon) && now - since < Math.Min(1000, settings.ConfirmationTimeoutMs / 2))
                         {
-                            Status = new("map", "running", "等待制伏目标出现 · " + here.Name);
+                            Status = new("map", "running", $"等待{(waitOverwhelm ? "制伏" : "召集")}目标出现 · {here.Name}");
                             ResetObservations();
                             return null;
                         }
                         checkedMap = here.MapId;
                     }
-                    var next = state.Maps.FirstOrDefault(m => m.MapId != here.MapId && !visited.Contains(m.MapId) && planner.NextSkill(m) != null);
-                    if (!visited.Contains(here.MapId) && planner.NextSkill(here, lastCollectedMap == here.MapId || next != null) is { } skill)
+                    var goals = state.Maps.Where(m => m.MapId != here.MapId && !visited.Contains(m.MapId) && planner.NextSkill(m) != null).ToArray();
+                    if (!visited.Contains(here.MapId) && planner.NextSkill(here) is { } skill)
                     {
                         destination = here.MapId;
                         if (skill.Kind == Absorb && state.ActiveBoxes < here.Normal + here.Hidden)
@@ -191,24 +245,49 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                     // 切图后场景对象可能分帧激活，连续看到空地图才转往下一张。
                     if (!visited.Contains(state.MapId) && !Stable($"empty:{state.PackId}:{state.MapId}", true)) return null;
                     visited.Add(state.MapId);
-                    if (next != null)
+                    if (goals.Length > 0)
                     {
-                        destination = next.MapId;
-                        route = Route.Station;
                         approached = false;
                         retriedPickMap = 0;
-                        return Travel(state, obs);
+                        progressSince = 0;
+                        if (state.RoutesReady == false)
+                        {
+                            Fail($"未完整读取{Pack.Name}的出口表，请检查探针和游戏数据");
+                            return null;
+                        }
+                        if (state.RoutesReady == null)
+                        {
+                            // 兼容未提供章节连接数据的旧探针。
+                            destination = goals[0].MapId;
+                            route = Route.Station;
+                            return Travel(now, state, obs);
+                        }
+                        var path = MapRoutePlanner.Plan(state, goals, new HashSet<MapLeg>(blocked.Concat(traversed)), settings.HoldMs);
+                        if (path.Length > 0)
+                        {
+                            leg = path[0];
+                            destination = path[0].To;
+                            route = path[0].Station ? Route.Station :
+                                here.Gates.Any(g => g.Id == path[0].GateId && g.AutoMove) ? Route.Gate : Route.Direction;
+                            return Travel(now, state, obs);
+                        }
+                        if (!Stable($"unreachable:{state.PackId}:{state.MapId}", true)) return null;
+                        skipped += goals.Length;
+                        lastSkip = $"{Pack.Name} · {goals[^1].Name}（没有可用路线）";
                     }
                 }
                 visited.Clear();
                 interruptedWalks.Clear();
-                lastCollectedMap = 0;
+                blocked.Clear();
+                traversed.Clear();
+                leg = null;
+                checkedMap = 0;
                 destination = 0;
                 index++;
             }
             if (state.PackTab >= 0) return ClosePacks();
             var extra = skipped > 0 ? $"，{skipped} 张地图未到达，最近一次为{lastSkip}" : "";
-            var reason = planner.StopAfterAbsorb ? "今日吸取次数已耗尽" : "当前无更多可执行目标";
+            var reason = planner.StopAfterChapter ? "今日吸取次数已耗尽，不再切章" : "当前无更多可执行目标";
             Status = new("map", "completed", $"本轮已结算 {collected} 次，{reason}{extra}");
             return null;
         }
@@ -265,12 +344,15 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                 };
             }, _ =>
             {
-                if (skill.Kind != Research) collected++;
-                if (skill.Kind is Absorb or Overwhelm) lastCollectedMap = row.MapId;
+                if (skill.Kind != Research)
+                {
+                    collected++;
+                    traversed.Clear();
+                }
             }, timeout: 30000);
         }
 
-        private Step? Travel(MapResourceState state, Observation obs)
+        private Step? Travel(long now, MapResourceState state, Observation obs)
         {
             var target = state.Maps.FirstOrDefault(m => m.MapId == destination);
             if (target == null) { Fail("目标地图已变化"); return null; }
@@ -280,12 +362,22 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
             if (obs.VisibleUi.Contains("AutoMoveConfirmPopupUI")) return Walk(state, obs, name, true);
             bool stationAvailable = state.PortalAffordable && state.WaypointCost is >= 0 && target.HasWaypoint &&
                 state.Maps.Any(row => row.MapId == state.MapId && row.HasWaypoint);
+            if (leg is { } active && (active.From != state.MapId || active.Station && !stationAvailable ||
+                !active.Station && CurrentMap(state)?.Gates.Any(g => g.Id == active.GateId && g.To == active.To) != true))
+            {
+                if (state.TravelPageId > 0)
+                    return Click("map.close", "路线条件变化，重新规划", (s, _) => s.TravelPageId == 0, _ => RejectLeg());
+                RejectLeg();
+                return null;
+            }
             if (state.TravelPageId > 0)
             {
+                if (route == Route.Direction)
+                    return Click("map.close", "关闭地图，改用场景移动", (s, _) => s.TravelPageId == 0);
                 if (state.WaypointMode && (route != Route.Station || !stationAvailable))
                     return LeaveMap(Route.Station, name);
                 if (route == Route.Station && !stationAvailable) route = Route.Walk;
-                int page = route == Route.Station && !state.WaypointMode ? state.MapId : destination;
+                int page = route == Route.Gate || route == Route.Station && !state.WaypointMode ? state.MapId : destination;
                 int from = Array.IndexOf(state.TravelMapIds, state.TravelPageId);
                 int to = Array.IndexOf(state.TravelMapIds, page);
                 if (to < 0 || from < 0) return LeaveMap(route, name);
@@ -309,8 +401,35 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                 var open = "map.waypoint.open:" + state.MapId;
                 if (RoutineMachine.CanClick(open, obs))
                     return Click(open, "打开固定传送阵", (s, _) => s.WaypointMode && s.TravelPageId > 0,
-                        fallback: () => route = Route.Walk);
+                        fallback: () => Fallback(Route.Station, name));
                 if (!approached) return OpenMap("寻找当前地图的固定传送阵");
+                if (leg != null) { RejectLeg(); return null; }
+            }
+            if (route == Route.Gate) return OpenMap("定位本图出口 · " + name);
+            if (route == Route.Direction && leg is { } walk)
+            {
+                if (!state.FieldVisible) { ResetObservations(); return null; }
+                var here = CurrentMap(state)!;
+                var path = here.Gates.First(g => g.Id == walk.GateId && g.To == destination).Path;
+                if (state.DirectionKeys && path != null && path.Direction() is { Length: > 0 } key)
+                {
+                    if (progressSince == 0 || path.Length < remaining - 0.05f)
+                    {
+                        progressSince = now;
+                        remaining = path.Length;
+                    }
+                    if (now - progressSince < PickResponseTimeoutMs)
+                    {
+                        double distance = double.Hypot(path.DeltaX, path.DeltaZ);
+                        int hold = here.MoveSpeed > 0 ? (int)Math.Clamp(1000 * distance / here.MoveSpeed, 60, 500) :
+                            Math.Min(settings.HoldMs, 500);
+                        var command = new InputCommand { Kind = "key", Key = key, HoldMs = hold,
+                            Target = $"map.step:{state.PackId}:{walk.From}:{walk.GateId}:{walk.To}" };
+                        return new(command, $"走向出口 · {name} · 剩余 {path.Length:0.0}",
+                            (s, _) => s.PackId == Pack.PackId && s.FieldVisible && CurrentMap(s) != null, Timeout: 90000);
+                    }
+                }
+                // 无方向输入、没有完整路径或走不动时，再尝试相邻目标的原生寻路。
             }
             route = Route.Walk;
             return OpenMap("打开地图寻路 · " + name);
@@ -324,15 +443,20 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
             // 去本图传送阵需要走到交互范围。跨图只需进入目标场景，不能在途经地图提前取消。
             bool approach = route == Route.Station;
             int goal = approach ? state.MapId : destination;
-            var pick = "map.move.pick:" + goal;
-            var key = confirm ? "map.move.confirm:" + goal : obs.Ui.ContainsKey(pick) ? pick : "map.move:" + goal;
+            var pick = route == Route.Gate ? GateTarget(".pick") : "map.move.pick:" + goal;
+            var key = route == Route.Gate
+                ? confirm ? GateTarget(".confirm") : obs.Ui.ContainsKey(pick) ? pick : GateTarget("")
+                : confirm ? "map.move.confirm:" + goal : obs.Ui.ContainsKey(pick) ? pick : "map.move:" + goal;
+            if (confirm && leg != null && !obs.Ui.ContainsKey(key))
+                return Click("map.move.cancel", "寻路确认目标变化，取消移动",
+                    (_, o) => !o.VisibleUi.Contains("AutoMoveConfirmPopupUI"), _ => Fallback(route, name));
             if (!confirm && !RoutineMachine.CanClick(key, obs)) return LeaveMap(route, name);
             bool Reached(MapResourceState s, Observation o)
             {
                 if (s.PackId != Pack.PackId || !s.FieldVisible || s.TravelPageId != 0 ||
                     CurrentMap(s) is not { } map || o.VisibleUi.Contains("AutoMoveConfirmPopupUI")) return false;
                 return map.IsHuntingGround || s.MapId == goal &&
-                    (!s.Navigating || !approach && RoutineMachine.CanClick("map.nav.stop:" + destination, o));
+                    (!s.Navigating || !approach && RoutineMachine.CanClick(StopTarget(destination), o));
             }
             return Click(key, approach ? "寻路至本图传送阵" : "自动寻路至 " + name,
                 (s, o) => Reached(s, o) || !confirm && (o.VisibleUi.Contains("AutoMoveConfirmPopupUI") ||
@@ -352,14 +476,29 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
         private Step LeaveMap(Route failed, string name) =>
             Click("map.close", failed switch
                 {
+                    Route.Gate => "本图出口无可用图标，改用场景移动",
+                    _ when leg != null => "当前路线不可用，重新规划 · " + name,
                     Route.Station => "固定传送阵不可用，改用普通寻路",
                     _ => "跳过无法寻路的地图 · " + name
                 },
-                (s, _) => s.TravelPageId == 0, _ =>
-                {
-                    if (failed == Route.Station) route = Route.Walk;
-                    else SkipDestination(name);
-                });
+                (s, _) => s.TravelPageId == 0, _ => Fallback(failed, name));
+
+        private void Fallback(Route failed, string name)
+        {
+            if (failed == Route.Gate) route = Route.Direction;
+            else if (leg != null) RejectLeg();
+            else if (failed == Route.Station) route = Route.Walk;
+            else SkipDestination(name);
+        }
+
+        private void RejectLeg()
+        {
+            if (leg is { } failed) blocked.Add(failed);
+            traversed.Clear();
+            leg = null;
+            destination = 0;
+            ResetObservations();
+        }
 
         private void SkipDestination(string name)
         {
