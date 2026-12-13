@@ -30,7 +30,6 @@
         <CheckBox x:Name="EquipmentUrSuperiorInput" Grid.Row="4" Grid.Column="3" IsChecked="{Binding IncludeUrSuperior}" AutomationProperties.Name="UR 顶级" />
         <CheckBox x:Name="EquipmentUrLegendaryInput" Grid.Row="4" Grid.Column="4" IsChecked="{Binding IncludeUrLegendary}" AutomationProperties.Name="UR 传说" />
       </Grid>
-      <TextBlock Text="仅补齐勾选的品质；制造仍可能随机产出其他品质。" Classes="caption" TextWrapping="Wrap" />
     </StackPanel>
     <TextBlock Grid.Row="2" Text="制造顺序" VerticalAlignment="Center" />
     <ComboBox Grid.Row="2" Grid.Column="1" SelectedIndex="{Binding OrderIndex}" HorizontalAlignment="Stretch">

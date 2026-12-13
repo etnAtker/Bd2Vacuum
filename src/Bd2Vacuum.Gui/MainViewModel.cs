@@ -65,8 +65,8 @@ public sealed class MainViewModel : ObservableObject
     public string RawState { get => rawState; private set => Set(ref rawState, value); }
     public string PacketText { get => packetText; private set => Set(ref packetText, value); }
     public string LogPath { get => logPath; private set => Set(ref logPath, value); }
-    public string LogStatus => !settings.WriteTrafficLog ? "通信日志落盘已关闭，仅保留内存历史" :
-        journal == null ? "通信日志落盘已开启，连接后开始记录" : LogPath;
+    public string LogStatus => !settings.WriteTrafficLog ? "日志落盘已关闭" :
+        journal == null ? "日志落盘已开启" : LogPath;
     public bool CanOpenLogs => Directory.Exists(sessionDirectory);
     public bool Connected { get => connected; private set { Set(ref connected, value); if (!value) LoadedVersion = "未连接"; Notify(nameof(ConnectionStatus)); Notify(nameof(CanConnect)); Notify(nameof(CanStart)); Notify(nameof(CanTest)); } }
     public bool CanConnect => !Connected && !IsRunning;
@@ -196,7 +196,7 @@ public sealed class MainViewModel : ObservableObject
         updated.Save(settingsFile); settings = updated;
         UpdateTrafficLog(client?.Connected == true);
         if (!IsRunning) UpdateEquipmentPanelSettings();
-        SettingsFeedback = "配置已保存；日志设置立即生效，任务参数下次开始执行时生效";
+        SettingsFeedback = "配置已保存";
         return Task.CompletedTask;
     }
     private void UpdateEquipmentPanelSettings()
