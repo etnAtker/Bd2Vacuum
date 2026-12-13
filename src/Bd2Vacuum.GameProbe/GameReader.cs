@@ -49,15 +49,29 @@ internal sealed partial class GameReader
             targetIds = targetIds.Concat(RecipeSlots().Select(slot => "craft.recipe:" +
                 ((ὧὭὤὮὩὬὦὨὭὤὤ)slot.ὡὬὮὯὢὭὥὣὡὨὫ).ὮὬὨὮὡὠὦὥὡὨὣ));
         foreach (var id in targetIds.Distinct())
-        {
-            var target = Resolve(id);
-            if (target == null || !target.activeInHierarchy) continue;
-            var point = Point(id, target);
-            state.Ui[id] = point == null ? new UiTarget { Clickable = false } :
-                new UiTarget { X = point.Value.x, Y = Screen.height - point.Value.y,
-                    Clickable = !state.Loading && Ready(id, target, point.Value) };
-        }
+            ObserveTarget(state, id, Resolve(id));
         return state;
+    }
+
+    private void ObserveTarget(Observation state, string id, GameObject? target)
+    {
+        if (target == null || !target.activeInHierarchy) return;
+        var point = Point(id, target);
+        var ui = new UiTarget();
+        state.Ui[id] = ui;
+        if (point == null) return;
+        ui.X = point.Value.x;
+        ui.Y = Screen.height - point.Value.y;
+        if (UiTarget.IsScrollArea(id))
+        {
+            // 列表坐标始终是视口中心，拖动起点单独查找。保留旧桌面端的可操作标记。
+            ui.Clickable = !state.Loading && FindDragStart(id, target, Vector2.zero, out _, out _);
+            ui.Draggable = ui.Clickable;
+            return;
+        }
+        ui.Clickable = !state.Loading && Ready(id, target, point.Value);
+        if (id.StartsWith("craft.recipe:", StringComparison.Ordinal))
+            ui.Draggable = ui.Clickable && DragReceiver(id, target, point.Value) != null;
     }
 
     private void Inventory()
@@ -118,11 +132,7 @@ internal sealed partial class GameReader
         // 奖励背景的几何中心被滚动列表占据，使用关闭提示区域作为落点。
         var anchor = id == "reward.close" ? Child(target, "Text - TouchInfo") :
             id == "craft.result.close" ? Child(target, "Text - TouchInfo") ?? target : target;
-        if (id == "craft.list")
-        {
-            var scroll = target.GetComponent<ScrollRect>();
-            if (scroll != null && scroll.viewport != null) anchor = scroll.viewport.gameObject;
-        }
+        if (UiTarget.IsScrollArea(id)) anchor = GameObjectOf(Viewport(target));
         if (anchor == null) return null;
         var rect = anchor.transform as RectTransform;
         var canvas = anchor.GetComponentInParent<Canvas>();
@@ -131,9 +141,10 @@ internal sealed partial class GameReader
         return RectTransformUtility.WorldToScreenPoint(canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera, world);
     }
 
-    internal bool Ready(string id, GameObject target, Vector2 point, bool dragging = false)
+    internal bool Ready(string id, GameObject target, Vector2 point)
     {
-        if (IsBlocked() || !target.activeInHierarchy || point.x < 0 || point.y < 0 || point.x >= Screen.width || point.y >= Screen.height || EventSystem.current == null) return false;
+        if (id.StartsWith("map.slot:", StringComparison.Ordinal) || UiTarget.IsScrollArea(id)) return false;
+        if (IsBlocked() || !target.activeInHierarchy) return false;
         var selectable = target.GetComponent<Selectable>();
         if (selectable != null && !selectable.IsInteractable()) return false;
         var onOff = target.GetComponent<ButtonOnOffComponent>();
@@ -146,22 +157,27 @@ internal sealed partial class GameReader
         }
         var quick = Visible<QuicklyQuestUI>();
         if (id.StartsWith("quicklyQuest.", StringComparison.Ordinal) && quick != null && (bool)Field(quick, "ὮὠὦὥὯὫὯὪὭὯὯ")!) return false;
-        hits.Clear();
-        EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, hits);
-        if (hits.Count == 0 || !(hits[0].gameObject == target || hits[0].gameObject.transform.IsChildOf(target.transform))) return false;
-        if (dragging) return ExecuteEvents.GetEventHandler<IDragHandler>(hits[0].gameObject) != null;
-        if (id != "reward.close") return true;
-        var receiver = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
+        var hit = TopHit(point);
+        if (hit == null || !hit.transform.IsChildOf(target.transform)) return false;
+        if (id != "reward.close" && !id.StartsWith("map.", StringComparison.Ordinal)) return true;
+        var receiver = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hit);
         var expected = ExecuteEvents.GetEventHandler<IPointerClickHandler>(target);
         return expected != null && receiver == expected;
     }
 
-    internal string? Hit(Vector2 point)
+    private static bool OnScreen(Vector2 point) => point.x >= 0 && point.y >= 0 && point.x < Screen.width && point.y < Screen.height;
+
+    private GameObject? TopHit(Vector2 point)
     {
-        if (EventSystem.current == null) return null;
+        if (EventSystem.current == null || !OnScreen(point)) return null;
         hits.Clear();
         EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, hits);
-        return hits.Count == 0 ? null : Path(hits[0].gameObject.transform);
+        return hits.Count == 0 ? null : hits[0].gameObject;
+    }
+    internal string? Hit(Vector2 point)
+    {
+        var hit = TopHit(point);
+        return hit == null ? null : Path(hit.transform);
     }
     internal static string Path(Transform transform)
     {

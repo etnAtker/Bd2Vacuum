@@ -121,7 +121,7 @@ public sealed class EquipmentCollectionRoutine : IRoutine
                             "选择 " + name);
                     else if (observation.Ui.TryGetValue(target, out var slot) && observation.Ui.TryGetValue("craft.list", out var list))
                     {
-                        var grip = observation.Ui.Where(pair => pair.Key.StartsWith("craft.recipe:", StringComparison.Ordinal) && pair.Value.Clickable)
+                        var grip = observation.Ui.Where(pair => pair.Key.StartsWith("craft.recipe:", StringComparison.Ordinal) && pair.Value.CanDrag())
                             .OrderBy(pair => Math.Abs(pair.Value.Y - list.Y) + Math.Abs(pair.Value.X - list.X)).FirstOrDefault();
                         if (grip.Value == null) { ResetObservations(); return null; }
                         var y = slot.Y;
@@ -132,7 +132,8 @@ public sealed class EquipmentCollectionRoutine : IRoutine
                     }
                 }
             }
-            if (next == null || !RoutineMachine.CanClick(next.Command.Target!, observation)) { ResetObservations(); return null; }
+            if (next == null || !(next.Command.Kind == "drag" ? RoutineMachine.CanDrag(next.Command.Target!, observation) :
+                RoutineMachine.CanClick(next.Command.Target!, observation))) { ResetObservations(); return null; }
             SetStatus("running", next.Message);
             if (!Stable(next.Key, true)) return null;
             pending = next; inFlight = true; pendingSince = now; ResetObservations();

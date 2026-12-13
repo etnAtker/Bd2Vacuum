@@ -279,7 +279,12 @@ public sealed class MainViewModel : ObservableObject
         RawState = Pretty(JsonSerializer.Serialize(state, WireJson.Default.Observation));
         var selection = SelectedTarget?.Id;
         Targets.Clear();
-        foreach (var pair in state.Ui) Targets.Add(new(pair.Key, pair.Value.Clickable ? "可点击" : "被遮挡或禁用", $"{pair.Value.X:0}, {pair.Value.Y:0}", pair.Value.Clickable));
+        foreach (var (id, ui) in state.Ui)
+        {
+            var scroll = UiTarget.IsScrollArea(id);
+            var label = scroll ? (ui.CanDrag() ? "可拖动" : "不可拖动") : ui.Clickable ? "可点击" : "被遮挡或禁用";
+            Targets.Add(new(id, label, $"{ui.X:0}, {ui.Y:0}", !scroll && ui.Clickable));
+        }
         SelectedTarget = Targets.FirstOrDefault(target => target.Id == selection);
     }
     public async Task StartAsync()
@@ -310,6 +315,8 @@ public sealed class MainViewModel : ObservableObject
     {
         if (!CanTest || client?.Latest is not { } state) throw new InvalidOperationException("连接探针并停止任务后才能测试输入");
         if (client.StateAgeMs > 1500) throw new InvalidOperationException("观测已超时");
+        if (command.Kind == "click" && command.Target != null && UiTarget.IsScrollArea(command.Target))
+            throw new InvalidOperationException("该区域仅用于拖动，请选择具体的列表项进行点击测试");
         IsRunning = true;
         try
         {

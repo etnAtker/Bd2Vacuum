@@ -103,7 +103,9 @@ public sealed class RoutineMachine : IRoutineSession
     public void Fail(string message) { actionInFlight = false; Status = new(current.Id, "faulted", message); }
     public void Stop() => Status = new(current.Id, "stopped", "已停止");
     public static bool CanClick(string target, Observation observation) => !observation.Loading && !observation.Blocked &&
-        observation.Ui.TryGetValue(target, out var ui) && ui.Clickable;
+        !UiTarget.IsScrollArea(target) && observation.Ui.TryGetValue(target, out var ui) && ui.Clickable;
+    public static bool CanDrag(string target, Observation observation) => !observation.Loading && !observation.Blocked &&
+        observation.Ui.TryGetValue(target, out var ui) && ui.CanDrag();
     public static bool Absent(string target, Observation observation) => !observation.Loading && !observation.Blocked &&
         !observation.Ui.ContainsKey(target);
     private bool Satisfied(Func<Observation, bool>? condition, Observation observation)

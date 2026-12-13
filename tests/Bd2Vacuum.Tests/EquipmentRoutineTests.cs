@@ -86,6 +86,10 @@ internal static class EquipmentRoutineTests
             state.Ui["craft.recipe:2"] = new() { Clickable = true, Y = 400 };
             session = New(state);
             Assert(Tick(session, state) is { Kind: "drag", Target: "craft.recipe:2", DragY: -300 }, "未从可操作配方处向上拖动定位");
+            state.Ui["craft.recipe:2"].Draggable = false;
+            state.Ui["craft.recipe:3"] = new() { Clickable = true, Draggable = true, Y = 450 };
+            session = New(state);
+            Assert(Tick(session, state) is { Kind: "drag", Target: "craft.recipe:3" }, "从只能点击的配方尝试了拖动");
             state.Ui["craft.recipe:1"].Y = -100;
             session = New(state);
             Assert(Tick(session, state) is { Kind: "drag", DragY: 300 }, "未向下拖动定位上方配方");

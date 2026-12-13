@@ -25,10 +25,11 @@ internal sealed class UnityInput : IDisposable
     private Packet? pending;
     private Vector2 position;
     private Vector2 dragStart, dragEnd;
+    private GameObject? dragTarget, dragReceiver;
     private float dragSince;
     private float nextStep;
     private int phase;
-    private bool releaseObserved, clickInterrupted;
+    private bool releaseObserved, pointerInterrupted;
     private bool runInBackground;
     private InputSettings.BackgroundBehavior backgroundBehavior;
     public bool Active { get; private set; }
@@ -88,23 +89,37 @@ internal sealed class UnityInput : IDisposable
         if (!Active) throw new InvalidOperationException("请先取得输入控制");
         if (!MouseBound) throw new InvalidOperationException("UI 输入模块已变化，请重新开始任务");
         if (pending != null) throw new InvalidOperationException("上一条输入尚未完成");
+        dragTarget = dragReceiver = null;
         var command = packet.Command!;
         if (command.HoldMs < 30 || command.HoldMs > 2000) throw new ArgumentOutOfRangeException(nameof(command.HoldMs), "按住时间须在 30 至 2000 毫秒之间");
         if (command.Kind == "click" || command.Kind == "drag")
         {
-            if (command.Kind == "drag" && (float.IsNaN(command.DragY) || float.IsInfinity(command.DragY) ||
-                Math.Abs(command.DragY) < 40 || Math.Abs(command.DragY) > Screen.height / 3f))
-                throw new ArgumentOutOfRangeException(nameof(command.DragY), "拖动距离须至少 40 像素，且不超过画面高度的三分之一");
-            if (command.Width != Screen.width || command.Height != Screen.height) throw new InvalidOperationException("画面尺寸已变化，请使用新观测");
-            var target = reader.Resolve(command.Target!);
-            var point = target == null ? null : reader.Point(command.Target!, target);
-            if (target == null || point == null || !reader.Ready(command.Target!, target, point.Value, command.Kind == "drag"))
-            { result(packet.Id, false, "目标暂时不可点击，请等待新的观测", true); return; }
-            position = point.Value;
             if (command.Kind == "drag")
             {
-                dragStart = position; dragEnd = position - new Vector2(0, command.DragY);
-                if (dragEnd.y < 0 || dragEnd.y >= Screen.height) throw new InvalidOperationException("拖动终点超出画面");
+                var horizontal = command.DragX != 0;
+                var distance = Math.Abs(horizontal ? command.DragX : command.DragY);
+                if (horizontal && command.DragY != 0 || float.IsNaN(distance) || distance < 40 ||
+                    distance > (horizontal ? Screen.width : Screen.height) / 3f)
+                    throw new InvalidOperationException("拖动限单轴，距离须至少 40 像素且不超过对应画面尺寸的三分之一");
+                if (distance <= EventSystem.current.pixelDragThreshold + 1)
+                    throw new InvalidOperationException("拖动距离不足以触发当前界面的拖动事件");
+            }
+            if (command.Width != Screen.width || command.Height != Screen.height) throw new InvalidOperationException("画面尺寸已变化，请使用新观测");
+            var target = reader.Resolve(command.Target!);
+            if (command.Kind == "drag")
+            {
+                var delta = new Vector2(command.DragX, -command.DragY);
+                if (target == null || !reader.FindDragStart(command.Target!, target, delta, out position, out dragReceiver))
+                { result(packet.Id, false, "没有可用的拖动起点，请等待新的观测", true); return; }
+                dragTarget = target;
+                dragStart = position;
+                dragEnd = position + delta;
+            }
+            else
+            {
+                if (target == null || reader.Point(command.Target!, target) is not { } point || !reader.Ready(command.Target!, target, point))
+                { result(packet.Id, false, "目标暂时不可点击，请等待新的观测", true); return; }
+                position = point;
             }
             InputSystem.QueueStateEvent(mouse!, new MouseState { position = position });
         }
@@ -113,7 +128,7 @@ internal sealed class UnityInput : IDisposable
             _ = ParseKey(command.Key);
         }
         else throw new InvalidOperationException("未知输入动作：" + command.Kind);
-        pending = packet; phase = 0; releaseObserved = false; clickInterrupted = false;
+        pending = packet; phase = 0; releaseObserved = false; pointerInterrupted = false;
         nextStep = Time.realtimeSinceStartup + 0.08f;
     }
     public void Update()
@@ -127,23 +142,31 @@ internal sealed class UnityInput : IDisposable
             {
                 var target = reader.Resolve(command.Target!);
                 if (target == null || command.Width != Screen.width || command.Height != Screen.height ||
-                    !reader.Ready(command.Target!, target, position, command.Kind == "drag"))
+                    (command.Kind == "drag"
+                        ? target != dragTarget || dragReceiver == null || reader.DragReceiver(command.Target!, target, position) != dragReceiver
+                        : !reader.Ready(command.Target!, target, position)))
                 { var id = pending.Id; pending = null; result(id, false, "按下前目标已不可操作", true); return; }
                 InputSystem.QueueStateEvent(mouse!, new MouseState { position = position }.WithButton(MouseButton.Left));
             }
             else InputSystem.QueueStateEvent(keyboard!, new KeyboardState(ParseKey(command.Key)));
             phase = command.Kind == "drag" ? 3 : 1;
-            dragSince = Time.realtimeSinceStartup;
             nextStep = Time.realtimeSinceStartup + (command.Kind == "drag" ? 0.05f : command.HoldMs / 1000f);
         }
-        else if (phase == 3)
+        else if (phase is 3 or 4)
         {
             var target = reader.Resolve(command.Target!);
-            if (target == null || !target.activeInHierarchy || reader.IsBlocked() ||
+            if (target == null || target != dragTarget || !target.activeInHierarchy || reader.IsBlocked() ||
                 command.Width != Screen.width || command.Height != Screen.height)
             {
                 InputSystem.QueueStateEvent(mouse!, new MouseState { position = position });
                 var id = pending.Id; pending = null; result(id, false, "拖动期间目标或画面已变化", true); return;
+            }
+            if (phase == 3)
+            {
+                // ScrollRect 在 BeginDrag 时才记下起点。先单独越过阈值，避免低帧率下一步到终点却没有位移。
+                dragStart = Vector2.MoveTowards(dragStart, dragEnd, EventSystem.current.pixelDragThreshold + 1);
+                dragSince = Time.realtimeSinceStartup;
+                phase = 4;
             }
             var progress = Mathf.Clamp01((Time.realtimeSinceStartup - dragSince) / 0.3f);
             position = Vector2.Lerp(dragStart, dragEnd, progress);
@@ -166,9 +189,12 @@ internal sealed class UnityInput : IDisposable
         else
         {
             var id = pending.Id; pending = null;
-            if (command.Kind != "click") result(id, true, null, false);
-            else if (!releaseObserved) result(id, false, "UI 未处理鼠标抬起，无法确认点击", false);
-            else result(id, !clickInterrupted, clickInterrupted ? "抬起时的点击接收者已变化或点击已取消" : null, clickInterrupted);
+            dragTarget = dragReceiver = null;
+            if (command.Kind == "key") result(id, true, null, false);
+            else if (!releaseObserved) result(id, false, "UI 未处理鼠标抬起，无法确认输入", false);
+            else if (pointerInterrupted) result(id, false, command.Kind == "drag" ?
+                "UI 未向预期目标分发拖动" : "抬起时的点击接收者已变化或点击已取消", true);
+            else result(id, true, null, false);
         }
     }
     private static Key ParseKey(string? key) => key switch
@@ -187,14 +213,20 @@ internal sealed class UnityInput : IDisposable
     }
     private void ObserveRelease(PointerInputModule.MouseButtonEventData data)
     {
-        if (pending?.Command?.Kind != "click" || data.buttonData.button != PointerEventData.InputButton.Left || !data.ReleasedThisFrame()) return;
+        if (pending?.Command?.Kind is not ("click" or "drag") || data.buttonData.button != PointerEventData.InputButton.Left || !data.ReleasedThisFrame()) return;
         var pointer = data.buttonData;
-        var hit = pointer.pointerCurrentRaycast.gameObject;
-        var receiver = hit == null ? null : ExecuteEvents.GetEventHandler<IPointerClickHandler>(hit);
         releaseObserved = true;
-        // 与原 UI 模块分发点击的条件一致；这里只观测，不调用业务回调。
-        clickInterrupted = pointer.pointerClick == null || receiver != pointer.pointerClick || !pointer.eligibleForClick;
-        record(new InputRecord { Source = "automation", Kind = clickInterrupted ? "click-interrupted" : "ui-click",
+        // 拖动按按下时捕获的接收者分发，移动后光标下的条目通常已经变化。
+        var dragging = pending.Command.Kind == "drag";
+        var hit = dragging ? pointer.pointerDrag : pointer.pointerCurrentRaycast.gameObject;
+        if (dragging) pointerInterrupted = !pointer.dragging || hit == null || hit != dragReceiver;
+        else
+        {
+            var receiver = hit == null ? null : ExecuteEvents.GetEventHandler<IPointerClickHandler>(hit);
+            pointerInterrupted = pointer.pointerClick == null || receiver != pointer.pointerClick || !pointer.eligibleForClick;
+        }
+        var kind = dragging ? "drag" : "click";
+        record(new InputRecord { Source = "automation", Kind = pointerInterrupted ? kind + "-interrupted" : "ui-" + kind,
             Target = hit == null ? null : GameReader.Path(hit.transform), CommandId = pending.Id,
             X = pointer.position.x, Y = Screen.height - pointer.position.y });
     }
@@ -229,6 +261,7 @@ internal sealed class UnityInput : IDisposable
     }
     public void Release()
     {
+        dragTarget = dragReceiver = null;
         if (pending != null) { result(pending.Id, false, "输入已释放", false); pending = null; }
         if (!Active) return;
         if (mouse != null) { InputSystem.ResetDevice(mouse); InputSystem.DisableDevice(mouse); }

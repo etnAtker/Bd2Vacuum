@@ -145,6 +145,10 @@ public sealed class EquipmentCraftMaterial
 public sealed class UiTarget
 {
     public bool Clickable { get; set; }
+    // 旧探针用 Clickable 表示列表可拖动，配方则从可点击的条目起拖。
+    public bool? Draggable { get; set; }
+    public static bool IsScrollArea(string id) => id is "map.packs.list" or "map.packs.tabs" or "map.skills.list" or "craft.list";
+    public bool CanDrag() => Draggable ?? Clickable;
     // Unity 渲染区域物理像素，左上原点。输入端转换为 Unity 左下原点。
     public float X { get; set; }
     public float Y { get; set; }
@@ -155,6 +159,7 @@ public sealed class InputCommand
     public string Kind { get; set; } = "";
     public string? Target { get; set; }
     public string? Key { get; set; }
+    public float DragX { get; set; }
     public float DragY { get; set; }
     public int HoldMs { get; set; } = 150;
     public int Width { get; set; }
