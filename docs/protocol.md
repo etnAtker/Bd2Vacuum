@@ -58,7 +58,7 @@
 | `maps[].moveSpeed`、`maps[].waypointPosition`、`maps[].waypointPath` | 移动速度、已激活阵点的位置和当前场景中通往该阵点的路径。阵点和出口路径均包含长度 `length` 与指向下一拐点的 `deltaX`、`deltaZ`。无法计算完整路径时留空 |
 | `directionKeys` | 接管期间游戏的移动动作是否绑定虚拟键盘的 W、A、S、D |
 | `activeBoxes`、`activeSummon`、`activeOverwhelm` | 当前场景已经显形的资源和实际激活目标数 |
-| `skills`、`catalyst`、`researchActive` | 角色天赋列表、天赋药库存和探查效果。天赋行包含 `characterId`、`groupId`、`kind`、`name`、`available`、`level`、`cost`、`used` 和 `limit` |
+| `skills`、`catalyst`、`researchActive` | 角色天赋列表、天赋药库存和探查效果。天赋行包含 `characterId`、`groupId`、`kind`、`name`、`available`、`level`、`exp`、`needExp`、`cost`、`used` 和 `limit` |
 | `skillsOpen`、`listedCharacters`、`skillsHorizontal` | 自用天赋菜单、角色顺序及滚动方向 |
 | `packTab`、`listedPacks`、`packsHorizontal` | 当前章节分类、章节列表及滚动方向。分类 -1 表示未打开，1 为每周奖励 |
 | `travelPageId`、`travelMapIds`、`navigating` | 当前预览地图、可翻页地图及寻路状态。预览页变化不能确认角色已到达 |
@@ -69,6 +69,8 @@
 `packs` 用于决定有哪些章节可排入本轮，`listedPacks` 用于定位游戏当前分类中的条目。两者都使用内部 ID。`displayNumber` 只用于显示。周汇总未知时允许进章核对，余量为零时跳过相应目标。
 
 `skills[].kind` 中，3 表示制伏，4 表示吸取，6 表示探查，20 表示召集。统计每日次数时，先按技能类型筛选，再按 `groupId` 分组。每组剩余次数取组内最大 `limit` 减去最大 `used`，最低为零。只在吸取总上限大于零、各组剩余均为零时判定吸取耗尽。
+
+`skills[].level` 表示天赋等阶。制伏、吸取和召集的 `exp` 为本阶已积累的经验，可超过本阶升阶所需的 `needExp`。当 `exp < needExp` 时，本阶经验未满。临时角色、满阶天赋和探查的这两个经验字段均为 0。
 
 ### 主线进度与页面状态
 

@@ -243,6 +243,8 @@ public sealed class MapTalent
     public int Kind { get; set; }
     public string Name { get; set; } = "";
     public int Level { get; set; }
+    public int Exp { get; set; }
+    public int NeedExp { get; set; }
     public int Used { get; set; }
     public int Limit { get; set; }
     public int Cost { get; set; }

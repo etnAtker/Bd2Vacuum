@@ -52,10 +52,15 @@ public sealed class MapResourcePlanner(MapResourceState state, bool continueOver
         return (remaining, total);
     }
 
-    public static MapTalent? Select(MapResourceState state, int kind) =>
-        state.Skills.Where(s => s.Kind == kind && s.Available && s.Cost <= state.Catalyst &&
-            (kind == Research || s.Used < s.Limit))
-            .OrderByDescending(s => s.Level).ThenBy(s => s.CharacterId).FirstOrDefault();
+    public static MapTalent? Select(MapResourceState state, int kind, int reservedCost = 0)
+    {
+        var candidates = state.Skills.Where(s => s.Kind == kind && s.Available &&
+            (long)s.Cost + reservedCost <= state.Catalyst && (kind == Research || s.Used < s.Limit));
+        var ordered = kind is Overwhelm or Absorb or Summon
+            ? candidates.OrderBy(s => s.Level).ThenBy(s => s.Exp >= s.NeedExp).ThenByDescending(s => s.Exp)
+            : candidates.OrderByDescending(s => s.Level);
+        return ordered.ThenBy(s => s.CharacterId).FirstOrDefault();
+    }
 
     // 进章后角色禁用状态可能改变。只为吸取和制伏进章，汇总未知时保留核对机会。
     public bool MayCollect(MapResourcePack pack)
@@ -72,10 +77,13 @@ public sealed class MapResourcePlanner(MapResourceState state, bool continueOver
         bool here = row.MapId == state.MapId;
         if ((here ? state.ActiveOverwhelm > 0 : row.Overwhelm != 0) && Select(state, Overwhelm) is { } overwhelm)
             return overwhelm;
-        if (row.Normal + row.Hidden > 0 && Select(state, Absorb) is { } absorb)
+        if (row.Normal + row.Hidden > 0)
         {
-            if (state.ResearchActive) return absorb;
-            if (Select(state, Research) is { } research && state.Catalyst >= (long)research.Cost + absorb.Cost)
+            if (state.ResearchActive)
+            {
+                if (Select(state, Absorb) is { } absorb) return absorb;
+            }
+            else if (Select(state, Research) is { } research && Select(state, Absorb, research.Cost) != null)
                 return research;
         }
         // 只为已确认的奖励怪跨图。抵达后以实际激活的目标为准。

@@ -2,7 +2,7 @@
 
 [游戏版本适配 SOP](probe-adaptation.md) · [观测协议](protocol.md) · [开发指南](development.md)
 
-适用客户端为 **1217**，探针 **0.5.1**，`Assembly-CSharp.dll` 的 MVID 为 `0a9e6471-5c6c-4d02-a085-17b591f519cc`。本文覆盖探针源码直接使用的 **183 个不同混淆名称**，其中 27 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调。
+适用客户端为 **1217**，探针 **0.5.2**，`Assembly-CSharp.dll` 的 MVID 为 `0a9e6471-5c6c-4d02-a085-17b591f519cc`。本文覆盖探针源码直接使用的 **184 个不同混淆名称**，其中 27 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调。
 
 ## 查阅与维护
 
@@ -193,7 +193,8 @@
 | `ὦὣὨὬὯὭὭὦὧὢὡ` | `TalentSkillManager` | 静态属性 `TalentSkillManager` | 当前天赋技能管理器实例 | `ReadTalents` |
 | `ὢὣὨὫὤὪὩὦὧὮὦ` | 全局 | 枚举 | 天赋类别，别名 `TalentKind`。数值传给桌面端，需与 `MapResourcePlanner` 一致 | `ReadTalents` |
 | `ὬὬὤὠὫὬὦὤὪὡὯ` | 全局 | 类 | 技能使用记录，别名 `TalentUsage` | `ReadTalents` |
-| `ὬὤὨὡὡὫὠὣὧὤὠ` | `ὬὥὥὫὢὣὮὢὡὨὭ` | 方法 | 按角色库存索引查 `CharDBInfo` 的只读字典，用其值取得角色 ID 和技能等级 | `ReadTalents` |
+| `ὬὤὨὡὡὫὠὣὧὤὠ` | `ὬὥὥὫὢὣὮὢὡὨὭ` | 方法 | 按角色库存索引查 `Proto.Net.CharDBInfo` 的只读字典，从角色记录读取 ID、天赋等阶 `TalentLevel` 和累计经验 `TalentExp` | `ReadTalents` |
+| `ὡὩὪὪὫὭὪὫὯὧὡ` | `ὧὣὭὧὥὪὣὬὡὪὧ` | 静态方法 | 按 `CharTable.TalentId` 查 `List<TalentGrowthTable>`。从累计经验中扣除 `Id` 小于当前等阶的各行 `NeedExp`，以当前等阶行的 `NeedExp` 作为本阶升阶所需经验 | `ReadTalentExperience` |
 | `ὣὮὨὨὣὥὢὪὡὯὧ` | `QuickMenuUI` | 属性 `bool` | 菜单协程正在等待镜头移动或布置交互菜单，期间暂停操作 | `ReadTalents` |
 | `ὭὤὡὧὡὩὦὨὧὣὪ` | `QuickMenuUI` | 属性 `bool` | 技能流程锁定菜单的标志。`SpellControl` 分支置真，菜单重置时清除 | `ReadTalents` |
 | `ὪὬὣὥὢὣὡὤὥὧὠ` | TalentSkills 元素 | 字段 `long` | 天赋列表项绑定的角色库存索引，用来查角色记录 | `ReadTalents` |

@@ -167,7 +167,7 @@ $checkDirectory = Join-Path 'artifacts/agent' ('gui-check-' + [guid]::NewGuid().
 |---|---|
 | [GameReader.MapResource](../src/Bd2Vacuum.GameProbe/GameReader.MapResource.cs) | 遍历游戏章节表，过滤隐藏、未开放及不在有效期的活动章节，保留主线、大师、角色和活动章节。读取周奖励缓存和当前分类绑定的条目顺序 |
 | [GameReader.MapObjects](../src/Bd2Vacuum.GameProbe/GameReader.MapObjects.cs) | 按章缓存地图布置和狩猎场标记，每次观测重新核对已取记录、刷新时间和场景对象 |
-| [GameReader.MapTalents](../src/Bd2Vacuum.GameProbe/GameReader.MapTalents.cs) | 读取角色、技能组、可用性、次数、探查效果及自用天赋菜单 |
+| [GameReader.MapTalents](../src/Bd2Vacuum.GameProbe/GameReader.MapTalents.cs) | 读取角色、技能组、天赋等阶与经验、可用性、次数、探查效果及自用天赋菜单 |
 | [GameReader.MapTravel](../src/Bd2Vacuum.GameProbe/GameReader.MapTravel.cs) | 区分角色位置、地图预览页和移动弹窗目的地，定位狩猎图出口和固定传送阵 |
 | [GameReader.MapRoutes](../src/Bd2Vacuum.GameProbe/GameReader.MapRoutes.cs) | 按任务条件解析有向出口，核对场景出口和传送阵，测量导航路径 |
 
@@ -176,6 +176,10 @@ $checkDirectory = Join-Path 'artifacts/agent' ('gui-check-' + [guid]::NewGuid().
 ### 章节和技能调度
 
 桌面端由 [MapResourcePlanner](../src/Bd2Vacuum.Core/MapResourcePlanner.cs) 按每次观测核算次数、检查资源并选择天赋。[MapResourceRoutine](../src/Bd2Vacuum.Core/MapResourceRoutine.cs) 创建会话时固定已启用章节的顺序和跨章制伏开关。看板和执行逻辑共用判定。吸取总上限大于零且各组剩余次数均为零时，默认在本章处理完毕后停止切章。本章的路线规划和技能选择始终按各自剩余次数判断。临时禁用、天赋药不足或未读取到吸取天赋时，不据此判断次数耗尽。
+
+制伏、吸取和召集按天赋类型筛选可用、次数未耗尽且天赋药足够的角色，依次按等阶升序、本阶经验未满优先、本阶经验降序、角色 ID 升序选人。探针从累计经验 `TalentExp` 中扣除较低各阶的 `NeedExp`，保留本阶溢出的经验。桌面端以 `Exp < NeedExp` 判定本阶经验未满。临时角色和满阶角色没有可增长的本阶经验条，仍可参与选人。
+
+探查按等阶降序、角色 ID 升序选人。需要探查时，先预留所选探查角色的天赋药，确认余量够至少一名角色吸取，才施放探查。探查生效后按最新观测选择吸取角色。
 
 仅本轮保留已检查地图和未到达统计。消耗类动作等待新观测，探查需生效，其他收取需同时看到同组使用次数增加、对应目标减少和结算结束。章节筛选只考虑吸取及制伏。本章的其他地图仅在 `Summon > 0` 且召集可用时才因奖励怪加入路线。同图多只奖励怪按一次召集规划。已确认有奖励怪而场景尚未激活、没有其他天赋可先执行时，最多等待 1 秒且不超过确认超时的一半。施放仍要求 `ActiveSummon > 0`。
 

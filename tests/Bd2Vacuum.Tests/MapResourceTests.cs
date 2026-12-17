@@ -16,6 +16,78 @@ internal static class MapResourceTests
             s.Map.ActiveSummon = 1;
             Assert(new MapResourcePlanner(s.Map).NextSkill(s.Map.Maps[0])?.Kind == Summon, "本图可召集时未选择召集");
         });
+        check("制伏、吸取、召集优先低阶，同阶优先本阶经验未满且经验高的角色", () =>
+        {
+            foreach (var kind in new[] { Overwhelm, Absorb, Summon })
+            {
+                var s = new Scene();
+                s.Map.Skills = [
+                    Skill(kind, characterId: 10, level: 3, exp: 90),
+                    Skill(kind, characterId: 11, level: 2, exp: 100),
+                    Skill(kind, characterId: 12, level: 2, exp: 120),
+                    Skill(kind, characterId: 20, level: 2, exp: 50),
+                    Skill(kind, characterId: 40, level: 2, exp: 80),
+                    Skill(kind, characterId: 30, level: 2, exp: 80)
+                ];
+                s.Map.ResearchActive = true;
+                s.Map.ActiveBoxes = s.Map.ActiveOverwhelm = s.Map.ActiveSummon = 1;
+                s.Start();
+                s.Expect("map.skills");
+                s.Map.SkillsOpen = true;
+                s.Map.ListedCharacters = s.Map.Skills.Select(t => t.CharacterId).ToArray();
+                s.Show(s.Map.ListedCharacters.Select(id => "map.skill:" + id).ToArray());
+                s.Wait(); s.Expect("map.skill:30");
+            }
+        });
+        check("按各自等阶的经验上限选人，低阶全满时仍优先低阶", () =>
+        {
+            var s = new Scene();
+            var first = Skill(Absorb, characterId: 1, level: 2, exp: 90);
+            var second = Skill(Absorb, characterId: 2, level: 2, exp: 110, needExp: 120);
+            var high = Skill(Absorb, characterId: 3, level: 3, exp: 99);
+            s.Map.Skills = [first, second, high];
+            Assert(Select(s.Map, Absorb) == second, "未使用角色自身的本阶经验上限");
+            second.Exp = second.NeedExp;
+            Assert(Select(s.Map, Absorb) == first, "本阶经验刚满时未改选同阶未满角色");
+            first.Exp = first.NeedExp;
+            Assert(Select(s.Map, Absorb)?.Level == 2, "低阶全满时跳过了可用的低阶角色");
+            s.Map.Skills = [Skill(Absorb, level: 5, needExp: 0)];
+            Assert(Select(s.Map, Absorb) != null, "只有满阶角色时无法使用天赋");
+        });
+        check("低阶角色受限、次数耗尽或天赋药不足时选择可用角色", () =>
+        {
+            var s = new Scene();
+            var low = Skill(Overwhelm, characterId: 1, level: 1);
+            var high = Skill(Overwhelm, characterId: 2, level: 2);
+            s.Map.Skills = [low, high];
+            low.Available = false;
+            Assert(Select(s.Map, Overwhelm) == high, "选择了不可用的低阶角色");
+            low.Available = true;
+            low.Used = high.Used = low.Limit = 1;
+            Assert(Select(s.Map, Overwhelm) == high, "同组低阶角色已达上限仍被选择");
+            low.Limit = 2;
+            low.Cost = 11;
+            Assert(Select(s.Map, Overwhelm) == high, "未排除天赋药不足的低阶角色");
+        });
+        check("探查优先高阶且同阶按角色编号，吸取按探查后的天赋药选人", () =>
+        {
+            var s = new Scene();
+            var low = Skill(Absorb, characterId: 40, level: 1);
+            low.Cost = 2;
+            s.Map.Skills = [
+                Skill(Research, characterId: 10, level: 1, exp: 90),
+                Skill(Research, characterId: 30, level: 2, exp: 80),
+                Skill(Research, characterId: 20, level: 2, exp: 50),
+                low, Skill(Absorb, characterId: 50, level: 2)
+            ];
+            s.Map.Catalyst = 2;
+            s.Start();
+            s.Cast(20);
+            s.Map.ResearchActive = true;
+            s.Map.ActiveBoxes = 1;
+            s.Map.Catalyst--;
+            s.Wait(); s.Cast(50);
+        });
         check("章节排序禁用与启动时重新规划", () =>
         {
             var s = new Scene();
@@ -1050,8 +1122,12 @@ internal static class MapResourceTests
         s.Wait();
         return s;
     }
-    private static MapTalent Skill(int kind, int used = 0, int limit = 2) => new()
-        { Kind = kind, GroupId = kind, CharacterId = kind, Cost = 1, Used = used, Limit = limit, Available = true };
+    private static MapTalent Skill(int kind, int used = 0, int limit = 2, int? characterId = null,
+        int level = 0, int exp = 0, int needExp = 100) => new()
+    {
+        Kind = kind, GroupId = kind, CharacterId = characterId ?? kind, Level = level, Exp = exp, NeedExp = needExp,
+        Cost = 1, Used = used, Limit = limit, Available = true
+    };
 
     private static Scene Travel(bool stations = false)
     {
@@ -1109,13 +1185,13 @@ internal static class MapResourceTests
             Session.ActionCompleted(Observation.Sequence, interrupted);
             return command!;
         }
-        public void Cast(int kind, bool interrupted = false)
+        public void Cast(int characterId, bool interrupted = false)
         {
             Expect("map.skills");
             Map.SkillsOpen = true;
-            Map.ListedCharacters = [kind];
-            Show("map.skill:" + kind);
-            Wait(); Expect("map.skill:" + kind, interrupted);
+            Map.ListedCharacters = [characterId];
+            Show("map.skill:" + characterId);
+            Wait(); Expect("map.skill:" + characterId, interrupted);
             Map.SkillsOpen = false;
             Show("map.skills");
         }

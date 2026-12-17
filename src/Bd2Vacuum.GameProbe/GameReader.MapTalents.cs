@@ -30,6 +30,20 @@ internal sealed partial class GameReader
     private static bool IsMapTalent(TalentKind kind) => kind is TalentKind.FieldRewardResearch or
         TalentKind.FieldRewardAbsorb or TalentKind.FieldMonsterSummon or TalentKind.Overwhelm;
 
+    // TalentExp 是累计值。快捷菜单用扣除较低等阶所需经验后的余额判断本阶是否已满。
+    private static (int Exp, int NeedExp) ReadTalentExperience(int talentId, CharDBInfo character)
+    {
+        var level = character.TalentLevel;
+        var exp = character.TalentExp;
+        int? needExp = null;
+        foreach (var growth in TalentData.ὡὩὪὪὫὭὪὫὯὧὡ(talentId))
+        {
+            if (growth.Id == level) needExp = growth.NeedExp;
+            else if (level > 1 && growth.Id < level) exp -= growth.NeedExp;
+        }
+        return (exp, needExp ?? throw new InvalidOperationException($"缺少天赋 {talentId} 第 {level} 阶的成长数据"));
+    }
+
     // 快捷菜单也用于 NPC 互动和快捷栏编辑，这些页面不能作为技能施放入口。
     private static bool IsSelfTalentMenu(QuickMenuUI menu) => menu.ὡὧὬὮὤὥὣὨὭὫὨ &&
         !menu.ὢὩὭὥὢὫὠὬὡὥὣ && menu.ὦὢὭὮὢὪὤὯὠὧὡ == null && menu.ὮὨὪὩὡὧὮὩὤὧὧ == null;
@@ -68,7 +82,7 @@ internal sealed partial class GameReader
         var skills = new List<MapTalent>();
         foreach (var character in characters.Values)
         {
-            // 仅缓存静态行。临时角色的章节限制、技能等级和使用次数均按当前观测读取。
+            // 仅缓存静态行。临时角色的章节限制、天赋等阶、经验和使用次数均按当前观测读取。
             if (!mapTalentRows.TryGetValue(character.Id, out var rows))
             {
                 var definition = ὫὡὩὤὭὠὦὯὦὤὠ.ὩὠὩὢὫὠὡὠὥὨὦ(character.Id);
@@ -83,6 +97,8 @@ internal sealed partial class GameReader
             if (skill == null || skill.TargetType != (int)Define_TalentSkillTargetType.TstSelf) continue;
             var kind = (TalentKind)skill.ClassType;
             var limited = kind is TalentKind.FieldRewardAbsorb or TalentKind.FieldMonsterSummon or TalentKind.Overwhelm;
+            var (exp, needExp) = limited && row.Type != 1 && character.TalentLevel < talent.MaxLevel
+                ? ReadTalentExperience(row.TalentId, character) : (0, 0);
             var until = kind == TalentKind.FieldRewardResearch ? TalentUsage.ὢὮὦὩὭὬὤὦὡὫὬ(skill.GroupId) : 0L;
             var available = character.Hp > 0 && !ὫὡὩὤὭὠὦὯὦὤὠ.ὭὣὪὥὢὥὣὪὪὪὯ(character) &&
                 !talent.BanPackId.Contains(pack.ὦὫὦὤὫὦὪὥὮὤὭ.Id) &&
@@ -93,7 +109,8 @@ internal sealed partial class GameReader
             skills.Add(new MapTalent
             {
                 CharacterId = character.Id, GroupId = skill.GroupId, Kind = skill.ClassType,
-                Name = row.CharNameTextId > 0 ? ὦὠὢὥὥὣὪὫὡὡὮ.ὬὯὯὥὠὬὠὠὢὠὬ(row.CharNameTextId) : "", Level = character.TalentLevel,
+                Name = row.CharNameTextId > 0 ? ὦὠὢὥὥὣὪὫὡὡὮ.ὬὯὯὥὠὬὠὠὢὠὬ(row.CharNameTextId) : "",
+                Level = character.TalentLevel, Exp = exp, NeedExp = needExp,
                 Used = limited ? TalentUsage.ὯὫὮὣὮὩὧὮὥὫὬ(skill.GroupId) : 0,
                 Limit = limited ? (int)skill.ValueList[0] : 0, Cost = skill.CatalystValue,
                 Available = available
