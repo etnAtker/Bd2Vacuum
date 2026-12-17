@@ -16,46 +16,46 @@ internal sealed partial class GameReader
     private MapResourceState? ReadMapResource()
     {
         var pack = Singleton<PackManager>.m_Instance;
-        var field = GameFieldManager.ὥὤὫὥὫὦὩὮὬὬὬ;
+        var field = GameFieldManager.ὦὣὨὬὯὭὭὦὧὢὡ;
         var timer = Singleton<TimerManager>.m_Instance;
-        var packId = pack.ὦὧὠὣὭὩὧὨὡὨὣ;
-        if (packId <= 0 || pack.ὯὪὡὭὤὫὯὥὫὧὪ?.Id != packId || ὩὣὦὮὡὬὦὮὦὭὢ.ὦὪὦὠὭὣὦὯὩὬὩ(packId) == null ||
-            timer == null || !timer.m_bInitialized || field == null || field.ὡὧὬὡὢὩὤὧὤὥὦ == null ||
-            field.ὡὧὬὡὢὩὤὧὤὥὦ.PackId != packId || field.ὨὢὧὩὧὥὣὯὮὣὭ == null) return null;
+        var packId = pack.ὧὡὨὣὮὪὧὧὩὪὫ;
+        if (packId <= 0 || pack.ὦὫὦὤὫὦὪὥὮὤὭ?.Id != packId || ὬὥὥὫὢὣὮὢὡὨὭ.ὧὢὠὡὩὯὥὤὣὭὭ(packId) == null ||
+            timer == null || !timer.m_bInitialized || field == null || field.ὬὩὤὦὧὬὥὤὨὭὦ == null ||
+            field.ὬὩὤὦὧὬὥὤὨὭὦ.PackId != packId || field.ὭὭὬὣὠὡὯὢὭὠὬ == null) return null;
         var now = MapServerMilliseconds(timer);
         if (now <= 0) return null;
         var state = new MapResourceState
         {
-            PackId = packId, MapId = field.ὡὧὬὡὢὩὤὧὤὥὦ.Id,
+            PackId = packId, MapId = field.ὬὩὤὦὧὬὥὤὨὭὦ.Id,
             FieldVisible = Visible<GameFieldDefaultUI>() != null,
-            SummaryReady = ὮὭὦὡὫὬὪὣὧὠὤ.ὡὥὢὥὨὭὮὩὫὯὬ
+            SummaryReady = ὯὢὯὤὨὣὢὬὪὦὭ.ὮὬὮὨὯὭὧὫὢὠὧ
         };
         var packs = new List<MapResourcePack>();
-        foreach (var row in ὣὡὣὦὢὧὠὩὩὮὨ.ὤὠὪὣὥὭὡὨὢὠὣ)
+        foreach (var row in ὧὡὬὦὥὯὢὬὧὮὠ.ὫὭὦὮὣὨὤὩὬὢὩ)
         {
-            if (row.PackHide == 1 || ὩὣὦὮὡὬὦὮὦὭὢ.ὦὪὦὠὭὣὦὯὩὬὩ(row.Id) == null) continue;
+            if (row.PackHide == 1 || ὬὥὥὫὢὣὮὢὡὨὭ.ὧὢὠὡὩὯὥὤὣὭὭ(row.Id) == null) continue;
             var tab = (Define_PackType)row.PackType switch
             {
-                Define_PackType.PackStory => PackListUI.ὩὮὨὡὯὢὩὯὩὪὡ.Story,
-                Define_PackType.PackMasterStory => PackListUI.ὩὮὨὡὯὢὩὯὩὪὡ.MasterStory,
-                Define_PackType.PackChar => PackListUI.ὩὮὨὡὯὢὩὯὩὪὡ.Character,
+                Define_PackType.PackStory => PackListUI.ὩὬὦὬὧὬὪὣὤὭὪ.Story,
+                Define_PackType.PackMasterStory => PackListUI.ὩὬὦὬὧὬὪὣὤὭὪ.MasterStory,
+                Define_PackType.PackChar => PackListUI.ὩὬὦὬὧὬὪὣὤὭὪ.Character,
                 // 游戏比较整秒截止时间。直接读活动日程，避免触发 TimerManager.Now 的校时回调。
                 Define_PackType.PackEvent when row.UseSchedule != 1 ||
-                    ὣὧὥὨὪὨὤὥὦὤὨ.ὬὪὩὥὩὪὠὣὢὥὣ(Define_EventType.EventPack, row.Id)?.EndDate / 1000 * 1000 >= now
-                    => PackListUI.ὩὮὨὡὯὢὩὯὩὪὡ.Event,
-                _ => PackListUI.ὩὮὨὡὯὢὩὯὩὪὡ.Recently
+                    ὫὯὥὧὡὢὠὯὤὢὤ.ὬὮὮὨὪὫὠὩὮὩὦ(Define_EventType.EventPack, row.Id)?.EndDate / 1000 * 1000 >= now
+                    => PackListUI.ὩὬὦὬὧὬὪὣὤὭὪ.Event,
+                _ => PackListUI.ὩὬὦὬὧὬὪὣὤὭὪ.Recently
             };
-            if (tab == PackListUI.ὩὮὨὡὯὢὩὯὩὪὡ.Recently) continue;
+            if (tab == PackListUI.ὩὬὦὬὧὬὪὣὤὭὪ.Recently) continue;
             var item = new MapResourcePack
             {
                 PackId = row.Id, DisplayNumber = row.PackDisplayNumber, Tab = (int)tab,
-                Name = row.PackNameTextId > 0 ? ὨὧὣὮὢὬὣὩὯὦὩ.ὩὠὢὩὣὡὡὢὭὯὪ(row.PackNameTextId) : ""
+                Name = row.PackNameTextId > 0 ? ὦὠὢὥὥὣὪὫὡὡὮ.ὬὯὯὥὠὬὠὠὢὠὬ(row.PackNameTextId) : ""
             };
             // 周奖励页的怪物汇总不等于可以召集的奖励怪数量。
-            if (state.SummaryReady && ὮὭὦὡὫὬὪὣὧὠὤ.ὯὩὩὢὦὥὠὯὩὪὭ(row.Id, out var summary))
+            if (state.SummaryReady && ὯὢὯὤὨὣὢὬὪὦὭ.ὦὨὦὬὣὦὣὠὥὩὣ(row.Id, out var summary))
             {
-                item.Boxes = summary.ὥὭὮὩὦὧὫὩὧὥὤ.ὨὦὦὮὧὠὠὣὧὠὧ;
-                item.Monsters = summary.ὨὬὦὤὪὡὦὣὨὩὦ.ὡὬὪὯὫὪὦὩὧὯὮ;
+                item.Boxes = summary.ὬὬὬὧὠὩὢὦὢὬὨ.ὠὭὨὮὪὥὤὩὫὣὨ;
+                item.Monsters = summary.ὮὥὣὦὢὨὯὬὤὫὫ.ὭὧὢὪὨὭὪὬὦὥὯ;
             }
             packs.Add(item);
         }
@@ -63,10 +63,10 @@ internal sealed partial class GameReader
         var list = Visible<PackListUI>();
         if (list != null)
         {
-            state.PackTab = (int)(PackListUI.ὩὮὨὡὯὢὩὯὩὪὡ)Field(list, "ὣὪὠὬὦὡὮὡὮὮὡ")!;
+            state.PackTab = (int)(PackListUI.ὩὬὦὬὧὬὪὣὤὭὪ)Field(list, "ὪὭὮὮὯὪὩὤὩὥὩ")!;
             var data = (PackListScrollGroupData)Field(list, "_packListScrollGroupData")!;
             state.ListedPacks = data.GetPackListData()?.Select(row => row.Id).ToArray() ?? Array.Empty<int>();
-            state.PacksHorizontal = ((LoopScrollRect)Field(list, "_scrollRect")!).ὥὡὭὨὤὮὦὩὤὪὯ;
+            state.PacksHorizontal = ((LoopScrollRect)Field(list, "_scrollRect")!).ὯὡὣὩὧὮὣὭὥὣὨ;
         }
         ReadTalents(state, now);
         ReadMapObjects(state, now);
@@ -79,7 +79,7 @@ internal sealed partial class GameReader
         var info = Visible<PackInfoUI>();
         if (info != null)
         {
-            if (Field(info, "ὫὤὩὪὣὤὤὥὢὦὢ") is PackTable pack && Field(info, "ὯὫὪὡὯὡὮὤὮὨὤ") is List<ItemDBInfo> rewards &&
+            if (Field(info, "ὧὨὡὡὥὣὬὯὥὠὮ") is PackTable pack && Field(info, "ὤὤὨὯὮὠὥὣὡὥὠ") is List<ItemDBInfo> rewards &&
                 rewards.Count > 0 && Field(info, "_objPackTouchRewardButton") is GameObject reward && IsVisible(reward))
                 yield return new KeyValuePair<string, GameObject>($"map.dock:{pack.Id}:{rewards.Count}", reward);
             yield break;
@@ -88,10 +88,10 @@ internal sealed partial class GameReader
         if (list != null)
         {
             var tabs = (IndexedToggleTabGroupComponent)Field(list, "_tabGroupComponent")!;
-            foreach (var tab in tabs.ὡὧὥὤὥὫὮὭὥὫὢ)
+            foreach (var tab in tabs.ὩὤὠὤὤὪὭὢὪὨὪ)
                 if (tab != null && tab.gameObject.activeInHierarchy)
-                    yield return new KeyValuePair<string, GameObject>("map.tab:" + tab.ὧὦὩὨὮὡὢὣὣὣὢ, tab.gameObject);
-            var tabScroll = tabs.ὦὤὭὩὯὢὮὫὤὨὥ;
+                    yield return new KeyValuePair<string, GameObject>("map.tab:" + tab.ὮὨὮὠὫὦὧὨὢὮὢ, tab.gameObject);
+            var tabScroll = tabs.ὪὯὬὬὩὡὪὭὠὥὤ;
             if (tabScroll != null && tabScroll.isActiveAndEnabled)
                 yield return new KeyValuePair<string, GameObject>("map.packs.tabs", tabScroll.gameObject);
             var scroll = (LoopScrollRect)Field(list, "_scrollRect")!;
@@ -99,9 +99,9 @@ internal sealed partial class GameReader
                 yield return new KeyValuePair<string, GameObject>("map.packs.list", scroll.gameObject);
             foreach (var slot in list.GetComponentsInChildren<PackListLoopScrollItem>())
             {
-                var row = slot.ὥὦὩὪὮὡὨὮὪὥὪ;
+                var row = slot.ὧὧὫὨὭὥὭὠὢὫὨ;
                 if (row == null || Field(slot, "_objPackIcon") is not GameObject icon || !IsVisible(icon) ||
-                    ὩὣὦὮὡὬὦὮὦὭὢ.ὦὪὦὠὭὣὦὯὩὬὩ(row.Id) == null) continue;
+                    ὬὥὥὫὢὣὮὢὡὨὭ.ὧὢὠὡὩὯὥὤὣὭὭ(row.Id) == null) continue;
                 yield return new KeyValuePair<string, GameObject>("map.pack:" + row.Id, icon);
             }
             if (Field(list, "_objBackButton") is GameObject close)
