@@ -10,7 +10,7 @@ namespace Bd2Vacuum.GameProbe;
 public sealed class ProbePlugin : BaseUnityPlugin
 {
     public const string PluginId = "io.github.bd2vacuum.gameprobe";
-    private const string PluginVersion = "0.5.2";
+    private const string PluginVersion = "0.5.3";
     private readonly GameReader reader = new GameReader();
     private PipeHost? host;
     private UnityInput? input;
