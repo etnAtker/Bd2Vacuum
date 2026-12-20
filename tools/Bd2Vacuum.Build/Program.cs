@@ -59,6 +59,9 @@ try
     var loaderProject = Path.Combine(root, "src/Bd2Vacuum.Loader/Bd2Vacuum.Loader.csproj");
     string Property(string file, string key) => Run(["msbuild", file, "-nologo", "-getProperty:" + key], captureOutput: true);
     var pluginVersion = Property(project, "Version");
+    var minimumLoaderVersion = Property(project, "MinimumLoaderVersion");
+    if (!PackageManifest.IsVersion(minimumLoaderVersion))
+        throw new InvalidDataException("业务项目必须指定三段数字版本的 MinimumLoaderVersion");
     var loaderVersion = Property(loaderProject, "Version");
     var gameVersion = Property(project, "GameVersion");
     var kind = release ? "release" : "dev";
@@ -70,15 +73,18 @@ try
         "-p:BepInExDirectory=" + unpacked, "-p:GameMvid=" + mvid]);
     var runtime = Path.Combine(root, "src/Bd2Vacuum/bin/Release/netstandard2.1", Package.Dll);
     var loader = Path.Combine(root, "src/Bd2Vacuum.Loader/bin/Release/netstandard2.1/Bd2Vacuum.dll");
-    if (ReadLoaderVersion(loader) != new Version(loaderVersion))
+    var bundledLoader = ReadLoaderVersion(loader);
+    if (bundledLoader != new Version(loaderVersion))
         throw new InvalidDataException("加载器版本与项目不符");
     var image = File.ReadAllBytes(runtime);
     var manifest = new PackageManifest
     {
         Version = pluginVersion, Channel = kind, GameMvid = mvid, GameVersion = gameVersion,
-        MinimumLoaderVersion = loaderVersion,
+        MinimumLoaderVersion = minimumLoaderVersion,
         BuildId = VerifyRuntime(image, pluginVersion, mvid), Size = image.Length, Sha256 = Package.Digest(image)
     };
+    if (!manifest.SupportsLoader(bundledLoader))
+        throw new InvalidDataException($"随包加载器 {bundledLoader} 低于业务项目要求的 MinimumLoaderVersion {minimumLoaderVersion}");
     var package = Package.Pack(manifest, image);
     Package.Read(package, !release);
     if (args.Contains("--test") || deploy || release)
@@ -109,7 +115,7 @@ try
         foreach (var file in files.Select(f => Path.Combine(folder, f)).Append(store.Current).Append(bepZip))
             zip.CreateEntryFromFile(file, Path.GetRelativePath(publish, file).Replace('\\', '/'));
     }
-    Console.WriteLine($"已核对加载器 {loaderVersion}、业务模块 {manifest.Label} 和游戏 MVID {mvid}");
+    Console.WriteLine($"已核对加载器 {loaderVersion}（业务包最低要求 {minimumLoaderVersion}）、业务模块 {manifest.Label} 和游戏 MVID {mvid}");
     if (deploy) Deploy(game, folder, files, package, manifest);
 }
 catch (Exception error) { Console.Error.WriteLine(error); Environment.ExitCode = 1; }

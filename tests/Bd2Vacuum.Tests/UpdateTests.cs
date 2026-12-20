@@ -52,14 +52,22 @@ internal static class UpdateTests
             Assert(drain.Wait(TimeSpan.FromSeconds(3)));
         });
 
-        check("开发包与正式包均可复用同版或更高版本的加载器", () =>
+        check("开发包与正式包按清单最低版本复用加载器", () =>
         {
             foreach (var dev in new[] { true, false })
             {
                 var manifest = Describe([1], development: dev);
+                var package = Package.Read(Package.Pack(manifest, [1]), dev);
+                Assert(package.Manifest.MinimumLoaderVersion == "1.0.0" &&
+                    package.Manifest.SupportsLoader(new(1, 0, 0)) && package.Manifest.SupportsLoader(LoaderVersion));
                 manifest.MinimumLoaderVersion = "1.0.1";
-                Assert(!manifest.SupportsLoader(new(1, 0, 0)) && manifest.SupportsLoader(new(1, 0, 1)) &&
-                    manifest.SupportsLoader(new(1, 0, 2)));
+                Assert(!package.Manifest.Matches(manifest) && !manifest.SupportsLoader(new(1, 0, 0)) &&
+                    manifest.SupportsLoader(LoaderVersion) && manifest.SupportsLoader(new(1, 0, 2)));
+                foreach (var invalid in new[] { "", "1.0", "1.0.0.0", "1.0.0-dev" })
+                {
+                    manifest.MinimumLoaderVersion = invalid;
+                    Reject(() => PackageManifest.Parse(manifest.Json(), dev));
+                }
             }
         });
 

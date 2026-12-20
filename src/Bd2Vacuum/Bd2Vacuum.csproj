@@ -4,6 +4,7 @@
     <Version>0.8.1</Version>
     <AssemblyName>Bd2Vacuum.Runtime</AssemblyName>
     <GameVersion>1218</GameVersion>
+    <MinimumLoaderVersion>1.0.0</MinimumLoaderVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <GameManagedDirectory>$(GameDirectory)/BrownDust II_Data/Managed</GameManagedDirectory>
   </PropertyGroup>

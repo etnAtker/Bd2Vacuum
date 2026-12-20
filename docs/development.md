@@ -48,7 +48,7 @@ dotnet run --project tools/Bd2Vacuum.Build -- --release --deploy
 
 [构建工具](../tools/Bd2Vacuum.Build/Program.cs)默认生成开发包，输出到 `artifacts/publish/{业务版本}-win-x64/dev/`。部署时指定 `--dev --deploy` 或 `--release --deploy`，两者都会运行测试。目标目录取自 `Directory.Build.local.props` 的 `GameDirectory`，命令行 `--game-directory` 优先。部署前确认已安装 BepInEx。
 
-开发版与正式版共用稳定壳。部署工具核对已安装稳定壳的程序集版本和 BepInEx 插件声明。版本达到业务包清单的 `minimumLoaderVersion` 时，保留已安装的 DLL，即使本次构建的文件内容不同。稳定壳缺失、无效或版本过低时，须退出游戏后部署。需要部署稳定壳代码变更时，提升稳定壳项目的 `Version`。
+开发版与正式版共用稳定壳。部署工具核对已安装稳定壳的程序集版本和 BepInEx 插件声明。版本达到业务包清单的 `minimumLoaderVersion` 时，即使随包版本更高，部署也会保留已安装的 DLL。稳定壳缺失、无效或版本过低时，须退出游戏后部署。要使用新版稳定壳的可选功能，退出游戏后按[安装步骤](../README.md#快速开始)合并完整包。
 
 业务包清单的 `channel` 决定运行模式。游戏未运行时，部署直接安装到 `BepInEx/Bd2Vacuum/current.zip`。游戏运行时，部署将业务包写入同目录的 `pending.zip`，稳定壳每秒检查一次，空闲后交接。手动覆盖 `current.zip` 不会触发重载。
 
@@ -63,10 +63,16 @@ dotnet run --project tools/Bd2Vacuum.Build -- --release --deploy
 
 | 标识 | 来源与用途 |
 |---|---|
-| 业务版本 | [业务项目](../src/Bd2Vacuum/Bd2Vacuum.csproj)的 `Version`。仅正式发布时递增 |
-| 构建标识 | 正式版显示三段业务版本号，如 `0.8.1`。开发构建追加 `+dev.` 和业务程序集 MVID 的前八位，如 `0.8.1+dev.0123abcd`。后缀只标识构建，不参与版本排序 |
-| 游戏版本 | 业务项目的 `GameVersion`，用于标识客户端。真正的兼容性校验使用游戏进程加载的 `Assembly-CSharp.dll` 的 MVID |
-| 稳定壳版本 | [加载器项目](../src/Bd2Vacuum.Loader/Bd2Vacuum.Loader.csproj)的 `Version`。BepInEx 显示此版本，清单以它作为最低加载器版本 |
+| `version` | [业务项目](../src/Bd2Vacuum/Bd2Vacuum.csproj)的 `Version`。仅正式发布时递增 |
+| `gameVersion` | 业务项目的 `GameVersion`，用于标识客户端显示号 |
+| `minimumLoaderVersion` | 业务项目独立维护的 `MinimumLoaderVersion`。缺失、格式不符合三段数字版本或高于随包稳定壳版本时，构建失败 |
+| `gameMvid` | 构建目标目录中 `Assembly-CSharp.dll` 的 MVID。须与游戏进程加载的程序集一致 |
+| `buildId` | 本次编译的 `Bd2Vacuum.Runtime.dll` 的 MVID |
+| `size`、`sha256` | 业务 DLL 压缩前的字节数和 SHA-256 摘要 |
+| `channel` | 构建时指定 `--release` 为 `release`，默认是 `dev` |
+| 稳定壳版本 | [加载器项目](../src/Bd2Vacuum.Loader/Bd2Vacuum.Loader.csproj)的 `Version`。BepInEx 显示此版本 |
+
+正式版显示三段业务版本号，如 `0.8.1`。开发构建追加 `+dev.` 和 `buildId` 的前八位，如 `0.8.1+dev.0123abcd`。后缀只标识构建，不参与版本排序。
 
 ### 业务包与备份
 
@@ -94,7 +100,7 @@ dotnet run --project tools/Bd2Vacuum.Build -- --release --deploy
 ## 构建发行包
 
 1. 核对[业务项目](../src/Bd2Vacuum/Bd2Vacuum.csproj)的 `GameVersion` 和[混淆名称表](probe-symbols.md)中的客户端、游戏 MVID。客户端变化时先按[适配流程](probe-adaptation.md)验证。
-2. 将业务项目的 `Version` 设为高于已发布正式版的三段数字版本，同步名称表中的业务版本。业务模块依赖新的稳定壳接口时，核对并提升[稳定壳版本](../src/Bd2Vacuum.Loader/Bd2Vacuum.Loader.csproj)。构建工具将该值写入 `minimumLoaderVersion`。
+2. 将业务项目的 `Version` 设为高于已发布正式版的三段数字版本，同步名称表中的业务版本。独立核对业务项目的 `MinimumLoaderVersion`，非必要不提升。
 3. 用 `git status --short` 检查待发布源码，确认目标提交包含[稳定壳项目](../src/Bd2Vacuum.Loader/)、[业务项目](../src/Bd2Vacuum/)和[更新测试](../tests/Bd2Vacuum.Tests/UpdateTests.cs)。从该提交构建正式包。以下命令强制运行测试，只生成本地文件。
 
 ```powershell
@@ -128,7 +134,7 @@ dotnet run --project tools/Bd2Vacuum.Build -- --release
 
 [更新源](../src/Bd2Vacuum.Loader/ReleaseFeed.cs)读取 GitHub Releases 列表的前 100 项，按三段数字版本降序查找具有两个更新附件、游戏 MVID 相符且当前稳定壳能够加载的正式版本。要求更高稳定壳版本的包不阻止查找较早的兼容包；没有可用的兼容更新且有同一游戏版本的包要求更高稳定壳时，提示安装新版完整包。检查时只请求列表和清单。用户确认下载后，[验包逻辑](../src/Bd2Vacuum.Loader/Package.cs)检查包类型、固定条目、大小和摘要，并核对包内清单与所选更新一致。业务包只在内存中解压。
 
-在线更新只替换业务包。正式版只检查更高的业务版本，单独提升稳定壳版本不会触发更新提醒。需要更新稳定壳时须退出游戏后安装完整包，本地开发也可使用部署命令。
+在线更新只替换业务包。正式版只检查更高的业务版本，单独提升稳定壳版本不会触发更新提醒。需要更新稳定壳时须退出游戏后安装完整包。[本地部署](#本地开发)会复用兼容的稳定壳。
 
 ### Agent 构建与中间产物
 
