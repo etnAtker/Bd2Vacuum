@@ -64,7 +64,7 @@ dotnet run --project tools/Bd2Vacuum.Build -- --release --deploy
 | 标识 | 来源与用途 |
 |---|---|
 | 业务版本 | [业务项目](../src/Bd2Vacuum/Bd2Vacuum.csproj)的 `Version`。仅正式发布时递增 |
-| 构建标识 | 正式版显示三段业务版本号，如 `0.8.0`。开发构建追加 `+dev.` 和业务程序集 MVID 的前八位，如 `0.8.0+dev.0123abcd`。后缀只标识构建，不参与版本排序 |
+| 构建标识 | 正式版显示三段业务版本号，如 `0.8.1`。开发构建追加 `+dev.` 和业务程序集 MVID 的前八位，如 `0.8.1+dev.0123abcd`。后缀只标识构建，不参与版本排序 |
 | 游戏版本 | 业务项目的 `GameVersion`，用于标识客户端。真正的兼容性校验使用游戏进程加载的 `Assembly-CSharp.dll` 的 MVID |
 | 稳定壳版本 | [加载器项目](../src/Bd2Vacuum.Loader/Bd2Vacuum.Loader.csproj)的 `Version`。BepInEx 显示此版本，清单以它作为最低加载器版本 |
 
@@ -105,12 +105,12 @@ dotnet run --project tools/Bd2Vacuum.Build -- --release
 
 ### 发布到 GitHub
 
-在 [Bd2Vacuum Releases](https://github.com/etnAtker/Bd2Vacuum/releases) 创建发行版。以业务版本 `0.8.0` 为例，按下表填写。
+在 [Bd2Vacuum Releases](https://github.com/etnAtker/Bd2Vacuum/releases) 创建发行版。以业务版本 `0.8.1` 为例，按下表填写。
 
 | 项目 | 填写要求 |
 |---|---|
-| 标签和目标提交 | 使用小写 `v` 加三段业务版本号，如 `v0.8.0`，指向构建所用的提交。去掉 `v` 后须与清单的 `version` 完全相同 |
-| 标题 | 可自定，建议用“棕色吸尘器 v0.8.0”。标题不参与版本判断 |
+| 标签和目标提交 | 使用小写 `v` 加三段业务版本号，如 `v0.8.1`，指向构建所用的提交。去掉 `v` 后须与清单的 `version` 完全相同 |
+| 标题 | 可自定，建议用“棕色吸尘器 v0.8.1”。标题不参与版本判断 |
 | 发布说明 | 写明适配的客户端、最低稳定壳版本、安装方式及需要完整包的条件 |
 | 发布状态 | 附件齐全后发布为正式版。更新程序跳过草稿和预发布版，按数字版本排序，不依赖 Latest 标记 |
 
