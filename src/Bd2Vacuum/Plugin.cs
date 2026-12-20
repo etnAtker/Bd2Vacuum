@@ -19,7 +19,7 @@ public sealed partial class Plugin : IRuntime
     private GameFrame? latest;
     private UnityInput? input;
     private string lastStatus = "";
-    private bool pausing, testing;
+    private bool pausing, testing, settingsChanged;
     private float nextRead, lastTick, sentAt;
     private Action? request;
     private string? logFile;
@@ -32,7 +32,7 @@ public sealed partial class Plugin : IRuntime
             throw new InvalidOperationException("游戏程序集与业务模块不匹配");
         settings = AppSettings.Load();
         shortcuts = ReadShortcuts(settings);
-        draft = AppSettings.Parse(state.Draft ?? settings.Serialize());
+        draft = AppSettings.Parse(settings.Serialize());
         SelectTask(Enum.TryParse<TaskKind>(state.TaskName, out var task) && settings.TaskOrder.Contains(task)
             ? task : settings.TaskOrder[0]);
         expanded = state.Expanded;
@@ -41,11 +41,21 @@ public sealed partial class Plugin : IRuntime
         if (state.Positioned) panel = new(state.Left, state.Top, Width, Height);
         bar.position = new(state.BarLeft, state.BarTop);
         tab = Math.Clamp(state.Tab, 0, Tabs.Length - 1);
-        input = new UnityInput(reader, Complete, Log, OverPanel);
+        input = new UnityInput(reader, Complete, Log, OverPanel, () => number != null);
         input.Bind(OverlayVisible);
         if (state.TaskName != null) Log("已加载 " + host.VersionLabel);
-        Application.focusChanged += UpdateAudio;
+        Application.focusChanged += FocusChanged;
         UpdateAudio(Application.isFocused);
+    }
+
+    private void FocusChanged(bool focused)
+    {
+        if (!focused)
+        {
+            FinishNumber();
+            SaveChanges();
+        }
+        UpdateAudio(focused);
     }
 
     private void UpdateAudio(bool focused)
@@ -59,11 +69,13 @@ public sealed partial class Plugin : IRuntime
     }
 
     public bool CanReload => !runner.Running && !testing && !pausing && request == null &&
-        !dragging && packDrag == 0 && taskDrag < 0 && recording == Shortcut.None &&
+        !dragging && packDrag == 0 && taskDrag < 0 && recording == Shortcut.None && number == null && !settingsChanged &&
         !Input.GetMouseButton(0) && !Input.GetMouseButtonUp(0) && input is { CanReload: true };
 
     private void SelectTask(TaskKind task)
     {
+        FinishNumber();
+        SaveChanges();
         selected = task;
         confirmTest = null;
         runner.Clear();
@@ -98,26 +110,32 @@ public sealed partial class Plugin : IRuntime
         {
             settings.MoveTask(from, to);
             draft.TaskOrder = settings.TaskOrder;
-            Notify("任务顺序已保存");
         }
         catch (Exception error) { Notify("保存失败 · " + error.Message); }
     }
 
-    private void Save()
+    private void SaveChanges()
     {
+        if (!settingsChanged) return;
+        settingsChanged = false;
         try
         {
             var keys = ReadShortcuts(draft);
-            draft.Save();
+            var next = draft.SaveChanges(settings);
+            if (next == settings) return;
             shortcuts = keys;
-            settings = AppSettings.Parse(draft.Serialize());
-            UpdateAudio(Application.isFocused);
-            if (!runner.Running) RefreshSettings();
+            var audioChanged = settings.MuteOnFocusLoss != next.MuteOnFocusLoss;
+            settings = next;
+            if (audioChanged) UpdateAudio(Application.isFocused);
+            if (!runner.Running && !testing) RefreshSettings();
             if (!settings.WriteLog) logFile = null;
-            Notify("配置已保存");
             nextRead = 0;
         }
-        catch (Exception error) { Notify("保存失败 · " + error.Message); }
+        catch (Exception error)
+        {
+            draft = AppSettings.Parse(settings.Serialize());
+            Notify("保存失败 · " + error.Message);
+        }
     }
 
     public void Tick()
@@ -127,9 +145,10 @@ public sealed partial class Plugin : IRuntime
         {
             float now = Time.realtimeSinceStartup;
             if (audio.WaitingForBus) UpdateAudio(Application.isFocused);
-            bool listen = Application.isFocused && recording == Shortcut.None;
+            bool listen = Application.isFocused && recording == Shortcut.None && number == null;
             if (!Application.isFocused) recording = Shortcut.None;
-            else if (!listen) RecordShortcut();
+            else if (recording != Shortcut.None) RecordShortcut();
+            SaveChanges();
             if (listen && Input.GetKeyDown(shortcuts.Stop))
             {
                 request = null;
@@ -278,7 +297,7 @@ public sealed partial class Plugin : IRuntime
         }
         catch (Exception error)
         {
-            settings.WriteLog = false;
+            settings.WriteLog = draft.WriteLog = false;
             ShowFeedback("日志写入失败 · " + error.Message);
             host.Error(error);
         }
@@ -286,7 +305,9 @@ public sealed partial class Plugin : IRuntime
 
     public Task Shutdown(PanelState state)
     {
-        Application.focusChanged -= UpdateAudio;
+        Application.focusChanged -= FocusChanged;
+        FinishNumber();
+        SaveChanges();
         UpdateAudio(true);
         request = null;
         runner.Stop();
@@ -307,8 +328,7 @@ public sealed partial class Plugin : IRuntime
             state.BarLeft = bar.x;
             state.BarTop = bar.y;
             state.Zoom = zoom;
-            var savedDraft = draft.Serialize();
-            state.Draft = savedDraft == settings.Serialize() ? null : savedDraft;
+            state.Draft = null;
         }
         return jobs;
     }

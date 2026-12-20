@@ -13,13 +13,15 @@ public sealed partial class Plugin
         if (Button(481, y, 129, "检查更新", false, host.CanCheck)) host.Check();
         y += 38;
         var s = draft.Execution;
-        draft.WindowOpacity = Number(ref y, "窗口不透明度（%）", draft.WindowOpacity, AppSettings.MinOpacity, 100, 5);
-        hidden = Switch(ref y, "隐藏状态条（本次游戏）", hidden);
+        Number(ref y, "窗口不透明度（%）", draft.WindowOpacity,
+            static (a, n) => a.WindowOpacity = n, AppSettings.MinOpacity, 100, 5);
+        hidden = Switch(ref y, "隐藏状态条（本次游戏）", hidden, false);
         ShortcutSettings(ref y);
         Line(ref y, "执行参数", Accent, 15);
-        s.StableFrames = Number(ref y, "连续稳定观测次数", s.StableFrames, 1);
-        s.ConfirmationTimeoutMs = Number(ref y, "动作确认超时（毫秒）", s.ConfirmationTimeoutMs, 1, int.MaxValue, 100);
-        s.HoldMs = Number(ref y, "输入按住时间（毫秒）", s.HoldMs, 30, 2000, 10);
+        Number(ref y, "连续稳定观测次数", s.StableFrames, static (a, n) => a.Execution.StableFrames = n, 1);
+        Number(ref y, "动作确认超时（毫秒）", s.ConfirmationTimeoutMs,
+            static (a, n) => a.Execution.ConfirmationTimeoutMs = n, 1, int.MaxValue, 100);
+        Number(ref y, "输入按住时间（毫秒）", s.HoldMs, static (a, n) => a.Execution.HoldMs = n, 30, 2000, 10);
         draft.WriteLog = Switch(ref y, "保存任务与输入日志", draft.WriteLog);
         Line(ref y, "便利性功能", Accent, 15);
         draft.MuteOnFocusLoss = Switch(ref y, "游戏失焦时静音", draft.MuteOnFocusLoss);
@@ -35,32 +37,36 @@ public sealed partial class Plugin
             var f = draft.Fishing;
             f.AutoSell = Switch(ref y, "自动出售", f.AutoSell);
             if (f.AutoSell) Line(ref y, "出售范围包括已有的未锁定稀有鱼", Alert);
-            f.SellAtPercent = Number(ref y, "鱼篓出售阈值（%）", f.SellAtPercent, 1, 100);
-            f.MaxCasts = Number(ref y, "抛竿上限（0 不限）", f.MaxCasts);
-            f.ChargeMinPercent = Number(ref y, "抛竿蓄力下限（%）", f.ChargeMinPercent, 0, 99);
-            f.ChargeMaxPercent = Number(ref y, "抛竿蓄力上限（%）", f.ChargeMaxPercent, 1, 100);
-            f.WeakMinPercent = Number(ref y, "暴击区下限（%）", f.WeakMinPercent, 0, 99);
-            f.WeakMaxPercent = Number(ref y, "暴击区上限（%）", f.WeakMaxPercent, 1, 100);
+            Number(ref y, "鱼篓出售阈值（%）", f.SellAtPercent, static (a, n) => a.Fishing.SellAtPercent = n, 1, 100);
+            Number(ref y, "抛竿上限（0 不限）", f.MaxCasts, static (a, n) => a.Fishing.MaxCasts = n);
+            Number(ref y, "抛竿蓄力下限（%）", f.ChargeMinPercent, static (a, n) => a.Fishing.ChargeMinPercent = n, 0, 99);
+            Number(ref y, "抛竿蓄力上限（%）", f.ChargeMaxPercent, static (a, n) => a.Fishing.ChargeMaxPercent = n, 1, 100);
+            Number(ref y, "暴击区下限（%）", f.WeakMinPercent, static (a, n) => a.Fishing.WeakMinPercent = n, 0, 99);
+            Number(ref y, "暴击区上限（%）", f.WeakMaxPercent, static (a, n) => a.Fishing.WeakMaxPercent = n, 1, 100);
             return;
         }
         var s = draft.MainStory;
         Line(ref y, "各阶段等待上限（秒）", Accent, 18);
-        s.LocateTimeoutSeconds = Number(ref y, "阶段定位", s.LocateTimeoutSeconds, 1);
-        s.ExplorationTimeoutSeconds = Number(ref y, "快速探索", s.ExplorationTimeoutSeconds, 1);
-        s.StoryTimeoutSeconds = Number(ref y, "剧情推进", s.StoryTimeoutSeconds, 1);
-        s.BattleEntryTimeoutSeconds = Number(ref y, "进入战斗", s.BattleEntryTimeoutSeconds, 1);
-        s.BattleTimeoutSeconds = Number(ref y, "自动战斗", s.BattleTimeoutSeconds, 1);
-        s.SettlementTimeoutSeconds = Number(ref y, "战斗结算", s.SettlementTimeoutSeconds, 1);
-        s.ReturnTimeoutSeconds = Number(ref y, "返回探索", s.ReturnTimeoutSeconds, 1);
-        s.RewardTimeoutSeconds = Number(ref y, "领取奖励", s.RewardTimeoutSeconds, 1);
+        Number(ref y, "阶段定位", s.LocateTimeoutSeconds, static (a, n) => a.MainStory.LocateTimeoutSeconds = n, 1);
+        Number(ref y, "快速探索", s.ExplorationTimeoutSeconds, static (a, n) => a.MainStory.ExplorationTimeoutSeconds = n, 1);
+        Number(ref y, "剧情推进", s.StoryTimeoutSeconds, static (a, n) => a.MainStory.StoryTimeoutSeconds = n, 1);
+        Number(ref y, "进入战斗", s.BattleEntryTimeoutSeconds, static (a, n) => a.MainStory.BattleEntryTimeoutSeconds = n, 1);
+        Number(ref y, "自动战斗", s.BattleTimeoutSeconds, static (a, n) => a.MainStory.BattleTimeoutSeconds = n, 1);
+        Number(ref y, "战斗结算", s.SettlementTimeoutSeconds, static (a, n) => a.MainStory.SettlementTimeoutSeconds = n, 1);
+        Number(ref y, "返回探索", s.ReturnTimeoutSeconds, static (a, n) => a.MainStory.ReturnTimeoutSeconds = n, 1);
+        Number(ref y, "领取奖励", s.RewardTimeoutSeconds, static (a, n) => a.MainStory.RewardTimeoutSeconds = n, 1);
     }
 
     private void EquipmentOptions(ref float y)
     {
         var s = draft.EquipmentCollection;
         float top = y;
-        bool Grade(int col, int row, bool enabled) => Button(92 + col * 130, top + 36 + row * 36, 122,
-            enabled ? "已选" : "—", enabled) ^ enabled;
+        bool Grade(int col, int row, bool enabled)
+        {
+            if (!Button(92 + col * 130, top + 36 + row * 36, 122, enabled ? "已选" : "—", enabled)) return enabled;
+            settingsChanged = true;
+            return !enabled;
+        }
         for (int i = 0; i < 4; i++)
         {
             Text(0, y + 36 + 36 * i, 90, Grades[i], Ink);
@@ -84,12 +90,18 @@ public sealed partial class Plugin
         s.IncludeUrLegendary = Grade(3, 3, s.IncludeUrLegendary);
         y += 186;
         if (Button(0, y, Body, s.Order == EquipmentCraftOrder.LowGradeFirst ? "制造顺序   N → R → SR → UR" : "制造顺序   UR → SR → R → N"))
+        {
             s.Order = s.Order == EquipmentCraftOrder.LowGradeFirst ? EquipmentCraftOrder.HighGradeFirst : EquipmentCraftOrder.LowGradeFirst;
+            settingsChanged = true;
+        }
         y += 38;
-        s.MaxCrafts = Number(ref y, "制造件数上限（0 不限）", s.MaxCrafts);
-        s.ResultTimeoutSeconds = Number(ref y, "结果等待上限（秒）", s.ResultTimeoutSeconds, 1);
-        s.EstimatePercentile = Number(ref y, "预估分位数（%）", s.EstimatePercentile, 1, 99);
-        s.AllowedExtraCraftPercent = Number(ref y, "允许期望增耗（%）", (int)Math.Round(s.AllowedExtraCraftPercent * 10), 0, 1000, 5, true) / 10d;
+        Number(ref y, "制造件数上限（0 不限）", s.MaxCrafts, static (a, n) => a.EquipmentCollection.MaxCrafts = n);
+        Number(ref y, "结果等待上限（秒）", s.ResultTimeoutSeconds,
+            static (a, n) => a.EquipmentCollection.ResultTimeoutSeconds = n, 1);
+        Number(ref y, "预估分位数（%）", s.EstimatePercentile,
+            static (a, n) => a.EquipmentCollection.EstimatePercentile = n, 1, 99);
+        Number(ref y, "允许期望增耗（%）", (int)Math.Round(s.AllowedExtraCraftPercent * 10),
+            static (a, n) => a.EquipmentCollection.AllowedExtraCraftPercent = n / 10d, 0, 1000, 5, true);
     }
 
     private void MapOptions(ref float y)
@@ -135,6 +147,7 @@ public sealed partial class Plugin
                 {
                     ListReorder.Move(packs, from, drop);
                     s.PackOrder = packs.Select(p => p.PackId).Union(s.PackOrder).ToArray();
+                    settingsChanged = true;
                 }
                 packDrag = 0;
                 e.Use();
@@ -142,24 +155,21 @@ public sealed partial class Plugin
             else if (e.type == EventType.MouseDrag) e.Use();
             else if (from < 0 || e.type == EventType.Repaint && !Input.GetMouseButton(0)) packDrag = 0;
         }
-        if (!disabled.SetEquals(s.DisabledPacks)) s.DisabledPacks = disabled.ToArray();
+        if (!disabled.SetEquals(s.DisabledPacks))
+        {
+            s.DisabledPacks = disabled.ToArray();
+            settingsChanged = true;
+        }
     }
 
-    private int Number(ref float y, string title, int value, int min = 0, int max = int.MaxValue, int step = 1, bool tenths = false)
-    {
-        Text(2, y, 365, title, Ink);
-        int delta = Event.current.control ? 1 : Event.current.shift ? step * 10 : step;
-        if (Button(371, y, 48, "−")) value = Math.Max(min, value - delta);
-        if (Button(562, y, 48, "+")) value = (int)Math.Min(max, (long)value + delta);
-        Text(419, y, 143, tenths ? (value / 10d).ToString("0.0") : value.ToString(), Accent, 16, true);
-        y += 38;
-        return value;
-    }
-
-    private bool Switch(ref float y, string title, bool value)
+    private bool Switch(ref float y, string title, bool value, bool persist = true)
     {
         Text(2, y, 463, title, Ink);
-        if (Button(481, y, 129, value ? "开启" : "关闭", value)) value = !value;
+        if (Button(481, y, 129, value ? "开启" : "关闭", value))
+        {
+            value = !value;
+            if (persist) settingsChanged = true;
+        }
         y += 38;
         return value;
     }

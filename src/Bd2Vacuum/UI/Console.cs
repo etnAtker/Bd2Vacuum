@@ -22,7 +22,7 @@ public sealed partial class Plugin
 
     private static readonly string[] Tabs = ["任务看板", "任务设置", "通用配置", "运行日志", "调试工具"];
     private const int Width = 844, Height = 548, Body = 612;
-    private int View => tab is 0 or 4 ? 378 : 338;
+    private int View => tab == 3 ? 338 : 378;
     private Font? font;
     private GUIStyle label = null!;
     private bool expanded, dragging, hidden;
@@ -67,6 +67,7 @@ public sealed partial class Plugin
 
     private void TogglePanel()
     {
+        FinishNumber();
         expanded = !expanded;
         dragging = false;
         recording = Shortcut.None;
@@ -84,6 +85,11 @@ public sealed partial class Plugin
         var depth = GUI.depth;
         try
         {
+            if (releaseNumberControl != 0)
+            {
+                if (GUIUtility.keyboardControl == releaseNumberControl) GUIUtility.keyboardControl = 0;
+                releaseNumberControl = 0;
+            }
             if (font == null)
             {
                 font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Arial" }, 16);
@@ -115,6 +121,7 @@ public sealed partial class Plugin
         catch (ExitGUIException) { throw; }
         catch (Exception error)
         {
+            FinishNumber(cancel: true);
             expanded = false; dragging = false; hidden = true; taskDrag = -1; recording = Shortcut.None;
             request = () => Stop("控制台绘制失败 · " + error.Message);
             host.Error(error);
@@ -203,6 +210,7 @@ public sealed partial class Plugin
         for (int i = 0; i < Tabs.Length; i++)
         {
             if (!Button(196 + i * 126, 64, 120, Tabs[i], tab == i, true, 36)) continue;
+            FinishNumber();
             confirmTest = null;
             tab = i; scroll = Vector2.zero; contentHeight = 0; packDrag = 0; nextRead = 0;
         }
@@ -232,12 +240,7 @@ public sealed partial class Plugin
             contentHeight = y;
         }
         finally { GUI.EndScrollView(); }
-        if (tab is 1 or 2)
-        {
-            if (Button(557, 462, 110, "还原草稿")) { draft = AppSettings.Parse(settings.Serialize()); packDrag = 0; }
-            if (Button(676, 462, 138, "保存配置", true)) request = Save;
-        }
-        else if (tab == 3)
+        if (tab == 3)
         {
             Text(198, 462, 460, $"{history.Count} 条  ·  文件日志{(settings.WriteLog ? "已开启" : "已关闭")}", Muted);
             if (Button(704, 462, 110, "清空列表")) history.Clear();

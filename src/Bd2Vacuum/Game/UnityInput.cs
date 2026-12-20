@@ -12,6 +12,8 @@ internal sealed partial class UnityInput : IDisposable
     private readonly Action<bool, string?, bool> result;
     private readonly Action<string> log;
     private readonly Func<Vector2, bool> overPanel;
+    private readonly Func<bool> editingNumber;
+    internal bool KeyboardBlocked => !Application.isFocused || editingNumber();
     internal bool OverPanel(Vector2 point) => overPanel(point);
     internal Keyboard VirtualKeyboard => keyboard!;
     internal Mouse VirtualMouse => mouse!;
@@ -58,9 +60,11 @@ internal sealed partial class UnityInput : IDisposable
         }
     }
 
-    public UnityInput(GameReader reader, Action<bool, string?, bool> result, Action<string> log, Func<Vector2, bool> overPanel)
+    public UnityInput(GameReader reader, Action<bool, string?, bool> result, Action<string> log,
+        Func<Vector2, bool> overPanel, Func<bool> editingNumber)
     {
         this.reader = reader; this.result = result; this.log = log; this.overPanel = overPanel;
+        this.editingNumber = editingNumber;
         var focusCheck = AccessTools.DeclaredMethod(typeof(StandaloneInputModule), "ShouldIgnoreEventsOnNoFocus")
             ?? throw new MissingMethodException(typeof(StandaloneInputModule).FullName, "ShouldIgnoreEventsOnNoFocus");
         var mousePress = AccessTools.DeclaredMethod(typeof(StandaloneInputModule), "ProcessMousePress")
@@ -339,6 +343,14 @@ internal sealed partial class UnityInput : IDisposable
     {
         if (device == mouse || device == keyboard || !(evt.IsA<StateEvent>() || evt.IsA<DeltaStateEvent>())) return;
         if (device is not Mouse && device is not Keyboard) return;
+        if (device is Keyboard physicalKeys && editingNumber())
+        {
+            // IMGUI 独立接收文本。只屏蔽编辑时新按下的键，保留原先按住的键及抬起事件。
+            foreach (var key in physicalKeys.allKeys)
+                if (key.ReadValueFromEvent(evt, out var pressed) && pressed > 0 && !key.isPressed)
+                    key.WriteValueIntoEvent(0f, evt);
+            return;
+        }
         if (!Active && bridge == null) return;
         if (Active && !Application.isFocused) { evt.handled = true; return; }
         if (device is Mouse physical)

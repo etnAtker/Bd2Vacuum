@@ -41,6 +41,7 @@ public sealed partial class Plugin
                 case Shortcut.Pause: draft.PauseKey = key.ToString(); break;
                 case Shortcut.Stop: draft.StopKey = key.ToString(); break;
             }
+            settingsChanged = true;
             recording = Shortcut.None;
             break;
         }
@@ -65,6 +66,7 @@ public sealed partial class Plugin
             draft.ToggleKey = defaults.ToggleKey;
             draft.PauseKey = defaults.PauseKey;
             draft.StopKey = defaults.StopKey;
+            settingsChanged = true;
         }
         float top = y;
         void Edit(float x, Shortcut action, string caption, string name)

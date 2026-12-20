@@ -177,7 +177,55 @@ internal static class RunnerTests
                 catch (InvalidDataException) { }
             }
         });
-        check("重复保存配置后，越界草稿不覆盖有效配置", () =>
+        check("直接输入整数遵守边界，拒绝空值、非整数及溢出", () =>
+        {
+            var hold = new NumberRange(30, 2000, false);
+            Assert(hold.TryRead(" 30 ", out var min) && min == 30 && hold.TryRead("2000", out var max) && max == 2000);
+            foreach (var text in new[] { "", "29", "2001", "120.5", "-80", "1e2", "80ms", "2147483648" })
+                Assert(!hold.TryRead(text, out _));
+            var count = new NumberRange(0, int.MaxValue, false);
+            Assert(count.TryRead("0", out var zero) && zero == 0 && count.TryRead("2147483647", out var limit) &&
+                limit == int.MaxValue && !count.TryRead("2147483648", out _));
+        });
+        check("增耗百分比按十分之一往返，拒绝超出精度和范围的输入", () =>
+        {
+            var range = new NumberRange(0, 1000, true);
+            Assert(range.Format(50) == "5.0" && range.TryRead("5.2", out var value) && value == 52);
+            Assert(range.TryRead("0,1", out var small) && small == 1 && range.TryRead("100", out var max) && max == 1000);
+            foreach (var text in new[] { "", ".", "-1", "5.25", "100.1", "1.2.3", "99999999999999999999999999999" })
+                Assert(!range.TryRead(text, out _));
+        });
+        check("自动保存只写入变更，运行参数和后续编辑互相独立", () =>
+        {
+            var directory = TestFiles.CreateDirectory("autosave");
+            try
+            {
+                var path = Path.Combine(directory, "settings.json");
+                var applied = new AppSettings();
+                var edit = AppSettings.Parse(applied.Serialize());
+                Assert(edit.SaveChanges(applied, path) == applied && !File.Exists(path));
+                edit.Fishing.MaxCasts = 6;
+                edit.RightClickBack = true;
+                edit.MapResource.PackOrder = [3, 1];
+                var saved = edit.SaveChanges(applied, path);
+                Assert(saved != applied && saved == edit.SaveChanges(saved, path) && applied.Fishing.MaxCasts == 0);
+                edit.MapResource.PackOrder[0] = 2;
+                edit.Fishing.ChargeMinPercent = edit.Fishing.ChargeMaxPercent;
+                try { edit.SaveChanges(saved, path); throw new Exception("无效范围覆盖配置"); }
+                catch (InvalidDataException) { }
+                Assert(saved.MapResource.PackOrder[0] == 3 && saved.RightClickBack && saved.Fishing.MaxCasts == 6 &&
+                    saved.Serialize() == AppSettings.Load(path).Serialize());
+                edit = AppSettings.Parse(saved.Serialize());
+                edit.WindowOpacity = 60;
+                Directory.CreateDirectory(path + ".new");
+                try { edit.SaveChanges(saved, path); throw new Exception("写入失败未报告"); }
+                catch (UnauthorizedAccessException) { }
+                catch (IOException) { }
+                Assert(saved.WindowOpacity == 100 && saved.Serialize() == AppSettings.Load(path).Serialize());
+            }
+            finally { Directory.Delete(directory, true); }
+        });
+        check("重复保存配置后，越界值不覆盖有效配置", () =>
         {
             var directory = TestFiles.CreateDirectory("overwrite");
             try

@@ -157,15 +157,15 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --measure
 - [Tasks](../src/Bd2Vacuum/Tasks/) 包含会话、业务值和纯数据规划。[TaskRunner](../src/Bd2Vacuum/Tasks/TaskRunner.cs) 保证同一时刻最多有一个未完成动作，按后续帧确认。地图搜索和装备预估在后台读取已提取的 C# 数据，按条件复用结果，过期任务取消。
 - [Game](../src/Bd2Vacuum/Game/) 在 Unity 主线程访问游戏对象、定位控件和执行通用模拟输入。游戏版本变化遵循[适配 SOP](probe-adaptation.md)。
 - [失焦静音](../src/Bd2Vacuum/Game/FocusAudio.cs)记录 Unity 的 `AudioListener.volume` 并将其设为零。FMOD 主总线就绪后，若尚未静音，插件将其静音。恢复焦点、关闭选项或停用插件时，恢复 Unity 原音量，只解除插件设置的总线静音。
-- [UI](../src/Bd2Vacuum/UI/) 负责 IMGUI 界面。[表格](../src/Bd2Vacuum/UI/Tables.cs)中的表头与各行共用列坐标。左栏按 `TaskOrder` 排列，用 `TaskKind` 标识选中的任务。开始、排序、保存和测试操作提交到 Update。面板内真实点击和拖动通过游戏输入适配器隔离，虚拟指针仍交给游戏 UI。
+- [UI](../src/Bd2Vacuum/UI/) 负责 IMGUI 界面。[表格](../src/Bd2Vacuum/UI/Tables.cs)中的表头与各行共用列坐标。左栏按 `TaskOrder` 排列，用 `TaskKind` 标识选中的任务。开始、排序和测试操作提交到 Update。设置控件只在值发生变化时请求保存，Update 在处理任务操作前写入配置，失焦和停用时提交尚未完成的数字编辑。面板内真实点击和拖动通过游戏输入适配器隔离，虚拟指针仍交给游戏 UI。
 
 ## 扩展任务
 
-实现 [IRoutine 和 IRoutineSession](../src/Bd2Vacuum/Tasks/Routine.cs)，提供启动条件、会话推进和动作结果确认。按任务在 [GameReader.Read](../src/Bd2Vacuum/Game/GameReader.cs) 中读取必要状态，在 `TaskKind`、[Plugin](../src/Bd2Vacuum/Plugin.cs) 和左栏中注册任务，验证任务顺序和配置加载，在 UI 中实现看板与配置。参数由 [AppSettings](../src/Bd2Vacuum/Tasks/AppSettings.cs) 统一保存，编辑草稿与执行参数分离。使用的混淆成员须登记在[名称与含义](probe-symbols.md)。
+实现 [IRoutine 和 IRoutineSession](../src/Bd2Vacuum/Tasks/Routine.cs)，提供启动条件、会话推进和动作结果确认。按任务在 [GameReader.Read](../src/Bd2Vacuum/Game/GameReader.cs) 中读取必要状态，在 `TaskKind`、[Plugin](../src/Bd2Vacuum/Plugin.cs) 和左栏中注册任务，验证任务顺序和配置加载，在 UI 中实现看板与配置。参数由 [AppSettings](../src/Bd2Vacuum/Tasks/AppSettings.cs) 统一保存，写入成功后使用独立的配置副本，执行中的任务保留启动参数。使用的混淆成员须登记在[名称与含义](probe-symbols.md)。
 
 ## 列表拖动与输入确认
 
-控制台的左栏排序和章节优先级共用 [ListReorder](../src/Bd2Vacuum/Tasks/ListReorder.cs)。插入线按移除原条目前的间隙绘制，实际插入使用移除后的目标下标。章节自动滚动在绘制视区前更新偏移。左栏排序直接保存，章节排序写入编辑草稿。
+控制台的左栏排序和章节优先级共用 [ListReorder](../src/Bd2Vacuum/Tasks/ListReorder.cs)。插入线按移除原条目前的间隙绘制，实际插入使用移除后的目标下标。章节自动滚动在绘制视区前更新偏移。两处排序均在松手后自动保存。
 
 游戏控件的位置、拖动接收者和动作完成条件见[控件标识与坐标](game-state.md#控件标识与坐标)及[动作确认](game-state.md#动作确认)。
 
@@ -245,7 +245,7 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --measure
 
 `EquipmentCollectionRoutine` 使用普通数量按钮和制造按钮执行批量制造。装备库存增量达到本批数量且游戏制造结束后才确认，件数上限按实际库存增量累计。列表目标不可点击时，从当前可操作的配方处朝目标拖动，每次最多移动画面高度的四分之一，并确认后续观测中的配方位置变化。
 
-`EquipmentCollectionSettings` 以 16 个布尔字段保存各稀有度的品质目标，另存稀有度顺序、件数上限、结果等待超时、预估分位数和允许期望增耗。配置副本采用记录类型的值复制，保存草稿与运行实例相互独立。缺少品质目标字段时使用默认矩阵。
+`EquipmentCollectionSettings` 以 16 个布尔字段保存各稀有度的品质目标，另存稀有度顺序、件数上限、结果等待超时、预估分位数和允许期望增耗。配置副本采用记录类型的值复制，编辑值与运行实例相互独立。缺少品质目标字段时使用默认矩阵。
 
 `EquipmentBatchPolicy` 根据允许增耗预计算 16 个缺口状态的批量，单批最多 10 件。设逐件集齐时间为 T、允许增耗比例为 r，对候选批量 b 计算 E[min(T,b)]，选择满足下式的最大整数批量。
 

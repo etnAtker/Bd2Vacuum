@@ -33,10 +33,10 @@ public sealed class GameInputBridge : BaseInput
         Blocked ? new Vector2(-100, -100) : Original != null ? Original.mousePosition : base.mousePosition;
     public override Vector2 mouseScrollDelta => Owner.VirtualPointer || Blocked ? Vector2.zero :
         Original != null ? Original.mouseScrollDelta : base.mouseScrollDelta;
-    public override float GetAxisRaw(string name) => !Application.isFocused ? 0 :
+    public override float GetAxisRaw(string name) => Owner.KeyboardBlocked ? 0 :
         Original != null ? Original.GetAxisRaw(name) : base.GetAxisRaw(name);
     public override bool GetButtonDown(string name) => Owner.VirtualButton(name) ||
-        Application.isFocused && (Original != null ? Original.GetButtonDown(name) : base.GetButtonDown(name));
+        !Owner.KeyboardBlocked && (Original != null ? Original.GetButtonDown(name) : base.GetButtonDown(name));
     public override bool GetMouseButtonDown(int button) => Owner.VirtualPointer
         ? button == 0 && Owner.VirtualMouse.leftButton.wasPressedThisFrame
         : !Blocked && (Original != null ? Original.GetMouseButtonDown(button) : base.GetMouseButtonDown(button));

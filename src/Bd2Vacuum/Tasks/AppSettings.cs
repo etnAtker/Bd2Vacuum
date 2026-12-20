@@ -71,13 +71,25 @@ public sealed class AppSettings
         value.Validate();
         return value;
     }
-    public void Save(string? file = null)
+    // 界面继续编辑自己的副本。写入成功后才把独立的配置交给任务。
+    internal AppSettings SaveChanges(AppSettings current, string? file = null)
+    {
+        var json = Serialize();
+        if (json == current.Serialize()) return current;
+        var next = Parse(json);
+        next.Write(json, file);
+        return next;
+    }
+
+    public void Save(string? file = null) => Write(Serialize(), file);
+
+    private void Write(string json, string? file)
     {
         Validate();
         file ??= SettingsFile;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
         var temp = file + ".new";
-        File.WriteAllText(temp, Serialize() + "\n");
+        File.WriteAllText(temp, json + "\n");
         if (File.Exists(file)) File.Replace(temp, file, null);
         else File.Move(temp, file);
     }
