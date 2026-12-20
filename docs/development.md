@@ -46,14 +46,18 @@ dotnet run --project tools/Bd2Vacuum.Build -- --dev --deploy
 dotnet run --project tools/Bd2Vacuum.Build -- --release --deploy
 ```
 
-[构建工具](../tools/Bd2Vacuum.Build/Program.cs)默认生成开发包，输出到 `artifacts/publish/{业务版本}-win-x64/dev/`。部署时指定 `--dev --deploy` 或 `--release --deploy`，两者都会运行测试。目标目录取自 `Directory.Build.local.props` 的 `GameDirectory`，命令行 `--game-directory` 优先。部署前确认已安装 BepInEx。首次部署或稳定壳文件变化时退出游戏。
+[构建工具](../tools/Bd2Vacuum.Build/Program.cs)默认生成开发包，输出到 `artifacts/publish/{业务版本}-win-x64/dev/`。部署时指定 `--dev --deploy` 或 `--release --deploy`，两者都会运行测试。目标目录取自 `Directory.Build.local.props` 的 `GameDirectory`，命令行 `--game-directory` 优先。部署前确认已安装 BepInEx。
 
-开发版与正式版共用稳定壳，业务包清单的 `channel` 决定运行模式。游戏未运行时，部署直接安装到 `BepInEx/Bd2Vacuum/current.zip`。游戏运行时，部署将业务包写入同目录的 `pending.zip`，稳定壳每秒检查一次，空闲后交接。手动覆盖 `current.zip` 不会触发重载。
+开发版与正式版共用稳定壳。部署工具核对已安装稳定壳的程序集版本和 BepInEx 插件声明。版本达到业务包清单的 `minimumLoaderVersion` 时，保留已安装的 DLL，即使本次构建的文件内容不同。稳定壳缺失、无效或版本过低时，须退出游戏后部署。需要部署稳定壳代码变更时，提升稳定壳项目的 `Version`。
 
-| 当前模式 | 允许热重载的业务包 |
-|---|---|
-| 开发版 | DLL 内容不同的开发包，或同版本及更高版本的正式包。切换通道时允许 DLL 相同 |
-| 正式版 | 版本号更高的正式包。切回开发版请退出游戏后部署 |
+业务包清单的 `channel` 决定运行模式。游戏未运行时，部署直接安装到 `BepInEx/Bd2Vacuum/current.zip`。游戏运行时，部署将业务包写入同目录的 `pending.zip`，稳定壳每秒检查一次，空闲后交接。手动覆盖 `current.zip` 不会触发重载。
+
+| 当前模式 | 本地部署开发包 | 本地部署正式包 |
+|---|---|---|
+| 开发版 | DLL 内容不同 | 直接切换 |
+| 正式版 | 直接切换 | 版本号更高 |
+
+稳定壳 `1.0.1` 起支持双向热切换。跨通道时允许业务版本相同、升高或降低，也允许 DLL 内容相同。仍须满足游戏 MVID 和最低稳定壳版本要求。[在线更新](#在线更新判定)只提供兼容的正式包。
 
 ### 版本与兼容性
 
@@ -84,7 +88,8 @@ dotnet run --project tools/Bd2Vacuum.Build -- --release --deploy
 2. 核对标题、窗口和状态条位置、标签页、选中任务及操作响应。检查 `BepInEx/LogOutput.log` 中的业务版本。任务暂停时应继续等待，停止后才切换。
 3. 分别检查键盘、鼠标和任务输入，确认一次操作只触发一次。验证钓鱼长按松键、地图移动和材料预估时留意设备释放与后台计算结束。
 4. 连续加载多个构建时观察内存。Mono 进程可能保留已停止模块的程序集，长时间调试后可重启游戏。
-5. 在开发版中执行 `--release --deploy`，或在“通用配置”中手动检查并下载兼容正式版。切换成功后标题不含 `+dev.`，“通用配置”显示“自动检查更新”。重启游戏核对正式版仍生效。
+5. 在开发版中执行 `--release --deploy`，或在“通用配置”中手动检查并下载兼容正式版。切换成功后标题不含 `+dev.`，“通用配置”显示“自动检查更新”。
+6. 保持游戏运行，执行 `--dev --deploy`。核对标题恢复 `+dev.` 构建标识，日志显示已加载的开发包，稳定壳文件保持不变。重启游戏核对所选通道仍生效。
 
 ## 构建发行包
 

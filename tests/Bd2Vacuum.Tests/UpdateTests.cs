@@ -5,7 +5,7 @@ using Bd2Vacuum.Loader;
 internal static class UpdateTests
 {
     private const string Game = "9fe3cfc7-b92c-4ad3-aeb0-1f9ebfe2be93";
-    private static readonly Version LoaderVersion = new(1, 0, 0);
+    private static readonly Version LoaderVersion = new(1, 0, 1);
 
     public static void Run(Action<string, Action> check)
     {
@@ -50,6 +50,17 @@ internal static class UpdateTests
             try { Assert(!drain.IsCompleted); }
             finally { finish.Set(); }
             Assert(drain.Wait(TimeSpan.FromSeconds(3)));
+        });
+
+        check("开发包与正式包均可复用同版或更高版本的加载器", () =>
+        {
+            foreach (var dev in new[] { true, false })
+            {
+                var manifest = Describe([1], development: dev);
+                manifest.MinimumLoaderVersion = "1.0.1";
+                Assert(!manifest.SupportsLoader(new(1, 0, 0)) && manifest.SupportsLoader(new(1, 0, 1)) &&
+                    manifest.SupportsLoader(new(1, 0, 2)));
+            }
         });
 
         check("指定通道时严格验包，本地读取也拒绝未知通道和错误摘要", () =>
@@ -325,11 +336,12 @@ internal static class UpdateTests
             Assert(sw.Active is Session { Started: true });
         }));
 
-        check("同一 DLL 可从开发版切到同号正式版，重启后保持正式版并拒绝开发包", () => InStore(store =>
+        check("同版本同一 DLL 双向切换，重启后保持所选通道", () => InStore(store =>
         {
             var sw = Controller(store, _ => new Session());
             sw.Start(0);
             var first = sw.Active;
+            var original = File.ReadAllBytes(store.Current);
             var dev = store.Read(store.Current);
             dev.Manifest.Channel = "release";
             PackageStore.Put(store.Pending, Package.Pack(dev.Manifest, dev.Image));
@@ -338,29 +350,50 @@ internal static class UpdateTests
             sw.Step(2, false);
             Assert(sw.Active != null && sw.Active != first && sw.Label == "1.0.1" &&
                 sw.Installed?.Development == false && store.Read(store.Backup, true).Image[0] == 1);
-            sw.Stop(3);
+            var formal = sw.Active;
+            PackageStore.Put(store.Pending, original);
+            sw.Step(3, true);
             sw.Step(4, false);
+            Assert(sw.Active != null && sw.Active != formal && sw.Installed?.Development == true &&
+                sw.Label.StartsWith("1.0.1+dev.") && store.Read(store.Backup, false).Manifest.Matches(dev.Manifest));
+            sw.Stop(5);
+            sw.Step(6, false);
             sw = Controller(store, _ => new Session());
             sw.Start(0);
-            var formal = sw.Active;
-            Stage(store, 2);
-            sw.Step(1, true);
-            Assert(formal != null && sw.Active == formal && !sw.Switching &&
-                sw.Installed?.Development == false && store.Read(store.Current, false).Image[0] == 1);
+            Assert(sw.Active != null && sw.Installed?.Development == true &&
+                File.ReadAllBytes(store.Current).SequenceEqual(original));
         }));
 
-        check("开发版拒绝较低正式包，接受更高正式包", () => InStore(store =>
+        check("本地跨通道切换允许较低版本，在线检查仍按版本筛选", () => InStore(store =>
         {
+            PackageStore.Put(store.Current, Formal(3, "2.0.0"));
             var sw = Controller(store, _ => new Session());
             sw.Start(0);
-            var first = sw.Active;
-            PackageStore.Put(store.Pending, Formal(2, "1.0.0"));
+            Stage(store, 2);
             sw.Step(1, true);
-            Assert(sw.Active == first && !sw.Switching && !File.Exists(store.Pending));
-            PackageStore.Put(store.Pending, Formal(3, "1.0.2"));
+            sw.Step(2, false);
+            Assert(sw.Installed is { Development: true, Version: "1.0.2" } dev && !dev.AcceptsRelease(new(1, 0, 0)));
+            PackageStore.Put(store.Pending, Formal(1, "1.0.0"));
+            sw.Step(3, true);
+            sw.Step(4, false);
+            Assert(sw.Active != null && sw.Label == "1.0.0" && !sw.Installed!.Development);
+        }));
+
+        check("正式版等待空闲后切开发版，初始化失败恢复正式版", () => InStore(store =>
+        {
+            PackageStore.Put(store.Current, Formal(1, "1.0.1"));
+            var sw = Controller(store, p => new Session { Fail = p.Manifest.Development, Ready = false });
+            sw.Start(0);
+            var first = (Session)sw.Active!;
+            Stage(store, 2);
+            sw.Step(1, true);
+            Assert(sw.Active == first && !first.Disposed && File.Exists(store.Pending));
+            first.Ready = true;
             sw.Step(2, true);
             sw.Step(3, false);
-            Assert(sw.Active != null && sw.Label == "1.0.2" && !sw.Installed!.Development);
+            sw.Step(4, false);
+            Assert(first.Disposed && sw.Active != null && sw.Installed?.Development == false &&
+                sw.Label == "1.0.1" && store.Read(store.Current, false).Image[0] == 1);
         }));
 
         check("正式包初始化失败时恢复开发模式，后续仍能热重载开发包", () => InStore(store =>

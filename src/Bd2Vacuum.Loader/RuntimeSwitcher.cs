@@ -35,7 +35,7 @@ internal sealed class RuntimeSwitcher
     {
         var m = package.Manifest;
         if (m.GameMvid != game) throw new InvalidDataException("当前游戏版本尚未适配");
-        if (new Version(m.MinimumLoaderVersion) > loader) throw new InvalidDataException("请安装新版完整包");
+        if (!m.SupportsLoader(loader)) throw new InvalidDataException("请安装新版完整包");
         return package;
     }
 

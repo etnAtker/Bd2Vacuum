@@ -149,6 +149,7 @@ public sealed class Loader : BaseUnityPlugin, IHost
             if (lastActive != modules.Active)
             {
                 lastActive = modules.Active;
+                if (lastActive != null && Development) autoChecked = false;
                 if (lastActive != null) Logger.LogInfo("业务模块 " + VersionLabel);
             }
             if (!autoChecked && !Development && CanCheck)

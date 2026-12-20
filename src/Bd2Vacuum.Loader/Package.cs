@@ -20,6 +20,7 @@ internal sealed class PackageManifest
     public const int MaxBytes = 16384;
     public bool Development => Channel == "dev";
     public string Label => Development ? $"{Version}+dev.{BuildId.Substring(0, 8)}" : Version;
+    public bool SupportsLoader(Version loader) => loader >= new Version(MinimumLoaderVersion);
 
     public bool AcceptsRelease(Version candidate)
     {
@@ -29,11 +30,9 @@ internal sealed class PackageManifest
 
     public string? ReloadRejection(PackageManifest candidate)
     {
-        if (candidate.Development && !Development) return "正式版切回开发版请退出游戏后部署";
-        if (!candidate.Development && !AcceptsRelease(new Version(candidate.Version)))
-            return Development ? "正式包版本低于当前开发版" : "正式版仅接受更高版本";
-        if (candidate.Development && Sha256 == candidate.Sha256) return "已是当前构建";
-        return null;
+        if (Channel != candidate.Channel) return null;
+        if (Development) return Sha256 == candidate.Sha256 ? "已是当前构建" : null;
+        return AcceptsRelease(new Version(candidate.Version)) ? null : "正式版仅接受更高版本";
     }
 
     public static bool IsVersion(string value) => System.Version.TryParse(value, out var parsed) &&

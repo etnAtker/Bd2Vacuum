@@ -66,7 +66,7 @@ internal sealed class ReleaseFeed : IDisposable
             var manifest = PackageManifest.Parse(data, false);
             if (manifest.Version != version) throw new InvalidDataException("发布标签与清单不符");
             if (manifest.GameMvid != game) continue;
-            if (new Version(manifest.MinimumLoaderVersion) > loader)
+            if (!manifest.SupportsLoader(loader))
             {
                 needsLoader = true;
                 continue;
@@ -81,7 +81,7 @@ internal sealed class ReleaseFeed : IDisposable
     {
         var bytes = await Get(Asset(expected.Version, Package.Asset), token).ConfigureAwait(false);
         var m = Package.Read(bytes, false).Manifest;
-        if (!m.Matches(expected) || m.GameMvid != game || new Version(m.MinimumLoaderVersion) > loader)
+        if (!m.Matches(expected) || m.GameMvid != game || !m.SupportsLoader(loader))
             throw new InvalidDataException("下载的业务包与所选更新不一致");
         return bytes;
     }

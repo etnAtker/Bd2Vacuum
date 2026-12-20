@@ -70,7 +70,8 @@ try
         "-p:BepInExDirectory=" + unpacked, "-p:GameMvid=" + mvid]);
     var runtime = Path.Combine(root, "src/Bd2Vacuum/bin/Release/netstandard2.1", Package.Dll);
     var loader = Path.Combine(root, "src/Bd2Vacuum.Loader/bin/Release/netstandard2.1/Bd2Vacuum.dll");
-    VerifyLoader(loader, loaderVersion);
+    if (ReadLoaderVersion(loader) != new Version(loaderVersion))
+        throw new InvalidDataException("加载器版本与项目不符");
     var image = File.ReadAllBytes(runtime);
     var manifest = new PackageManifest
     {
@@ -125,17 +126,30 @@ static void Deploy(string game, string folder, List<string> files, byte[] packag
         .Any(file => !string.Equals(file, dll, StringComparison.OrdinalIgnoreCase)))
         throw new InvalidOperationException("plugins 下存在另一份 Bd2Vacuum.dll");
     var store = new PackageStore(Path.Combine(bep, "Bd2Vacuum"));
-    var shell = File.ReadAllBytes(Path.Combine(folder, "Bd2Vacuum.dll"));
-    if (!File.Exists(dll) || !File.ReadAllBytes(dll).SequenceEqual(shell))
+    Version? installed = null;
+    if (File.Exists(dll))
+    {
+        try { installed = ReadLoaderVersion(dll); }
+        catch (Exception ex) when (ex is BadImageFormatException or InvalidDataException or InvalidOperationException)
+        {
+            Console.WriteLine("已安装的加载器无效：" + ex.Message);
+        }
+    }
+    if (installed == null || !update.SupportsLoader(installed))
     {
         if (Process.GetProcessesByName("BrownDust II").Length != 0)
-            throw new InvalidOperationException("首次安装或加载器变化，请退出游戏后重新部署");
+        {
+            var reason = installed == null ? "未找到有效加载器" : $"当前加载器 {installed}";
+            throw new InvalidOperationException($"{reason}，业务包要求加载器 {update.MinimumLoaderVersion} 或更高版本，请退出游戏后重新部署");
+        }
+        var shell = File.ReadAllBytes(Path.Combine(folder, "Bd2Vacuum.dll"));
         if (File.Exists(dll))
             PackageStore.Put(Path.Combine(store.Root, "previous-loader.dll"), File.ReadAllBytes(dll));
         foreach (var file in files.Where(f => f != "Bd2Vacuum.dll"))
             Copy(Path.Combine(folder, file), Path.Combine(target, file));
         PackageStore.Put(dll, shell);
     }
+    else Console.WriteLine($"复用已安装的加载器 {installed}");
     var running = Process.GetProcessesByName("BrownDust II").Length != 0;
     if (File.Exists(store.Current))
     {
@@ -182,13 +196,13 @@ static string Constant(MetadataReader metadata, string type, string name)
     return System.Text.Encoding.Unicode.GetString(metadata.GetBlobBytes(metadata.GetConstant(field.GetDefaultValue()).Value));
 }
 
-static void VerifyLoader(string file, string version)
+static Version ReadLoaderVersion(string file)
 {
     using var dll = new PEReader(File.OpenRead(file));
     var metadata = dll.GetMetadataReader();
-    if (metadata.GetAssemblyDefinition().Version.ToString(3) != version ||
-        metadata.AssemblyReferences.Select(metadata.GetAssemblyReference).Any(r => metadata.GetString(r.Name) == "Assembly-CSharp"))
-        throw new InvalidDataException("加载器版本或依赖不符");
+    var version = metadata.GetAssemblyDefinition().Version.ToString(3);
+    if (metadata.AssemblyReferences.Select(metadata.GetAssemblyReference).Any(r => metadata.GetString(r.Name) == "Assembly-CSharp"))
+        throw new InvalidDataException("加载器依赖不符");
     var types = metadata.TypeDefinitions.Select(metadata.GetTypeDefinition);
     var plugin = types.Single(t => metadata.GetString(t.Name) == "Loader");
     var attribute = plugin.GetCustomAttributes().Select(metadata.GetCustomAttribute).Single(a =>
@@ -198,6 +212,7 @@ static void VerifyLoader(string file, string version)
     if (data.ReadUInt16() != 1 || data.ReadSerializedString() != "io.github.bd2vacuum" ||
         data.ReadSerializedString() != "棕色吸尘器" || data.ReadSerializedString() != version)
         throw new InvalidDataException("BepInEx 插件标识或版本不符");
+    return new Version(version);
 }
 
 static string FindRoot()
