@@ -100,7 +100,7 @@ dotnet run --project tools/Bd2Vacuum.Build -- --release --deploy
 ## 构建发行包
 
 1. 核对[业务项目](../src/Bd2Vacuum/Bd2Vacuum.csproj)的 `GameVersion` 和[混淆名称表](probe-symbols.md)中的客户端、游戏 MVID。客户端变化时先按[适配流程](probe-adaptation.md)验证。
-2. 将业务项目的 `Version` 设为高于已发布正式版的三段数字版本，同步名称表中的业务版本。独立核对业务项目的 `MinimumLoaderVersion`，非必要不提升。
+2. 将业务项目的 `Version` 设为高于已发布正式版的三段数字版本，同步名称表中的业务版本。按[发版指南](release.md#最低加载器版本)独立核对业务项目的 `MinimumLoaderVersion`，非必要不提升。
 3. 用 `git status --short` 检查待发布源码，确认目标提交包含[稳定壳项目](../src/Bd2Vacuum.Loader/)、[业务项目](../src/Bd2Vacuum/)和[更新测试](../tests/Bd2Vacuum.Tests/UpdateTests.cs)。从该提交构建正式包。以下命令强制运行测试，只生成本地文件。
 
 ```powershell
@@ -116,8 +116,8 @@ dotnet run --project tools/Bd2Vacuum.Build -- --release
 | 项目 | 填写要求 |
 |---|---|
 | 标签和目标提交 | 使用小写 `v` 加三段业务版本号，如 `v0.8.1`，指向构建所用的提交。去掉 `v` 后须与清单的 `version` 完全相同 |
-| 标题 | 可自定，建议用“棕色吸尘器 v0.8.1”。标题不参与版本判断 |
-| 发布说明 | 写明适配的客户端、最低稳定壳版本、安装方式及需要完整包的条件 |
+| 标题 | 与标签一致，如 `v0.8.1`。标题不参与版本判断 |
+| 发布说明 | 按[标题和正文](release.md#标题和正文)用短列表概括用户可见的变化。升级条件变化时补充必要提示 |
 | 发布状态 | 附件齐全后发布为正式版。更新程序跳过草稿和预发布版，按数字版本排序，不依赖 Latest 标记 |
 
 从同一次正式构建中选择以下三个附件，保持文件名和大小写。无需另传 `current.zip`、单独的 DLL、调试符号或 BepInEx 压缩包。
