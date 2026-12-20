@@ -107,13 +107,43 @@ internal sealed partial class UnityInput : IDisposable
         try
         {
             if (mouse == null) mouse = InputSystem.AddDevice<Mouse>("Bd2VacuumMouse");
-            if (keyboard == null) keyboard = InputSystem.AddDevice<Keyboard>("Bd2VacuumKeyboard");
-            InputSystem.EnableDevice(mouse); InputSystem.EnableDevice(keyboard);
+            InputSystem.EnableDevice(mouse);
+            EnableKeyboard();
             Application.runInBackground = true;
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
         }
         catch { Release(); throw; }
     }
+
+    private Keyboard EnableKeyboard()
+    {
+        keyboard ??= InputSystem.AddDevice<Keyboard>("Bd2VacuumKeyboard");
+        InputSystem.EnableDevice(keyboard);
+        return keyboard;
+    }
+
+    public void RightClickBack()
+    {
+        if (!Input.GetMouseButtonDown(1) || OverPanel(Input.mousePosition) || Input.GetKey(KeyCode.Escape)) return;
+        var current = Keyboard.current;
+        try
+        {
+            var keys = Active ? VirtualKeyboard : EnableKeyboard();
+            if (keys.escapeKey.isPressed) return;
+            // 保留任务正在按住的键，在同一帧完成一次 Esc 按下和抬起。
+            keys.CopyState(out KeyboardState original);
+            var pressed = original;
+            pressed.Press(Key.Escape);
+            try { InputState.Change(keys, pressed); }
+            finally { InputState.Change(keys, original); }
+        }
+        finally
+        {
+            if (!Active && keyboard != null) InputSystem.DisableDevice(keyboard);
+            if (current != null && current.added && current != Keyboard.current) current.MakeCurrent();
+        }
+    }
+
     public void Execute(GameAction command)
     {
         if (!Active) throw new InvalidOperationException("请先取得输入控制");

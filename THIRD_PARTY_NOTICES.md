@@ -24,4 +24,4 @@
 
 ## 游戏提供的程序集
 
-游戏、Unity、Unity Input System、TextMeshPro、Google.Protobuf 和 Newtonsoft.Json 程序集由用户本机游戏安装提供，只作为编译引用与游戏内运行依赖。发行包不包含这些 DLL 或反编译实现，其权利归各自权利人所有。
+游戏、Unity、Unity Input System、FMODUnity、TextMeshPro、Google.Protobuf 和 Newtonsoft.Json 程序集由用户本机游戏安装提供，只作为编译引用与游戏内运行依赖。发行包不包含这些 DLL 或反编译实现，其权利归各自权利人所有。

@@ -34,6 +34,8 @@
 | `execution.stableFrames` | 连续满足条件的不同观测次数 | 2，正整数 |
 | `execution.confirmationTimeoutMs` | 普通动作的业务确认超时 | 10000 毫秒，正整数 |
 | `execution.holdMs` | 鼠标或按键的通用按住时间。地图方向键按[出口距离和移动速度](development.md#移动执行与确认)计算 | 150 毫秒，范围 30–2000 |
+| `muteOnFocusLoss` | 游戏失焦时静音。恢复焦点、关闭此项或停用插件时恢复原有声音状态 | `false`，保存后立即生效 |
+| `rightClickBack` | 游戏窗口有焦点时，在画面内按下右键模拟一次 Esc。操作插件界面或录入快捷键时不触发 | `false`，保存后立即生效 |
 
 快捷键支持单个字母、数字、功能键、方向键等。纯修饰键和鼠标按键不参与录入。键名以[快捷键解析逻辑](../src/Bd2Vacuum/UI/Shortcuts.cs)为准，数字行的 1 对应 `Alpha1`，小键盘的 1 对应 `Keypad1`。
 

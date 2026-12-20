@@ -17,6 +17,8 @@ public sealed class AppSettings
     public string StopKey { get; set; } = "F10";
     public bool AutoCheckUpdates { get; set; } = true;
     public bool WriteLog { get; set; }
+    public bool MuteOnFocusLoss { get; set; }
+    public bool RightClickBack { get; set; }
     public ExecutionSettings Execution { get; set; } = new();
     public MainStorySettings MainStory { get; set; } = new();
     public EquipmentCollectionSettings EquipmentCollection { get; set; } = new();

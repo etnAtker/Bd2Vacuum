@@ -9,6 +9,7 @@ public sealed partial class Plugin : IRuntime
 {
     private IHost host = null!;
     private readonly GameReader reader = new();
+    private readonly FocusAudio audio = new();
     private readonly TaskRunner runner = new();
     private readonly BackgroundWork<MapLeg[]> search = new();
     private readonly BackgroundWork<EquipmentCostEstimate> estimate = new();
@@ -43,6 +44,18 @@ public sealed partial class Plugin : IRuntime
         input = new UnityInput(reader, Complete, Log, OverPanel);
         input.Bind(OverlayVisible);
         if (state.TaskName != null) Log("已加载 " + host.VersionLabel);
+        Application.focusChanged += UpdateAudio;
+        UpdateAudio(Application.isFocused);
+    }
+
+    private void UpdateAudio(bool focused)
+    {
+        try { audio.SetMuted(settings.MuteOnFocusLoss && !focused); }
+        catch (Exception error)
+        {
+            Log("失焦静音设置失败 · " + error.Message);
+            host.Error(error);
+        }
     }
 
     public bool CanReload => !runner.Running && !testing && !pausing && request == null &&
@@ -98,6 +111,7 @@ public sealed partial class Plugin : IRuntime
             draft.Save();
             shortcuts = keys;
             settings = AppSettings.Parse(draft.Serialize());
+            UpdateAudio(Application.isFocused);
             if (!runner.Running) RefreshSettings();
             if (!settings.WriteLog) logFile = null;
             Notify("配置已保存");
@@ -112,6 +126,7 @@ public sealed partial class Plugin : IRuntime
         try
         {
             float now = Time.realtimeSinceStartup;
+            if (audio.WaitingForBus) UpdateAudio(Application.isFocused);
             bool listen = Application.isFocused && recording == Shortcut.None;
             if (!Application.isFocused) recording = Shortcut.None;
             else if (!listen) RecordShortcut();
@@ -127,6 +142,7 @@ public sealed partial class Plugin : IRuntime
             if (listen && Input.GetKeyDown(shortcuts.Toggle)) TogglePanel();
             input.Bind(OverlayVisible);
             if (listen && Input.GetKeyDown(shortcuts.Pause)) Pause();
+            if (listen && settings.RightClickBack && packDrag == 0) input.RightClickBack();
             var action = request;
             request = null;
             action?.Invoke();
@@ -270,6 +286,8 @@ public sealed partial class Plugin : IRuntime
 
     public Task Shutdown(PanelState state)
     {
+        Application.focusChanged -= UpdateAudio;
+        UpdateAudio(true);
         request = null;
         runner.Stop();
         var jobs = Task.WhenAll(search.Drain(), estimate.Drain());

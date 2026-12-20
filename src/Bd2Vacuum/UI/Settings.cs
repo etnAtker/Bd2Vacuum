@@ -21,6 +21,9 @@ public sealed partial class Plugin
         s.ConfirmationTimeoutMs = Number(ref y, "动作确认超时（毫秒）", s.ConfirmationTimeoutMs, 1, int.MaxValue, 100);
         s.HoldMs = Number(ref y, "输入按住时间（毫秒）", s.HoldMs, 30, 2000, 10);
         draft.WriteLog = Switch(ref y, "保存任务与输入日志", draft.WriteLog);
+        Line(ref y, "便利性功能", Accent, 15);
+        draft.MuteOnFocusLoss = Switch(ref y, "游戏失焦时静音", draft.MuteOnFocusLoss);
+        draft.RightClickBack = Switch(ref y, "右键返回", draft.RightClickBack);
     }
 
     private void TaskSettings(ref float y)

@@ -156,6 +156,7 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --measure
 - [Plugin.cs](../src/Bd2Vacuum/Plugin.cs) 管理业务模块的启动校验、热键、调度、配置和日志。任务执行时通常每 100 毫秒决策一次，钓鱼每 40 毫秒一次。模拟输入按游戏帧推进。
 - [Tasks](../src/Bd2Vacuum/Tasks/) 包含会话、业务值和纯数据规划。[TaskRunner](../src/Bd2Vacuum/Tasks/TaskRunner.cs) 保证同一时刻最多有一个未完成动作，按后续帧确认。地图搜索和装备预估在后台读取已提取的 C# 数据，按条件复用结果，过期任务取消。
 - [Game](../src/Bd2Vacuum/Game/) 在 Unity 主线程访问游戏对象、定位控件和执行通用模拟输入。游戏版本变化遵循[适配 SOP](probe-adaptation.md)。
+- [失焦静音](../src/Bd2Vacuum/Game/FocusAudio.cs)记录 Unity 的 `AudioListener.volume` 并将其设为零。FMOD 主总线就绪后，若尚未静音，插件将其静音。恢复焦点、关闭选项或停用插件时，恢复 Unity 原音量，只解除插件设置的总线静音。
 - [UI](../src/Bd2Vacuum/UI/) 负责 IMGUI 界面。[表格](../src/Bd2Vacuum/UI/Tables.cs)中的表头与各行共用列坐标。左栏按 `TaskOrder` 排列，用 `TaskKind` 标识选中的任务。开始、排序、保存和测试操作提交到 Update。面板内真实点击和拖动通过游戏输入适配器隔离，虚拟指针仍交给游戏 UI。
 
 ## 扩展任务
