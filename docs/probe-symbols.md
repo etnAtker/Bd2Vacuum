@@ -2,7 +2,7 @@
 
 [游戏版本适配 SOP](probe-adaptation.md) · [观测协议](protocol.md) · [开发指南](development.md)
 
-适用客户端为 **1218**，探针 **0.5.3**，`Assembly-CSharp.dll` 的 MVID 为 `d4989ecc-d47f-415e-9a28-7a60b1293532`。本文覆盖探针源码直接使用的 **184 个不同混淆名称**，其中 27 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调。
+适用客户端为 **1218**，探针 **0.6.8**，`Assembly-CSharp.dll` 的 MVID 为 `d4989ecc-d47f-415e-9a28-7a60b1293532`。本文覆盖探针源码直接使用的 **210 个不同混淆名称**，其中 28 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调，1 个方法名用于定位收线按键读取点。
 
 ## 查阅与维护
 
@@ -11,7 +11,7 @@
 - 类型行标出外层类型或全局命名空间。混淆的数据类型可通过表中标注的返回值、集合元素或访问路径定位。中文含义描述探针使用的条件，不能据此推断游戏内所有用途。
 - 首次使用、替换或移除混淆名称时，同步维护对应行。客户端更新时复核所属类型、赋值分支、取值单位及枚举含义，核对版本和 MVID。历史映射可从 Git 查阅。
 
-[主线与战斗](#主线与战斗) · [装备制造与收藏](#装备制造与收藏) · [章节与奖励汇总](#章节与奖励汇总) · [地图布置与场景对象](#地图布置与场景对象) · [怪物与制伏结算](#怪物与制伏结算) · [出口与移动路径](#出口与移动路径) · [自用天赋与技能次数](#自用天赋与技能次数) · [地图预览与固定传送阵](#地图预览与固定传送阵) · [寻路目标与确认回调](#寻路目标与确认回调) · [列表与拖动](#列表与拖动)
+[主线与战斗](#主线与战斗) · [装备制造与收藏](#装备制造与收藏) · [章节与奖励汇总](#章节与奖励汇总) · [地图布置与场景对象](#地图布置与场景对象) · [怪物与制伏结算](#怪物与制伏结算) · [出口与移动路径](#出口与移动路径) · [自用天赋与技能次数](#自用天赋与技能次数) · [地图预览与固定传送阵](#地图预览与固定传送阵) · [寻路目标与确认回调](#寻路目标与确认回调) · [列表与拖动](#列表与拖动) · [自动钓鱼](#自动钓鱼)
 
 ## 主线与战斗
 
@@ -51,7 +51,7 @@
 | `ὥὩὫὦὪὨὫὥὢὩὧ` | `ὮὤὥὭὫὮὨὢὥὨὡ` | 静态属性 | 共享制造状态对象 | `ReadEquipmentCrafting` |
 | `ὣὨὣὯὫὬὫὢὭὮὭ` | 共享制造状态 | 字段 `bool` | 制造请求处理标志。为真或制造详情页忙碌时，探针报告 `Busy` | `ReadEquipmentCrafting` |
 | `ὪὮὣὫὮὮὣὩὥὯὠ` | 全局 | 类 | 玩家数据访问入口，地图代码使用别名 `PlayerData` | `AccountDataReady` |
-| `ὪὨὪὩὮὨὧὮὩὦὧ` | `ὪὮὣὫὮὮὣὩὥὯὠ` | 静态属性 `UserDBInfo` | 当前账号的 `UserDBInfo`。判定数据就绪，并读取天赋药、装备容量和金币 | `AccountDataReady` |
+| `ὪὨὪὩὮὨὧὮὩὦὧ` | `ὪὮὣὫὮὮὣὩὥὯὠ` | 静态属性 `UserDBInfo` | 当前账号的 `UserDBInfo`。判定数据就绪，并读取天赋药、装备容量、金币和鱼篓容量 `FishingFishInvenSlot` | `AccountDataReady`、`ReadFishing` |
 | `ὩὠὪὧὦὤὣὯὩὨὠ` | 全局 | 枚举 | 数据表所属库，包括 `DB_COMMON`、`DB_PACK` 和 `DB_FILED_OBJECT_SCENE` | `ReadEquipmentCollection` |
 | `ὥὠὧὣὧὬὮὢὨὢὭ` | 全局 | 类 | 游戏管理器访问入口 | `ReadEquipmentCollection` |
 | `ὬὫὭὫὨὢὤὢὠὥὠ` | `ὥὠὧὣὧὬὮὢὨὢὭ` | 静态属性 `CensorshipManager` | 可见性管理器。调用 `IsCensorship` 排除暂不可见的收藏条目 | `ReadEquipmentCollection` |
@@ -272,3 +272,36 @@
 | `ὣὦὠὭὠὢὤὠὧὡὥ` | `LoopScrollItemBase` | 属性 `int` | 天赋槽位在列表中的索引，用于复核复用条目绑定的角色 | `TalentControls` |
 | `ὣὫὫὭὢὡὫὮὧὦὪ` | `IndexedToggleTabGroupComponent` | 属性 `BetterScrollRect` | 页签组的滚动容器，定位拖动区域并复核实际接收者 | `DragReceiver` |
 | `ὤὥὫὥὫὧὥὢὯὣὪ` | `UnityEngine.UI.LoopScrollRectBase` | 属性 `RectTransform` | 循环滚动列表的视口矩形，计算可见区域中心和拖动范围 | `Viewport` |
+
+## 自动钓鱼
+
+[GameReader.Fishing.cs](../src/Bd2Vacuum.GameProbe/GameReader.Fishing.cs) · [UnityInput.Fishing.cs](../src/Bd2Vacuum.GameProbe/UnityInput.Fishing.cs)
+
+| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 探针方法 |
+|---|---|---|---|---|
+| `ὠὡὥὠὨὩὥὩὫὭὩ` | 全局 | 静态类 | 钓鱼状态枚举的外层类型 | `ReadFishing` |
+| `ὪὬὨὯὠὦὦὤὮὨὮ` | `ὠὡὥὠὨὩὥὩὫὭὩ` | 嵌套结构体 | 钓鱼结算描述，包含本竿前后等级与渔获信息 | `ReadFishing` |
+| `ὫὭὣὩὫὨὫὫὪὥὡ` | `AvatarFishingGetPopupUI` | 反射字段 | 当前渔获弹窗关联的钓鱼结算描述 | `ReadFishing` |
+| `ὫὪὮὭὯὨὣὭὫὠὪ` | `ὠὡὥὠὨὩὥὩὫὭὩ.ὪὬὨὯὠὦὦὤὮὨὮ` | 属性 `bool` | 结算前后等级是否不同。与渔获弹窗关闭时的升级分支使用同一标志 | `ReadFishing` |
+| `ὤὢὯὦὠὬὮὯὩὣὣ` | `ὠὡὥὠὨὩὥὩὫὭὩ` | 嵌套枚举 | 钓鱼阶段，别名 `FishingPhase`。等待与咬钩分别为 `WaitingForBite`、`BiteDetected` | `FishingReady` |
+| `ὤὡὮὭὢὨὠὪὮὡὮ` | `gamfs.Fishing.FishingManager` | 属性 `FishingPhase` | 管理器中当前钓鱼阶段，按枚举名写入观测，执行输入时重新读取 | `ReadFishing`、`FishingReady` |
+| `ὡὣὮὭὤὪὭὯὭὦὥ` | `gamfs.Fishing.FishingManager` | 属性 `int` | 当前钓场地图组编号 | `ReadFishing` |
+| `ὦὤὫὣὣὧὭὯὡὨὩ` | `gamfs.Fishing.FishingManager` | 属性 `bool` | 地图切换时阻止钓鱼界面处理输入的标志 | `ReadFishing`、`FishingReady` |
+| `ὫὪὯὫὠὫὮὦὡὧὧ` | `BDNetwork.NetworkManager` | 属性 `bool` | 通过 `Singleton<BDNetwork.NetworkManager>.m_Instance` 查询游戏请求队列是否非空。待机观测及抛竿前检查，不读取请求内容 | `FishingRequestPending` |
+| `ὫὥὠὧὤὤὠὠὤὬὧ` | `gamfs.Fishing.FishingManager` | 属性 `FishingSettings` | 钓鱼运行参数，读取 `NormalHitzoneDecreaseSpeed` 得到普通区每秒缩减的宽度 | `ReadFishing` |
+| `ὣὪὯὪὦὧὣὥὩὭὢ` | 全局 | 类 | 钓鱼库存访问入口 | `ReadFishing`、`FishingReady`、`ReadFishingSale`、`FishingSaleReady` |
+| `ὭὬὠὥὣὥὭὬὢὫὯ` | `ὣὪὯὪὦὧὣὥὩὭὢ` | 静态方法 | 获取完整鱼篓列表。读取数量和 `IsLock`，核对鱼篓占用与未锁定数量 | `ReadFishing`、`FishingReady`、`ReadFishingSale`、`FishingSaleReady` |
+| `ὥὨὤὬὠὨὤὦὯὧὥ` | 全局 | 静态类 | 钓鱼功能类型入口，定位商店页签枚举 | `ReadFishingSale` |
+| `ὫὠὬὦὣὥὯὦὩὡὪ` | `ὥὨὤὬὠὨὤὦὯὧὥ` | 枚举 | 商店页签类型。以 `ShopTab.Sell` 判断出售页 | `ReadFishingSale` |
+| `ὢὨὭὣὦὡὨὧὥὥὣ` | `AvatarFishingShopUI` | 属性 `ShopTab` | 直接读取当前页签，购买页禁止操作 | `ReadFishingSale` |
+| `ὣὩὢὦὩὥὥὪὪὥὯ` | `AvatarFishingShopUI` | 属性 `bool` | 批量锁定模式。直接读取，为真时禁止出售 | `ReadFishingSale` |
+| `ὩὨὫὯὦὫὯὬὠὨὯ` | `AvatarFishingShopUI` | 属性 `bool` | 直接读取是否已进入一键出售模式 | `ReadFishingSale` |
+| `ὯὫὯὬὤὦὠὣὦὦὧ` | `AvatarFishingShopUI` | 属性 `bool` | 游戏核算的全部可售鱼已选中标志。与锁定状态和选中数量共同核对 | `ReadFishingSale` |
+| `ὫὬὩὩὢὠὬὤὬὤὣ` | `AvatarFishingShopUI` | 属性，商店条目列表 | 一键出售时读取列表，通过只读查询 `HasSellItem` 统计实际勾选数量 | `ReadFishingSale` |
+| `ὦὮὢὪὫὯὬὩὩὡὨ` | `FishingCastingCharger` | 属性 `bool` | 抛竿控件是否已启用，受钓点和朝向限制 | `ReadFishing`、`FishingReady` |
+| `ὮὯὪὥὢὭὡὣὨὤὮ` | `FishingCastingCharger` | 属性 `bool` | 是否正在蓄力，为真时读取 `GetNormalizeValue()` 判断松开时机 | `ReadFishing`、`FishingReady`、`ReadCharge` |
+| `ὨὡὡὩὫὬὡὡὤὡὧ` | `FishingGameFieldDefaultUI` | 属性 `FishingNeedleMover` | 指针移动组件，按 `GetNeedlePosition().x` 读取当前指针位置 | `ReadFishing` |
+| `ὧὥὤὫὢὢὮὧὠὬὯ` | `FishingNeedleMover` | 属性 `float` | 当前指针移动速度，受鱼种倍率与技能影响 | `ReadFishing` |
+| `ὨὮὭὤὤὯὫὧὤὠὬ` | `FishingNeedleMover` | 属性 `RectTransform` | 当前指针实际使用的矩形。将其中心变换到目标区域局部坐标，按区域宽度计算落点 | `FishingKeyMatches` |
+| `ὣὡὥὭὩὢὠὧὧὢὡ` | `FishingGameFieldDefaultUI` | 属性 `FishingHitzonePicker` | 通过 `Overlaps` 和 `TryPickHitzone` 只读查询指针与技能、普通及弱点区域的重叠 | `FishingZone` |
+| `ὧὦὮὬὤὪὬὫὭὯὤ` | `FishingGameFieldDefaultUI` | 反射方法 `void(float)` | 收线时逐帧轮询的输入读取点。仅在条件按键期间接入虚拟空格键 | `BindFishingSpace` |

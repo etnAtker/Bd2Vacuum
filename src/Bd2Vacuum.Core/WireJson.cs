@@ -24,6 +24,7 @@ public sealed class AppSettings
     public MainStorySettings MainStory { get; set; } = new();
     public EquipmentCollectionSettings EquipmentCollection { get; set; } = new();
     public MapResourceSettings MapResource { get; set; } = new();
+    public FishingSettings Fishing { get; set; } = new();
     public static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Bd2Vacuum");
     public static AppSettings Load(string? file = null)
     {

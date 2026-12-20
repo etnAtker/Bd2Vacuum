@@ -10,7 +10,7 @@ namespace Bd2Vacuum.GameProbe;
 public sealed class ProbePlugin : BaseUnityPlugin
 {
     public const string PluginId = "io.github.bd2vacuum.gameprobe";
-    private const string PluginVersion = "0.5.3";
+    private const string PluginVersion = "0.6.8";
     private readonly GameReader reader = new GameReader();
     private PipeHost? host;
     private UnityInput? input;
@@ -41,8 +41,8 @@ public sealed class ProbePlugin : BaseUnityPlugin
             while (host.TryRead(out var packet)) Handle(packet!);
             input.Update();
             if (failed || !host.Connected || Time.realtimeSinceStartup < nextSample) return;
-            nextSample = Time.realtimeSinceStartup + 0.1f;
             var state = reader.Capture(watch);
+            nextSample = Time.realtimeSinceStartup + (input.Active && state.Fishing != null ? 0.04f : 0.1f);
             state.Sequence = ++sequence; state.UtcTicks = DateTime.UtcNow.Ticks; state.Frame = Time.frameCount;
             state.InputActive = input.Active; state.VirtualMouseBound = input.MouseBound; state.VirtualKeyboardBound = input.KeyboardBound;
             if (state.MapResource != null) state.MapResource.DirectionKeys = input.Active && input.DirectionKeys;
@@ -73,7 +73,7 @@ public sealed class ProbePlugin : BaseUnityPlugin
                     var requested = packet.Watch ?? throw new InvalidOperationException("缺少观测声明");
                     foreach (var topic in requested.Topics)
                         if (topic != "quest" && topic != "quicklyQuest" && topic != "battle" &&
-                            topic != "equipmentCollection" && topic != "equipmentCrafting" && topic != "mapResource")
+                            topic != "equipmentCollection" && topic != "equipmentCrafting" && topic != "mapResource" && topic != "fishing")
                             throw new InvalidOperationException("未知数据组：" + topic);
                     foreach (var target in requested.Targets) reader.Resolve(target);
                     watch = requested; nextSample = 0; break;

@@ -56,6 +56,59 @@ internal static class SmokeTest
             if (graph.HasCurrentState) throw new InvalidDataException("待命时仍有当前节点高亮");
 
             var mainTask = model.SelectedRoutine!;
+            model.SelectedRoutine = model.Routines.Single(task => task.Panel is FishingPanelModel);
+            var fishing = (FishingPanelModel)model.SelectedRoutine.Panel;
+            fishing.UpdateObservation(new()
+            {
+                Fishing = new() { AreaId = 1, Phase = "Fighting", Count = 17, Capacity = 30, BarWidth = 720, Needle = -144,
+                    NormalCenter = -36, NormalWidth = 210, WeakCenter = 132, WeakWidth = 76, Zone = "outside", Seconds = "14", Distance = "220cm" }
+            });
+            fishing.UpdateStatus(new FishingStatus("Fighting", "running", "瞄准弱点", 8, 6, "龙鱼 x1"));
+            await Render(window, "fishing.png");
+            if (fishing.Casts != "8" || fishing.Inventory != "17 / 30" ||
+                window.GetVisualDescendants().OfType<FishingGauge>().Single().State?.WeakWidth != 76)
+                throw new InvalidDataException("钓鱼进度或判定区绑定失败");
+            fishing.UpdateObservation(new() { Fishing = new() { Phase = "None", CanCast = true, RequestPending = true } });
+            if (fishing.Stage != "等待结算") throw new InvalidDataException("钓鱼回执未完成时显示可抛竿");
+            fishing.UpdateObservation(new() { Fishing = new() { Phase = "None" }, Ui = { ["fishing.stamina"] = new() } });
+            if (fishing.Stage != "鱼的耐力未耗尽") throw new InvalidDataException("未显示耐力提示");
+            tabs.SelectedIndex = 1;
+            window.FindControl<TabControl>("TaskSettingsTabs")!.SelectedIndex = 4;
+            await Render(window, "settings-fishing.png");
+            NumericUpDown FishingInput(string name) => window.GetVisualDescendants().OfType<NumericUpDown>().Single(input => input.Name == name);
+            var castInput = FishingInput("MaxCastsInput");
+            var autoSell = window.GetVisualDescendants().OfType<CheckBox>().Single(input => input.Name == "AutoSellInput");
+            var sellAt = FishingInput("SellAtInput");
+            if (autoSell.IsChecked != true || sellAt.Value != 90 || !sellAt.IsEnabled || !fishing.SellPolicy.Contains("90%"))
+                throw new InvalidDataException("自动卖鱼默认值或提示错误");
+            sellAt.Value = 85;
+            autoSell.IsChecked = false;
+            if (sellAt.IsEnabled) throw new InvalidDataException("自动卖鱼关闭后阈值仍可编辑");
+            var chargeMin = FishingInput("ChargeMinInput");
+            var chargeMax = FishingInput("ChargeMaxInput");
+            var min = FishingInput("WeakMinInput");
+            var max = FishingInput("WeakMaxInput");
+            if (castInput.Value != 0 || chargeMin.Value != 70 || chargeMax.Value != 90 || min.Value != 35 || max.Value != 75)
+                throw new InvalidDataException("钓鱼竿数、蓄力或暴击区默认值错误");
+            castInput.Value = 12;
+            chargeMin.Value = 58; chargeMax.Value = 92;
+            min.Value = 15; max.Value = 65;
+            await model.SaveSettingsAsync();
+            var savedFishing = AppSettings.Load(Path.Combine(outputDirectory, "settings.json")).Fishing;
+            if (savedFishing is not { MaxCasts: 12, AutoSell: false, SellAtPercent: 85, ChargeMinPercent: 58, ChargeMaxPercent: 92,
+                WeakMinPercent: 15, WeakMaxPercent: 65 } || fishing.Limit != "本轮最多 12 竿")
+                throw new InvalidDataException("钓鱼竿数、自动卖鱼、蓄力或暴击区保存失败");
+            chargeMax.Value = 58;
+            try { await model.SaveSettingsAsync(); throw new InvalidOperationException("蓄力上下限相等时仍允许保存"); }
+            catch (InvalidDataException error) when (error.Message.Contains("蓄力")) { }
+            chargeMax.Value = 92;
+            min.Value = 80;
+            try { await model.SaveSettingsAsync(); throw new InvalidOperationException("暴击区范围倒置时仍允许保存"); }
+            catch (InvalidDataException error) when (error.Message.Contains("暴击区")) { }
+            min.Value = 15;
+            if (AppSettings.Load(Path.Combine(outputDirectory, "settings.json")).Fishing != savedFishing)
+                throw new InvalidDataException("无效暴击区范围覆盖了已保存的钓鱼设置");
+            tabs.SelectedIndex = 0;
             model.SelectedRoutine = model.Routines.Single(task => task.Panel is MapResourcePanelModel);
             var mapPanel = (MapResourcePanelModel)model.SelectedRoutine.Panel;
             var mapObservation = new Observation
@@ -158,7 +211,7 @@ internal static class SmokeTest
                 equipmentPanel.ExpectedBatches != "10.3" || equipmentPanel.BatchesQuantile != "23" ||
                 equipmentPanel.Materials[0].Owned != "50" || equipmentPanel.Materials[0].OwnedColor != Brushes.Firebrick ||
                 equipmentPanel.Materials.Last().Name != "天赋神药" ||
-                !window.GetVisualDescendants().OfType<EquipmentCollectionPanel>().Any() || model.SettingsTabs.Count != 4)
+                !window.GetVisualDescendants().OfType<EquipmentCollectionPanel>().Any() || model.SettingsTabs.Count != 5)
                 throw new InvalidDataException("装备看板、件数和次数预估、库存不足颜色或可选设置页不正确");
             var equipmentLabels = window.GetVisualDescendants().OfType<EquipmentCollectionPanel>().Single()
                 .GetVisualDescendants().OfType<TextBlock>().Select(control => control.Text).ToArray();
@@ -277,13 +330,13 @@ internal static class SmokeTest
             model.RegisterRoutine(taskWithoutSettings);
             model.SelectedRoutine = taskWithoutSettings;
             await Render(window, "task-switch.png");
-            if (panelHost.Content != taskWithoutSettings.Panel || model.SettingsTabs.Count != 4)
+            if (panelHost.Content != taskWithoutSettings.Panel || model.SettingsTabs.Count != 5)
                 throw new InvalidDataException("任务切换失败或无配置任务生成了设置页");
             model.SelectedRoutine = originalTask; model.Routines.Remove(taskWithoutSettings);
 
             tabs.SelectedIndex = 1;
             var settingsTabs = window.FindControl<TabControl>("TaskSettingsTabs")!;
-            if (!model.SettingsTabs.Select(tab => tab.Name).SequenceEqual(["通用配置", "自动主线探索", "珍藏集装备补缺", "收取地图资源"]))
+            if (!model.SettingsTabs.Select(tab => tab.Name).SequenceEqual(["通用配置", "自动主线探索", "珍藏集装备补缺", "收取地图资源", "自动钓鱼"]))
                 throw new InvalidDataException("任务设置子页不符合约定");
             settingsTabs.SelectedIndex = 0;
             await Render(window, "settings-common.png");

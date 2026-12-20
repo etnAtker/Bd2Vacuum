@@ -10,19 +10,31 @@ internal static class MigrationTests
         {
             var settings = JsonSerializer.Deserialize("{\"gameDirectory\":\"D:/game\"}", WireJson.Default.AppSettings)!;
             Assert(settings.GameDirectory == "D:/game" && settings.Execution.StableFrames == 2 &&
-                settings.Execution.HoldMs == 150 && settings.MainStory.StoryTimeoutSeconds == 180 && !settings.WriteTrafficLog, "旧配置加载失败");
+                settings.Execution.HoldMs == 150 && settings.MainStory.StoryTimeoutSeconds == 180 && !settings.WriteTrafficLog &&
+                settings.Fishing is { MaxCasts: 0, AutoSell: true, SellAtPercent: 90 }, "旧配置加载失败");
         });
-        check("通用与主线配置统一保存并往返", () =>
+        check("钓鱼旧配置保留竿数，档位与档内范围不影响整条蓄力或收杆暴击区", () =>
+        {
+            var saved = JsonSerializer.Deserialize("""{"fishing":{"maxCasts":7,"castTopCount":6,"castMinPercent":10,"castMaxPercent":90}}""",
+                WireJson.Default.AppSettings)!;
+            var json = JsonSerializer.Serialize(saved, WireJson.Default.AppSettings);
+            Assert(saved.Fishing is { MaxCasts: 7, AutoSell: true, SellAtPercent: 90, ChargeMinPercent: 70, ChargeMaxPercent: 90,
+                WeakMinPercent: 35, WeakMaxPercent: 75 } && !json.Contains("castTopCount") && !json.Contains("castMinPercent") && !json.Contains("castMaxPercent"),
+                "抛竿配置污染了收杆范围或仍保留废弃字段");
+        });
+        check("通用、主线和钓鱼配置统一保存并往返", () =>
         {
             var directory = TestFiles.CreateDirectory("settings");
             var file = Path.Combine(directory, "settings.json");
             try
             {
+                var fishing = new FishingSettings { MaxCasts = 12, AutoSell = false, SellAtPercent = 85,
+                    ChargeMinPercent = 80, ChargeMaxPercent = 93, WeakMinPercent = 18, WeakMaxPercent = 62 };
                 new AppSettings { GameDirectory = "D:/game", WriteTrafficLog = true, Execution = new() { HoldMs = 250 },
-                    MainStory = new() { StoryTimeoutSeconds = 240 } }.Save(file);
+                    MainStory = new() { StoryTimeoutSeconds = 240 }, Fishing = fishing }.Save(file);
                 var saved = AppSettings.Load(file);
                 Assert(saved.GameDirectory == "D:/game" && saved.WriteTrafficLog && saved.Execution.HoldMs == 250 &&
-                    saved.MainStory.StoryTimeoutSeconds == 240, "统一配置往返失败");
+                    saved.MainStory.StoryTimeoutSeconds == 240 && saved.Fishing == fishing, "统一配置往返失败");
             }
             finally { Directory.Delete(directory, true); }
         });
@@ -63,7 +75,21 @@ internal static class MigrationTests
             var rejected = 0;
             try { new ExecutionSettings { HoldMs = 10 }.Validate(); } catch (InvalidDataException) { rejected++; }
             try { new MainStorySettings { BattleTimeoutSeconds = 0 }.Validate(); } catch (InvalidDataException) { rejected++; }
-            Assert(rejected == 2, "无效配置未拒绝");
+            try { new FishingSettings { MaxCasts = -1 }.Validate(); } catch (InvalidDataException) { rejected++; }
+            Assert(rejected == 3, "无效配置未拒绝");
+        });
+        check("拒绝全部跳过、负数次数、暴击区为空、倒置或越界", () =>
+        {
+            new FishingSettings { WeakMinPercent = 0, WeakMaxPercent = 100 }.Validate();
+            foreach (var invalid in new FishingSettings[] {
+                new() { SellAtPercent = 0 }, new() { SellAtPercent = 101 },
+                new() { ChargeMinPercent = -1 }, new() { ChargeMaxPercent = 101 }, new() { ChargeMinPercent = 90 }, new() { ChargeMaxPercent = 65 },
+                new() { WeakMinPercent = 80 }, new() { WeakMinPercent = 75 }, new() { WeakMinPercent = -1 }, new() { WeakMaxPercent = 101 } })
+            {
+                try { invalid.Validate(); }
+                catch (InvalidDataException) { continue; }
+                throw new Exception("允许了无效配置 " + invalid);
+            }
         });
     }
 

@@ -21,7 +21,7 @@ public sealed class RoutineRunner(ProbeClient client)
         {
             await client.WatchAsync(routine.Watch, token);
             await client.CommandAsync(new() { Kind = "begin" }, token);
-            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(routine is FishingRoutine ? 25 : 100));
             while (await timer.WaitForNextTickAsync(token))
             {
                 if (!client.Connected || client.StateAgeMs > 1500) throw new IOException("探针观测已中断");
@@ -35,7 +35,8 @@ public sealed class RoutineRunner(ProbeClient client)
                     if (machine.Finished) break;
                     if (command == null) continue;
                     command.Width = state.Width; command.Height = state.Height;
-                    if (command.Kind != "key" || command.Target?.StartsWith("map.step:", StringComparison.Ordinal) != true)
+                    if (command.Target?.StartsWith("fishing.", StringComparison.Ordinal) != true &&
+                        (command.Kind != "key" || command.Target?.StartsWith("map.step:", StringComparison.Ordinal) != true))
                         command.HoldMs = settings.HoldMs;
                     var receipt = await client.CommandAsync(command, token);
                     machine.ActionCompleted(Math.Max(receipt.AfterSequence, client.Latest?.Sequence ?? -1), receipt.Interrupted);

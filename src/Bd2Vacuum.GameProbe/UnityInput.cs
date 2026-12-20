@@ -9,7 +9,7 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace Bd2Vacuum.GameProbe;
 
-internal sealed class UnityInput : IDisposable
+internal sealed partial class UnityInput : IDisposable
 {
     private readonly GameReader reader;
     private readonly Action<long, bool, string?, bool> result;
@@ -96,6 +96,12 @@ internal sealed class UnityInput : IDisposable
         dragTarget = dragReceiver = null;
         var command = packet.Command!;
         if (command.HoldMs < 30 || command.HoldMs > 2000) throw new ArgumentOutOfRangeException(nameof(command.HoldMs), "按住时间须在 30 至 2000 毫秒之间");
+        if (command.SellCount != null && command.Target != "fishing.sale.confirm")
+            throw new InvalidOperationException("仅卖鱼确认可指定出售数量");
+        if (command.Target?.StartsWith("fishing.", StringComparison.Ordinal) == true)
+            PrepareFishingInput(command);
+        else if (IsFishingKey(command) || command.AimRatio != null || command.WeakAim != null)
+            throw new InvalidOperationException("目标不支持条件输入");
         if (command.Kind == "click" || command.Kind == "drag")
         {
             if (command.Kind == "drag")
@@ -121,7 +127,7 @@ internal sealed class UnityInput : IDisposable
             }
             else
             {
-                if (target == null || reader.Point(command.Target!, target) is not { } point || !reader.Ready(command.Target!, target, point))
+                if (target == null || reader.Point(command.Target!, target) is not { } point || !reader.Ready(command.Target!, target, point, command))
                 { result(packet.Id, false, "目标暂时不可点击，请等待新的观测", true); return; }
                 position = point;
             }
@@ -138,14 +144,14 @@ internal sealed class UnityInput : IDisposable
         }
         else throw new InvalidOperationException("未知输入动作：" + command.Kind);
         pending = packet; phase = 0; releaseObserved = false; pointerInterrupted = false;
-        nextStep = Time.realtimeSinceStartup + 0.08f;
+        nextStep = Time.realtimeSinceStartup + (IsFishingKey(command) ? 0 : 0.08f);
     }
     public void Update()
     {
         if (pending == null) return;
         var command = pending.Command!;
-        if (Time.realtimeSinceStartup < nextStep &&
-            !(phase == 1 && IsStep(command) && !reader.StepReady(command, false))) return;
+        if (Time.realtimeSinceStartup < nextStep && !(phase == 1 &&
+            (IsStep(command) && !reader.StepReady(command, false) || FishingInputEnded(command)))) return;
         if (phase == 0)
         {
             // 移动后重新核对命中，防止布局或遮挡在按下前发生变化。
@@ -155,7 +161,7 @@ internal sealed class UnityInput : IDisposable
                 if (target == null || command.Width != Screen.width || command.Height != Screen.height ||
                     (command.Kind == "drag"
                         ? target != dragTarget || dragReceiver == null || reader.DragReceiver(command.Target!, target, position) != dragReceiver
-                        : !reader.Ready(command.Target!, target, position)))
+                        : !reader.Ready(command.Target!, target, position, command)))
                 { var id = pending.Id; pending = null; result(id, false, "按下前目标已不可操作", true); return; }
                 InputSystem.QueueStateEvent(mouse!, new MouseState { position = position }.WithButton(MouseButton.Left));
             }
@@ -169,7 +175,12 @@ internal sealed class UnityInput : IDisposable
                     _ => throw new InvalidOperationException("未知方向键")
                 }).ToArray()));
             }
-            else InputSystem.QueueStateEvent(keyboard!, new KeyboardState(ParseKey(command.Key)));
+            else
+            {
+                if (IsFishingKey(command) && !reader.FishingKeyReady(command))
+                { var id = pending.Id; pending = null; result(id, false, "钓鱼界面已变化", true); return; }
+                InputSystem.QueueStateEvent(keyboard!, new KeyboardState(ParseKey(command.Key)));
+            }
             phase = command.Kind == "drag" ? 3 : 1;
             nextStep = Time.realtimeSinceStartup + (command.Kind == "drag" ? 0.05f : command.HoldMs / 1000f);
         }
@@ -205,13 +216,19 @@ internal sealed class UnityInput : IDisposable
         {
             if (command.Kind == "click" || command.Kind == "drag") InputSystem.QueueStateEvent(mouse!, new MouseState { position = position });
             else InputSystem.QueueStateEvent(keyboard!, new KeyboardState());
-            phase = 2; nextStep = Time.realtimeSinceStartup + 0.08f;
+            phase = 2; nextStep = Time.realtimeSinceStartup + (IsFishingKey(command) ? 0.03f : 0.08f);
         }
         else
         {
             var id = pending.Id; pending = null;
             dragTarget = dragReceiver = null;
-            if (command.Kind == "key") result(id, true, null, false);
+            if (IsFishingKey(command) && !keyPolled && reader.FishingKeyReady(command))
+                result(id, false, "未检测到游戏读取钓鱼按键，请检查探针与游戏版本", false);
+            else if (command.ReleaseAt != null && !keyDelivered)
+                result(id, false, "抛竿按键中断，等待确认钓场状态", true);
+            else if (command.PressOn != null && !keyDelivered)
+                result(id, false, "本次等待结束，未触发收线按键，等待新观测", true);
+            else if (command.Kind == "key") result(id, true, null, false);
             else if (!releaseObserved) result(id, false, "UI 未处理鼠标抬起，无法确认输入", false);
             else if (pointerInterrupted) result(id, false, command.Kind == "drag" ?
                 "UI 未向预期目标分发拖动" : "抬起时的点击接收者已变化或点击已取消", true);
@@ -237,8 +254,13 @@ internal sealed class UnityInput : IDisposable
     }
     private void ObserveRelease(PointerInputModule.MouseButtonEventData data)
     {
-        if (pending?.Command?.Kind is not ("click" or "drag") || data.buttonData.button != PointerEventData.InputButton.Left || !data.ReleasedThisFrame()) return;
+        if (pending?.Command?.Kind is not ("click" or "drag") || data.buttonData.button != PointerEventData.InputButton.Left) return;
         var pointer = data.buttonData;
+        if (!data.ReleasedThisFrame()) return;
+        if ((pending.Command.Target is "fishing.hook" or "fishing.stamina" or "fishing.result" or "fishing.level" ||
+            pending.Command.Target?.StartsWith("fishing.sale.", StringComparison.Ordinal) == true) &&
+            !FishingClickStillReady(pending.Command))
+            pointer.eligibleForClick = false;
         releaseObserved = true;
         // 拖动按按下时捕获的接收者分发，移动后光标下的条目通常已经变化。
         var dragging = pending.Command.Kind == "drag";
@@ -304,6 +326,7 @@ internal sealed class UnityInput : IDisposable
     {
         Release(); InputSystem.onEvent -= Filter; InputSystem.onAfterUpdate -= Record;
         harmony.UnpatchSelf();
+        heldCast = null;
         if (mouse != null) InputSystem.RemoveDevice(mouse);
         if (keyboard != null) InputSystem.RemoveDevice(keyboard);
     }

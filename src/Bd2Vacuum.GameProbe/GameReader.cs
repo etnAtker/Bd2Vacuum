@@ -38,6 +38,11 @@ internal sealed partial class GameReader
         if (watch.Topics.Contains("quest")) state.Quest = ReadQuest();
         if (watch.Topics.Contains("quicklyQuest")) state.QuicklyQuest = ReadQuicklyQuest(visible.OfType<QuicklyQuestUI>().FirstOrDefault());
         if (watch.Topics.Contains("battle")) state.Battle = ReadBattle(visible.OfType<BattleResultUI>().FirstOrDefault());
+        if (watch.Topics.Contains("fishing") && !state.Loading && AccountDataReady())
+        {
+            state.Fishing = ReadFishing();
+            if (state.Fishing?.Sale is { } sale) ObserveFishingSale(state, sale);
+        }
         if ((watch.Topics.Contains("equipmentCollection") || watch.Topics.Contains("equipmentCrafting")) &&
             !state.Loading && AccountDataReady())
         {
@@ -96,6 +101,7 @@ internal sealed partial class GameReader
         if (id.StartsWith("map.", StringComparison.Ordinal))
             return MapControls().FirstOrDefault(pair => pair.Key == id).Value;
         if (id.StartsWith("craft.", StringComparison.Ordinal)) return ResolveCraft(id);
+        if (id.StartsWith("fishing.", StringComparison.Ordinal)) return ResolveFishing(id);
         var quick = Visible<QuicklyQuestUI>();
         return id switch
         {
@@ -143,6 +149,7 @@ internal sealed partial class GameReader
         var anchor = id == "reward.close" ? Child(target, "Text - TouchInfo") :
             id == "craft.result.close" ? Child(target, "Text - TouchInfo") ?? target : target;
         if (UiTarget.IsScrollArea(id)) anchor = GameObjectOf(Viewport(target));
+        if (id is "fishing.result" or "fishing.level") return PopupPoint(target);
         if (anchor == null) return null;
         var rect = anchor.transform as RectTransform;
         var canvas = anchor.GetComponentInParent<Canvas>();
@@ -151,10 +158,11 @@ internal sealed partial class GameReader
         return RectTransformUtility.WorldToScreenPoint(canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera, world);
     }
 
-    internal bool Ready(string id, GameObject target, Vector2 point)
+    internal bool Ready(string id, GameObject target, Vector2 point, InputCommand? command = null)
     {
         if (id.StartsWith("map.slot:", StringComparison.Ordinal) || UiTarget.IsScrollArea(id)) return false;
         if (IsBlocked() || !target.activeInHierarchy) return false;
+        if (id.StartsWith("fishing.", StringComparison.Ordinal) && !FishingReady(id, command)) return false;
         var selectable = target.GetComponent<Selectable>();
         if (selectable != null && !selectable.IsInteractable()) return false;
         var onOff = target.GetComponent<ButtonOnOffComponent>();
@@ -169,7 +177,8 @@ internal sealed partial class GameReader
         if (id.StartsWith("quicklyQuest.", StringComparison.Ordinal) && quick != null && (bool)Field(quick, "ὠὪὧὬὢὣὤὡὤὫὥ")!) return false;
         var hit = TopHit(point);
         if (hit == null || !hit.transform.IsChildOf(target.transform)) return false;
-        if (id != "reward.close" && !id.StartsWith("map.", StringComparison.Ordinal)) return true;
+        if (id != "reward.close" && !id.StartsWith("map.", StringComparison.Ordinal) &&
+            !id.StartsWith("fishing.", StringComparison.Ordinal)) return true;
         var receiver = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hit);
         var expected = ExecuteEvents.GetEventHandler<IPointerClickHandler>(target);
         return expected != null && receiver == expected;

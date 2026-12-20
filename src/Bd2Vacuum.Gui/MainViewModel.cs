@@ -56,6 +56,7 @@ public sealed class MainViewModel : ObservableObject
     public MainStorySettings MainStoryDraft { get; }
     public EquipmentCollectionSettings EquipmentCollectionDraft { get; }
     public MapResourceDraft MapDraft { get; }
+    public FishingSettings FishingDraft { get; }
     public bool WriteTrafficLogDraft { get => writeTrafficLogDraft; set => Set(ref writeTrafficLogDraft, value); }
     private string settingsFeedback = "";
     public string SettingsFeedback { get => settingsFeedback; private set => Set(ref settingsFeedback, value); }
@@ -117,6 +118,7 @@ public sealed class MainViewModel : ObservableObject
         MainStoryDraft = settings.MainStory with { };
         EquipmentCollectionDraft = settings.EquipmentCollection with { };
         MapDraft = new(settings.MapResource);
+        FishingDraft = settings.Fishing with { };
         WriteTrafficLogDraft = settings.WriteTrafficLog;
         RefreshCommand = Command(() => { RefreshGames(); return Task.CompletedTask; });
         ConnectCommand = Command(ConnectAsync); DisconnectCommand = Command(DisconnectAsync);
@@ -160,6 +162,8 @@ public sealed class MainViewModel : ObservableObject
             new EquipmentCollectionPanelModel(settings.EquipmentCollection), EquipmentCollectionDraft));
         RegisterRoutine(new("收取地图资源", () => new MapResourceRoutine(settings.MapResource),
             new MapResourcePanelModel(settings.MapResource, MapDraft), MapDraft));
+        RegisterRoutine(new("自动钓鱼", () => new FishingRoutine(settings.Fishing),
+            new FishingPanelModel(settings.Fishing), FishingDraft));
         SelectedRoutine = Routines.FirstOrDefault();
         RefreshGames(); RefreshProbeVersions(); timer.Start();
     }
@@ -190,12 +194,13 @@ public sealed class MainViewModel : ObservableObject
     }
     public Task SaveSettingsAsync()
     {
-        ExecutionDraft.Validate(); MainStoryDraft.Validate(); EquipmentCollectionDraft.Validate();
+        ExecutionDraft.Validate(); MainStoryDraft.Validate(); EquipmentCollectionDraft.Validate(); FishingDraft.Validate();
         var updated = new AppSettings
         {
             GameDirectory = GameDirectory,
             WriteTrafficLog = WriteTrafficLogDraft,
             MapResource = MapDraft.Build(),
+            Fishing = FishingDraft with { },
             Execution = ExecutionDraft with { }, MainStory = MainStoryDraft with { }, EquipmentCollection = EquipmentCollectionDraft with { }
         };
         updated.Save(settingsFile); settings = updated;
@@ -211,6 +216,8 @@ public sealed class MainViewModel : ObservableObject
             panel.Apply(settings.MapResource);
         foreach (var panel in Routines.Select(item => item.Panel).OfType<EquipmentCollectionPanelModel>())
             panel.UpdateSettings(settings.EquipmentCollection);
+        foreach (var panel in Routines.Select(item => item.Panel).OfType<FishingPanelModel>())
+            panel.Apply(settings.Fishing);
     }
     public async Task ConnectAsync()
     {
@@ -278,7 +285,9 @@ public sealed class MainViewModel : ObservableObject
         ConnectionText = probeDetails;
         lastSequence = state.Sequence;
         CurrentPanel?.UpdateObservation(state);
-        var progress = state.MapResource is { } map
+        var progress = state.Fishing is { } fish
+            ? $"钓场 {fish.AreaId}  /  {fish.Phase}  /  鱼篓 {fish.Count} / {fish.Capacity}\n指针 {fish.Needle:0.0}   判定区 {fish.Zone}"
+            : state.MapResource is { } map
             ? $"章节 {map.PackId}  /  地图 {map.MapId}  /  预览 {map.TravelPageId}\n天赋或结算中 {map.Busy}   寻路中 {map.Navigating}"
             : $"章节 {state.Quest?.PackId.ToString() ?? "—"}  /  难度 {state.Quest?.Difficulty.ToString() ?? "—"}  /  任务 {state.Quest?.Id?.ToString() ?? "—"}\n" +
               (state.QuicklyQuest?.Objective ?? state.Quest?.Kind ?? "暂无任务页面");
@@ -312,7 +321,7 @@ public sealed class MainViewModel : ObservableObject
     }
     internal void ShowRoutineStatus(RoutineStatus status, bool paused = false)
     {
-        SelectedRoutine?.Panel.UpdateStatus(IsRunning ? status : null);
+        SelectedRoutine?.Panel.UpdateStatus(IsRunning || status is FishingStatus ? status : null);
         Phase = status.Phase switch { "completed" => "已完成", "faulted" => "异常停止", "stopped" => "已停止", _ => paused ? "已暂停" : "执行中" };
         Message = status.Message;
     }

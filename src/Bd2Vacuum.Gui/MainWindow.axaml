@@ -4,6 +4,8 @@
         Title="棕色吸尘器 · Bd2Vacuum" Width="1320" Height="880" MinWidth="1100" MinHeight="760"
         Background="{StaticResource Canvas}" WindowStartupLocation="CenterScreen">
   <Window.DataTemplates>
+    <DataTemplate DataType="local:FishingPanelModel"><local:FishingPanel /></DataTemplate>
+    <DataTemplate DataType="core:FishingSettings"><local:FishingSettingsView /></DataTemplate>
     <DataTemplate DataType="local:MapResourcePanelModel"><local:MapResourcePanel /></DataTemplate>
     <DataTemplate DataType="local:MapResourceDraft"><local:MapResourceSettingsView /></DataTemplate>
     <DataTemplate DataType="local:MainStoryPanelModel"><local:MainStoryPanel /></DataTemplate>

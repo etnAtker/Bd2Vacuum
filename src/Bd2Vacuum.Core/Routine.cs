@@ -16,12 +16,13 @@ public interface IRoutineSession
     bool Finished { get; }
     InputCommand? Advance(long now, Observation observation);
     void ActionCompleted(long afterSequence, bool interrupted);
+
     void ResetObservations();
     void Fail(string message);
     void Stop();
 }
 
-public sealed record RoutineStatus(string State, string Phase, string Message);
+public record RoutineStatus(string State, string Phase, string Message);
 public sealed record RoutineDefinition(string Start, IReadOnlyDictionary<string, StateDefinition> States);
 public sealed record StateDefinition(string Id, string Name, bool Finish, long TimeoutMs, IReadOnlyList<Transition> Transitions);
 public sealed record Transition(string To, Func<Observation, bool> When, string? Click = null,
