@@ -4,7 +4,7 @@
 
 ## 1. 确认客户端和适配范围
 
-先读 README 和工作区规约，检查工作区，确认目标游戏目录和反编译资料对应的客户端。通过本地项目配置或显式传入的目录定位 `BrownDust II_Data/Managed/Assembly-CSharp.dll`。读取其 MVID 并对照[混淆名称表](probe-symbols.md)、发行目录和安装目录中的 `game-mvid.txt`。插件启动时用内嵌的构建值校验游戏实际载入的 MVID，修改文本文件不能改变兼容性。
+先读 README 和工作区规约，检查工作区，确认目标游戏目录和反编译资料对应的客户端。通过本地项目配置或显式传入的目录定位 `BrownDust II_Data/Managed/Assembly-CSharp.dll`。读取其 MVID 并对照[混淆名称表](probe-symbols.md)、发行与安装目录中 `BepInEx/Bd2Vacuum/current.zip` 内的 `manifest.json`。稳定壳和业务模块均核对游戏实际加载的 MVID。
 
 ```powershell
 $env:TEMP = $env:TMP = Join-Path (Get-Location) 'artifacts/agent/tmp'
@@ -32,7 +32,7 @@ Select-String -Path 'src/Bd2Vacuum/Game/*.cs' -Pattern '[ὠ-Ὧ]+|\bField\(|Get
 2. **按结构生成候选。** 在用于比较的文本中将混淆标识符替换成占位符，保留原文。对齐相同语句块，再按原文中标识符出现的位置提取候选。已确认的返回类型、嵌套类型和别名可作为下一批文件的入口。
 3. **逐处消除歧义。** 同名成员可能具有不同语义。按声明类型、基类、静态或实例、参数、返回类型、赋值来源和使用分支核实。尤其要区分局部变量与同名成员、同类型的多个布尔值和队列。出现次数仅用于排序，存在歧义时按调用点替换。
 4. **复查逻辑差异。** 单独检查未对齐的分支、枚举值、计时单位和控件绑定。确认访问器是否会创建记录、触发回调或消耗随机数，保持观测只读。仅修改已确认的引用，检查各调用点和 `git diff`。
-5. **同步维护字段文档。** 首次使用的混淆字段、属性、方法和类型逐项登记，包含反射字符串和回调类型名。替换或移除引用时同步修订对应行，保留其他声明类型下仍在使用的同名成员。核对源码中的名称与表格首列，逐项检查同名成员的归属，更新适用客户端、插件版本与 MVID。
+5. **同步维护字段文档。** 首次使用的混淆字段、属性、方法和类型逐项登记，包含反射字符串和回调类型名。替换或移除引用时同步修订对应行，保留其他声明类型下仍在使用的同名成员。核对源码中的名称与表格首列，逐项检查同名成员的归属，更新适用客户端、业务版本与游戏程序集 MVID。
 
 临时映射、诊断工程和核验结果放在 `artifacts/agent/` 的独立子目录，验证后清理。映射可按“插件调用点、声明类型、目标成员、判定依据”记录。
 
@@ -53,17 +53,17 @@ Select-String -Path 'src/Bd2Vacuum/Game/*.cs' -Pattern '[ὠ-Ὧ]+|\bField\(|Get
 
 ## 4. 维护版本并构建验包
 
-在[插件项目](../src/Bd2Vacuum/Bd2Vacuum.csproj)中提升 Version，更新字段文档和行为说明。执行[完整构建](development.md#agent-构建与中间产物)。
+在[业务项目](../src/Bd2Vacuum/Bd2Vacuum.csproj)中核对 `GameVersion`，更新字段文档和行为说明。开发适配保持 `Version`，使用下列命令执行[完整构建](development.md#agent-构建与中间产物)。准备发行时按[构建发行包](development.md#构建发行包)设置业务版本，同步[名称表](probe-symbols.md)并在命令末尾追加 `--release`。
 
 ```powershell
 dotnet run --project tools/Bd2Vacuum.Build -- --agent --test --game-directory "$game"
 ```
 
-构建工具直接检查发行 DLL 中的程序集版本、BepInEx 特性与 MVID。核对本机安装版本时读取游戏目录下 `BepInEx/plugins/Bd2Vacuum/Bd2Vacuum.dll`，实际加载版本查看控制台标题及 BepInEx 日志。
+构建工具检查稳定壳版本、BepInEx 声明、业务程序集版本与内嵌的游戏 MVID。清单的 `gameMvid` 要与第 1 步读取的游戏程序集 MVID 一致，`buildId` 标识业务程序集。磁盘版本看 `current.zip` 内的 `manifest.json`，实际加载版本看控制台标题及 BepInEx 日志。正式构建再按[发布流程](development.md#发布到-github)核对三个附件。
 
 ## 5. 游戏内验证
 
-按授权在游戏退出后替换本插件目录。用户启动游戏，核对加载版本和调试工具中的 MVID。真实操作由用户完成，记录哪些行为已实测，区分离线测试与实机结果。
+按授权[部署开发包](development.md#本地开发)。首次安装或稳定壳变更时退出游戏。用户启动游戏，核对加载版本和调试工具中的 MVID。真实操作由用户完成，记录哪些行为已实测，区分离线测试与实机结果。
 
 - 主线核对任务进度、选中章节、剧情、自动战斗、结算和领奖。
 - 装备核对列表拖动、角色、配方、批量和材料。制造会实际消耗资源。

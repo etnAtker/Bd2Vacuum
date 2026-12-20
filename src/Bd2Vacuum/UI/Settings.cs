@@ -7,6 +7,11 @@ public sealed partial class Plugin
     private int packDrag;
     private void CommonSettings(ref float y)
     {
+        if (!host.Development)
+            draft.AutoCheckUpdates = Switch(ref y, "自动检查更新", draft.AutoCheckUpdates);
+        Text(2, y, 470, host.UpdateStatus, Muted, 14);
+        if (Button(481, y, 129, "检查更新", false, host.CanCheck)) host.Check();
+        y += 38;
         var s = draft.Execution;
         draft.WindowOpacity = Number(ref y, "窗口不透明度（%）", draft.WindowOpacity, AppSettings.MinOpacity, 100, 5);
         hidden = Switch(ref y, "隐藏状态条（本次游戏）", hidden);

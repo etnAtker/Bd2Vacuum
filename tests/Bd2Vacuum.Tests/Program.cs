@@ -206,6 +206,7 @@ Check("分阶段完成剧情、可选战前剧情、战斗、奖励、再次剧�
     s.State.QuicklyQuest = new() { SelectedQuestId = 5 }; s.Show("quicklyQuest.auto"); s.WaitState("exploration"); s.Pump(4);
     s.State.QuicklyQuest.SelectedQuestId = 6; s.ExpectAction("quicklyQuest.auto");
 });
+UpdateTests.Run(Check);
 RunnerTests.Run(Check);
 MigrationTests.Run(Check);
 EquipmentCollectionTests.Run(Check);

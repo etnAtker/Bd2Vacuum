@@ -1,8 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup>
-    <Reference Include="Bd2Vacuum" Condition="'$(PluginAssembly)' != ''" HintPath="$(PluginAssembly)" />
+    <Reference Include="Bd2Vacuum.Runtime" Condition="'$(PluginAssembly)' != ''" HintPath="$(PluginAssembly)" />
+    <Reference Include="Bd2Vacuum" Condition="'$(PluginAssembly)' != ''" HintPath="$(LoaderAssembly)" />
+    <Reference Include="Mono.Cecil" Condition="'$(PluginAssembly)' != ''" HintPath="$(BepInExDirectory)/BepInEx/core/Mono.Cecil.dll" />
+    <Compile Condition="'$(PluginAssembly)' == ''" Include="../../src/Bd2Vacuum.Loader/*.cs"
+             Exclude="../../src/Bd2Vacuum.Loader/Loader.cs;../../src/Bd2Vacuum.Loader/ModuleImage.cs" Link="Loader/%(Filename)%(Extension)" />
     <Compile Condition="'$(PluginAssembly)' == ''" Include="../../src/Bd2Vacuum/Tasks/*.cs" Link="Tasks/%(Filename)%(Extension)" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(PluginAssembly)' != ''">
+    <DefineConstants>$(DefineConstants);TEST_PACKAGE</DefineConstants>
+  </PropertyGroup>
 </Project>

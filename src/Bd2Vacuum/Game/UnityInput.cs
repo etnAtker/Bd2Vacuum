@@ -16,6 +16,7 @@ internal sealed partial class UnityInput : IDisposable
     internal Keyboard VirtualKeyboard => keyboard!;
     internal Mouse VirtualMouse => mouse!;
     public bool Pending => pending != null;
+    public bool CanReload => !Active && !Pending && !CancelPointer && heldCast == null;
     public bool HoldingMouse => Application.isFocused && Input.GetMouseButton(0) && !OverPanel(Input.mousePosition);
     internal bool VirtualPointer => pending?.Kind is "click" or "drag";
     internal bool CancelPointer { get; private set; }
@@ -29,7 +30,7 @@ internal sealed partial class UnityInput : IDisposable
     private StandaloneInputModule? attachedModule;
     private BaseInput? previousInput;
     private GameInputBridge? bridge;
-    private readonly Harmony harmony = new Harmony(Plugin.PluginId + ".unity-input");
+    private readonly Harmony harmony = new Harmony("io.github.bd2vacuum.unity-input." + Guid.NewGuid().ToString("N"));
     private GameAction? pending;
     private Vector2 position;
     private Vector2 dragStart, dragEnd;

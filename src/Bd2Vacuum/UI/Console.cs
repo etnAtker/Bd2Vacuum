@@ -76,7 +76,7 @@ public sealed partial class Plugin
         if (!expanded) estimate.Dispose();
     }
 
-    private void OnGUI()
+    public void Draw()
     {
         if (input == null || !OverlayVisible) return;
         var matrix = GUI.matrix;
@@ -108,7 +108,7 @@ public sealed partial class Plugin
                 return;
             }
             if (panel.width == 0) panel = new((Screen.width / scale - Width) / 2, (Screen.height / scale - Height) / 2, Width, Height);
-            DragWindow(ref panel, 650, 54);
+            DragWindow(ref panel, host.AvailableVersion == null ? 650 : 527, 54);
             GUI.BeginGroup(panel);
             try { DrawWindow(); } finally { GUI.EndGroup(); }
         }
@@ -117,7 +117,7 @@ public sealed partial class Plugin
         {
             expanded = false; dragging = false; hidden = true; taskDrag = -1; recording = Shortcut.None;
             request = () => Stop("控制台绘制失败 · " + error.Message);
-            Logger.LogError(error);
+            host.Error(error);
         }
         finally { GUI.matrix = matrix; GUI.color = color; GUI.depth = depth; }
     }
@@ -180,10 +180,16 @@ public sealed partial class Plugin
         Fill(new(0, 0, Width, Height), Background);
         Fill(new(0, 0, Width, 3), Accent);
         Text(22, 12, 148, "棕色吸尘器", Ink, 20);
-        Text(158, 13, 150, $"Bd2Vacuum   {PluginInfo.Version}", Muted, 14);
-        Text(309, 13, 113, $"{KeyName(settings.ToggleKey)}  面板", Muted, 14, true);
-        Text(422, 13, 113, $"{KeyName(settings.PauseKey)}  暂停", Muted, 14, true);
-        Text(535, 13, 113, $"{KeyName(settings.StopKey)}  停止", Muted, 14, true);
+        Text(148, 13, 158, host.Development ? host.VersionLabel : $"Bd2Vacuum   {host.VersionLabel}", Muted, 14);
+        var keyWidth = host.AvailableVersion == null ? 113 : 80;
+        var keyX = host.AvailableVersion == null ? 309 : 285;
+        Text(keyX, 13, keyWidth, $"{KeyName(settings.ToggleKey)}  面板", Muted, 14, true);
+        Text(keyX + keyWidth, 13, keyWidth, $"{KeyName(settings.PauseKey)}  暂停", Muted, 14, true);
+        Text(keyX + 2 * keyWidth, 13, keyWidth, $"{KeyName(settings.StopKey)}  停止", Muted, 14, true);
+        if (host.AvailableVersion is { } update)
+        {
+            if (Button(535, 11, 113, $"更新至 {update}", true)) host.Download();
+        }
         if (Button(659, 11, 36, "−")) zoom = Mathf.Max(0.7f, zoom - 0.1f);
         if (Button(699, 11, 36, "+")) zoom = Mathf.Min(2, zoom + 0.1f);
         if (Button(745, 11, 78, "收起")) TogglePanel();

@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <Version>0.7.5</Version>
+    <Version>0.8.0</Version>
+    <AssemblyName>Bd2Vacuum.Runtime</AssemblyName>
+    <GameVersion>1218</GameVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <GameManagedDirectory>$(GameDirectory)/BrownDust II_Data/Managed</GameManagedDirectory>
   </PropertyGroup>
@@ -15,7 +17,7 @@
     <Using Include="System.Threading.Tasks" />
     <Reference Include="UnityEngine.IMGUIModule" HintPath="$(GameManagedDirectory)/UnityEngine.IMGUIModule.dll" Private="false" />
     <Reference Include="UnityEngine.TextRenderingModule" HintPath="$(GameManagedDirectory)/UnityEngine.TextRenderingModule.dll" Private="false" />
-    <Reference Include="BepInEx" HintPath="$(BepInExDirectory)/BepInEx/core/BepInEx.dll" Private="false" />
+    <ProjectReference Include="../Bd2Vacuum.Loader/Bd2Vacuum.Loader.csproj" Private="false" />
     <Reference Include="0Harmony" HintPath="$(BepInExDirectory)/BepInEx/core/0Harmony.dll" Private="false" />
     <Reference Include="Assembly-CSharp" HintPath="$(GameManagedDirectory)/Assembly-CSharp.dll" Private="false" />
     <Reference Include="Google.Protobuf" HintPath="$(GameManagedDirectory)/Google.Protobuf.dll" Private="false" />

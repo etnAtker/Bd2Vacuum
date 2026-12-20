@@ -8,10 +8,10 @@
 
 ## 快速开始
 
-准备与游戏客户端匹配的发行包。只有源码时，先按[构建说明](docs/development.md#构建发行包)生成发行目录。插件启动时会核对游戏程序集的 MVID，版本不匹配时停用。
+首次安装或更新稳定壳时，从 [Releases](https://github.com/etnAtker/Bd2Vacuum/releases) 下载并解压完整包 `Bd2Vacuum-版本号.zip`。`Bd2Vacuum.Runtime.zip` 和 `manifest.json` 供插件在线更新使用，无需单独下载。从源码运行请看[本地开发](docs/development.md#本地开发)。
 
 1. 退出游戏，打开游戏根目录（默认路径为安装盘下的 `Neowiz\Browndust2\BrownDust2_10000002`）。若没有安装过 BepInEx，则将发行包内的 `BepInEx_win_x64_5.4.23.6.zip` 解压到这里。
-2. 将发行包中的 `BepInEx\plugins\Bd2Vacuum` 整个文件夹复制到游戏根目录下的 `BepInEx\plugins\` 中。若 `plugins` 目录不存在，先创建它。
+2. 将发行包内的 `BepInEx` 文件夹合并到游戏根目录。保留 `BepInEx\Bd2Vacuum\current.zip` 的压缩格式。
 
    安装完成后，核对以下关键文件和目录。确认 `winhttp.dll` 与 `BrownDust II.exe` 在同一层，且 `plugins` 下只有一份 `Bd2Vacuum.dll`。
 
@@ -22,18 +22,21 @@
    ├── winhttp.dll
    ├── doorstop_config.ini
    └── BepInEx\
+       ├── Bd2Vacuum\
+       │   └── current.zip
        ├── core\
        │   └── BepInEx.dll
        └── plugins\
            └── Bd2Vacuum\
                ├── Bd2Vacuum.dll
-               ├── game-mvid.txt
                ├── LICENSE
                ├── THIRD_PARTY_NOTICES.md
                └── licenses\
    ```
 
-3. 启动游戏，按 **F8**。在左栏选择任务，在“任务设置”中确认参数并保存。
+3. 启动游戏，按 **F8**。核对控制台标题中的业务版本，在左栏选择任务，在“任务设置”中确认参数并保存。
+
+正式版默认在启动时检查更新，也可在“通用配置”中点击“检查更新”。点击标题栏的“更新至 …”下载，插件空闲时生效。游戏版本不匹配或提示“请安装新版完整包”时，见[兼容与更新](docs/usage.md#兼容与更新)。
 
 ## 选择任务
 
@@ -54,7 +57,7 @@
 
 快捷键在游戏窗口有焦点时生效，可在“通用配置”中修改。
 
-遇到面板打不开、任务停下或版本不匹配时，查看[排查步骤](docs/usage.md#常见问题)。配置和日志位于 [`%LOCALAPPDATA%/Bd2Vacuum/`](docs/usage.md#配置与日志)。
+遇到面板打不开、任务停下或版本不匹配时，查看[排查步骤](docs/usage.md#常见问题)。启动和更新记录见游戏目录的 `BepInEx/LogOutput.log`。[个人配置和任务日志](docs/usage.md#配置与日志)位于 `%LOCALAPPDATA%/Bd2Vacuum/`。
 
 ## 许可证
 

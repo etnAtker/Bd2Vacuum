@@ -1,14 +1,13 @@
-using BepInEx;
+using Bd2Vacuum.Loader;
 using UnityInput = Bd2Vacuum.Game.UnityInput;
 using Bd2Vacuum.Game;
 using UnityEngine;
 
 namespace Bd2Vacuum;
 
-[BepInPlugin(PluginId, "棕色吸尘器", PluginInfo.Version)]
-public sealed partial class Plugin : BaseUnityPlugin
+public sealed partial class Plugin : IRuntime
 {
-    public const string PluginId = "io.github.bd2vacuum";
+    private IHost host = null!;
     private readonly GameReader reader = new();
     private readonly TaskRunner runner = new();
     private readonly BackgroundWork<MapLeg[]> search = new();
@@ -19,34 +18,36 @@ public sealed partial class Plugin : BaseUnityPlugin
     private GameFrame? latest;
     private UnityInput? input;
     private string lastStatus = "";
-    private bool pausing, testing, failed;
+    private bool pausing, testing;
     private float nextRead, lastTick, sentAt;
     private Action? request;
     private string? logFile;
     private TaskKind selected;
 
-    private void Awake()
+    public void Initialize(IHost owner, PanelState state)
     {
-        try
-        {
-            var actual = typeof(PackManager).Assembly.ManifestModule.ModuleVersionId.ToString("D");
-            if (actual != PluginInfo.GameMvid)
-                throw new InvalidOperationException($"游戏程序集不匹配，插件已停用。需要 {PluginInfo.GameMvid}，实际 {actual}");
-            settings = AppSettings.Load();
-            shortcuts = ReadShortcuts(settings);
-            draft = AppSettings.Parse(settings.Serialize());
-            SelectTask(settings.TaskOrder[0]);
-            Logger.LogInfo($"棕色吸尘器 {PluginInfo.Version} · 游戏 {actual} · {settings.ToggleKey} 控制台");
-        }
-        catch (Exception error) { failed = true; Logger.LogError(error); }
+        host = owner;
+        if (typeof(PackManager).Assembly.ManifestModule.ModuleVersionId.ToString("D") != PluginInfo.GameMvid)
+            throw new InvalidOperationException("游戏程序集与业务模块不匹配");
+        settings = AppSettings.Load();
+        shortcuts = ReadShortcuts(settings);
+        draft = AppSettings.Parse(state.Draft ?? settings.Serialize());
+        SelectTask(Enum.TryParse<TaskKind>(state.TaskName, out var task) && settings.TaskOrder.Contains(task)
+            ? task : settings.TaskOrder[0]);
+        expanded = state.Expanded;
+        hidden = state.Hidden;
+        zoom = state.Zoom;
+        if (state.Positioned) panel = new(state.Left, state.Top, Width, Height);
+        bar.position = new(state.BarLeft, state.BarTop);
+        tab = Math.Clamp(state.Tab, 0, Tabs.Length - 1);
+        input = new UnityInput(reader, Complete, Log, OverPanel);
+        input.Bind(OverlayVisible);
+        if (state.TaskName != null) Log("已加载 " + host.VersionLabel);
     }
 
-    private void OnEnable()
-    {
-        if (failed || input != null) return;
-        try { input = new UnityInput(reader, Complete, Log, OverPanel); }
-        catch (Exception error) { failed = true; Logger.LogError(error); }
-    }
+    public bool CanReload => !runner.Running && !testing && !pausing && request == null &&
+        !dragging && packDrag == 0 && taskDrag < 0 && recording == Shortcut.None &&
+        !Input.GetMouseButton(0) && !Input.GetMouseButtonUp(0) && input is { CanReload: true };
 
     private void SelectTask(TaskKind task)
     {
@@ -105,7 +106,7 @@ public sealed partial class Plugin : BaseUnityPlugin
         catch (Exception error) { Notify("保存失败 · " + error.Message); }
     }
 
-    private void Update()
+    public void Tick()
     {
         if (input == null) return;
         try
@@ -146,7 +147,7 @@ public sealed partial class Plugin : BaseUnityPlugin
         catch (Exception error)
         {
             Stop(error.Message);
-            Logger.LogError(error);
+            host.Error(error);
             nextRead = Time.realtimeSinceStartup + 2;
         }
     }
@@ -263,23 +264,34 @@ public sealed partial class Plugin : BaseUnityPlugin
         {
             settings.WriteLog = false;
             ShowFeedback("日志写入失败 · " + error.Message);
-            Logger.LogError(error);
+            host.Error(error);
         }
     }
 
-    private void OnDisable()
+    public Task Shutdown(PanelState state)
     {
         request = null;
-        recording = Shortcut.None;
-        dragging = false;
-        taskDrag = -1;
         runner.Stop();
-        search.Dispose();
-        estimate.Dispose();
-        input?.Dispose();
-        input = null;
-        if (font != null) Destroy(font);
+        var jobs = Task.WhenAll(search.Drain(), estimate.Drain());
+        if (font != null) UnityEngine.Object.Destroy(font);
         font = null;
+        if (input != null)
+        {
+            input.Dispose();
+            input = null;
+            state.Expanded = expanded;
+            state.Hidden = hidden;
+            state.TaskName = selected.ToString();
+            state.Tab = tab;
+            state.Positioned = panel.width > 0;
+            state.Left = panel.x;
+            state.Top = panel.y;
+            state.BarLeft = bar.x;
+            state.BarTop = bar.y;
+            state.Zoom = zoom;
+            var savedDraft = draft.Serialize();
+            state.Draft = savedDraft == settings.Serialize() ? null : savedDraft;
+        }
+        return jobs;
     }
-    private void OnApplicationQuit() => OnDisable();
 }

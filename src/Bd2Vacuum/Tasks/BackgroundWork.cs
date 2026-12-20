@@ -6,6 +6,13 @@ internal sealed class BackgroundWork<T> : IDisposable where T : class
     private CancellationTokenSource? source;
     private Task<T>? work;
     private string? key;
+    private readonly List<Task> retiring = new();
+
+    public Task Drain()
+    {
+        Dispose();
+        return Task.WhenAll(retiring);
+    }
 
     public T? Get(string input, Func<CancellationToken, T> compute)
     {
@@ -23,10 +30,14 @@ internal sealed class BackgroundWork<T> : IDisposable where T : class
     public void Dispose()
     {
         if (work == null) return;
-        source!.Cancel();
-        source.Dispose();
-        // 切换任务时也观察已取消计算的异常，防止漏到游戏的未观察异常处理。
-        _ = work.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+        var cancellation = source!;
+        cancellation.Cancel();
+        retiring.RemoveAll(t => t.IsCompleted);
+        retiring.Add(work.ContinueWith(t =>
+        {
+            _ = t.Exception;
+            cancellation.Dispose();
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default));
         work = null;
         key = null;
     }

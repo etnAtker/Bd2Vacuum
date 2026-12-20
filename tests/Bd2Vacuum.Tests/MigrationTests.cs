@@ -7,7 +7,7 @@ internal static class MigrationTests
         check("旧配置忽略安装目录并补齐任务默认值", () =>
         {
             var settings = AppSettings.Parse("{\"gameDirectory\":\"D:/game\"}");
-            Assert(settings.Execution.StableFrames == 2 &&
+            Assert(settings.AutoCheckUpdates && settings.Execution.StableFrames == 2 &&
                 settings.Execution.HoldMs == 150 && settings.MainStory.StoryTimeoutSeconds == 180 && !settings.WriteLog &&
                 settings.Fishing is { MaxCasts: 0, AutoSell: true, SellAtPercent: 90 }, "旧配置加载失败");
         });
@@ -27,10 +27,10 @@ internal static class MigrationTests
             {
                 var fishing = new FishingSettings { MaxCasts = 12, AutoSell = false, SellAtPercent = 85,
                     ChargeMinPercent = 80, ChargeMaxPercent = 93, WeakMinPercent = 18, WeakMaxPercent = 62 };
-                new AppSettings { WriteLog = true, Execution = new() { HoldMs = 250 },
+                new AppSettings { WriteLog = true, AutoCheckUpdates = false, Execution = new() { HoldMs = 250 },
                     MainStory = new() { StoryTimeoutSeconds = 240 }, Fishing = fishing }.Save(file);
                 var saved = AppSettings.Load(file);
-                Assert(saved.WriteLog && saved.Execution.HoldMs == 250 &&
+                Assert(!saved.AutoCheckUpdates && saved.WriteLog && saved.Execution.HoldMs == 250 &&
                     saved.MainStory.StoryTimeoutSeconds == 240 && saved.Fishing == fishing, "统一配置往返失败");
             }
             finally { Directory.Delete(directory, true); }

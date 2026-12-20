@@ -15,6 +15,7 @@ public sealed class AppSettings
     public string ToggleKey { get; set; } = "F8";
     public string PauseKey { get; set; } = "F9";
     public string StopKey { get; set; } = "F10";
+    public bool AutoCheckUpdates { get; set; } = true;
     public bool WriteLog { get; set; }
     public ExecutionSettings Execution { get; set; } = new();
     public MainStorySettings MainStory { get; set; } = new();

@@ -2,6 +2,8 @@
 
 [项目首页](../README.md) · [配置参考](settings.md) · [游戏状态与输入](game-state.md) · [游戏版本适配](probe-adaptation.md) · [文档维护规约](documentation.md)
 
+[本地开发](#本地开发) · [业务包与备份](#业务包与备份) · [构建发行包](#构建发行包) · [发布到 GitHub](#发布到-github) · [编译与测试](#编译与测试)
+
 ## 开发环境
 
 在 Windows x64 上使用 [global.json](../global.json) 指定的 .NET 10 SDK。以下命令从仓库根目录用 PowerShell 执行。插件目标为 Unity Mono 和 `netstandard2.1`，离线测试与构建工具使用 `net10.0`。
@@ -31,24 +33,97 @@ dotnet run --project tools/Bd2Vacuum.Build -- --prepare-dependencies
 dotnet restore Bd2Vacuum.slnx
 ```
 
-## 构建发行包
+## 本地开发
+
+在仓库根目录按需选择一条命令。日常构建和本地部署保持项目版本号。
 
 ```powershell
-dotnet run --project tools/Bd2Vacuum.Build -- --test
+# 构建并测试开发包
+dotnet run --project tools/Bd2Vacuum.Build -- --dev --test
+# 构建、测试并安装开发包到本机游戏
+dotnet run --project tools/Bd2Vacuum.Build -- --dev --deploy
+# 构建、测试并安装正式包到本机游戏
+dotnet run --project tools/Bd2Vacuum.Build -- --release --deploy
 ```
 
-[构建工具](../tools/Bd2Vacuum.Build/Program.cs) 读取目标游戏程序集的 MVID，写入插件，编译后核对程序集版本、BepInEx 插件声明和内嵌 MVID。`--test` 使用编译出的插件 DLL 运行测试。直接编译项目仅用于编译检查，发行请使用构建工具。
+[构建工具](../tools/Bd2Vacuum.Build/Program.cs)默认生成开发包，输出到 `artifacts/publish/{业务版本}-win-x64/dev/`。部署时指定 `--dev --deploy` 或 `--release --deploy`，两者都会运行测试。目标目录取自 `Directory.Build.local.props` 的 `GameDirectory`，命令行 `--game-directory` 优先。部署前确认已安装 BepInEx。首次部署或稳定壳文件变化时退出游戏。
 
-成功构建的发行包默认输出到 `artifacts/publish/{插件版本}-win-x64/`。普通构建可通过 `--output-directory` 指定输出目录。构建过程不会启动游戏或安装插件。
+开发版与正式版共用稳定壳，业务包清单的 `channel` 决定运行模式。游戏未运行时，部署直接安装到 `BepInEx/Bd2Vacuum/current.zip`。游戏运行时，部署将业务包写入同目录的 `pending.zip`，稳定壳每秒检查一次，空闲后交接。手动覆盖 `current.zip` 不会触发重载。
 
-| 发行目录内的路径 | 用途 |
+| 当前模式 | 允许热重载的业务包 |
 |---|---|
-| `BepInEx_win_x64_5.4.23.6.zip` | 首次安装加载器时解压到游戏根目录 |
-| `BepInEx/plugins/Bd2Vacuum/Bd2Vacuum.dll` | 游戏内加载的插件 |
-| `BepInEx/plugins/Bd2Vacuum/game-mvid.txt` | 标明构建对应的游戏程序集，运行时校验值内嵌于 DLL |
-| 同目录的 `LICENSE`、`THIRD_PARTY_NOTICES.md` 和 `licenses/` | 项目和随包组件的许可文件 |
+| 开发版 | DLL 内容不同的开发包，或同版本及更高版本的正式包。切换通道时允许 DLL 相同 |
+| 正式版 | 版本号更高的正式包。切回开发版请退出游戏后部署 |
 
-安装时复制完整插件文件夹，详见[首次安装](usage.md#首次安装)。
+### 版本与兼容性
+
+| 标识 | 来源与用途 |
+|---|---|
+| 业务版本 | [业务项目](../src/Bd2Vacuum/Bd2Vacuum.csproj)的 `Version`。仅正式发布时递增 |
+| 构建标识 | 正式版显示三段业务版本号，如 `0.8.0`。开发构建追加 `+dev.` 和业务程序集 MVID 的前八位，如 `0.8.0+dev.0123abcd`。后缀只标识构建，不参与版本排序 |
+| 游戏版本 | 业务项目的 `GameVersion`，用于标识客户端。真正的兼容性校验使用游戏进程加载的 `Assembly-CSharp.dll` 的 MVID |
+| 稳定壳版本 | [加载器项目](../src/Bd2Vacuum.Loader/Bd2Vacuum.Loader.csproj)的 `Version`。BepInEx 显示此版本，清单以它作为最低加载器版本 |
+
+### 业务包与备份
+
+[包存储](../src/Bd2Vacuum.Loader/PackageStore.cs)使用游戏目录中的 `BepInEx/Bd2Vacuum/`。该目录与 `BepInEx/plugins/Bd2Vacuum/` 下的稳定壳分开。
+
+| 文件 | 写入与恢复 |
+|---|---|
+| `current.zip` | 启动时读取的业务包。运行中以控制台和日志显示的已加载版本为准 |
+| `pending.zip` | 本地部署或在线下载投递的待更新包。在线下载不会覆盖已有的待更新包 |
+| `applying.zip` | 稳定壳空闲后领取的候选包。验证和初始化通过后替换 `current.zip`。中断后残留的文件不会在启动时自动执行 |
+| `backup.zip` | 替换当前包时保留的上一份业务包。启动恢复成功后写回 `current.zip`，保留这份备份 |
+| `previous-loader.dll` | 本地部署替换已有稳定壳时保存的旧 DLL，仅供退出游戏后人工恢复。恢复时核对业务包的最低稳定壳版本 |
+
+游戏未运行时，部署工具直接完成业务包替换和备份，业务模块在下次启动时初始化。手动合并完整包不会生成上述备份。热重载过程中，候选初始化失败时先清理候选，再尝试重新加载内存中的原业务包。旧模块清理失败或等待超过 10 秒时停止交接，需重启游戏。
+
+### 热重载验证
+
+1. 在控制台切换任务与标签页，移动窗口。保持游戏运行，部署另一份业务构建。
+2. 核对标题、窗口和状态条位置、标签页、选中任务及操作响应。检查 `BepInEx/LogOutput.log` 中的业务版本。任务暂停时应继续等待，停止后才切换。
+3. 分别检查键盘、鼠标和任务输入，确认一次操作只触发一次。验证钓鱼长按松键、地图移动和材料预估时留意设备释放与后台计算结束。
+4. 连续加载多个构建时观察内存。Mono 进程可能保留已停止模块的程序集，长时间调试后可重启游戏。
+5. 在开发版中执行 `--release --deploy`，或在“通用配置”中手动检查并下载兼容正式版。切换成功后标题不含 `+dev.`，“通用配置”显示“自动检查更新”。重启游戏核对正式版仍生效。
+
+## 构建发行包
+
+1. 核对[业务项目](../src/Bd2Vacuum/Bd2Vacuum.csproj)的 `GameVersion` 和[混淆名称表](probe-symbols.md)中的客户端、游戏 MVID。客户端变化时先按[适配流程](probe-adaptation.md)验证。
+2. 将业务项目的 `Version` 设为高于已发布正式版的三段数字版本，同步名称表中的业务版本。业务模块依赖新的稳定壳接口时，核对并提升[稳定壳版本](../src/Bd2Vacuum.Loader/Bd2Vacuum.Loader.csproj)。构建工具将该值写入 `minimumLoaderVersion`。
+3. 用 `git status --short` 检查待发布源码，确认目标提交包含[稳定壳项目](../src/Bd2Vacuum.Loader/)、[业务项目](../src/Bd2Vacuum/)和[更新测试](../tests/Bd2Vacuum.Tests/UpdateTests.cs)。从该提交构建正式包。以下命令强制运行测试，只生成本地文件。
+
+```powershell
+dotnet run --project tools/Bd2Vacuum.Build -- --release
+```
+
+正式包默认位于 `artifacts/publish/{业务版本}-win-x64/release/`，可用 `--output-directory` 指定。使用 `--agent` 时见 [Agent 构建与中间产物](#agent-构建与中间产物)。
+
+### 发布到 GitHub
+
+在 [Bd2Vacuum Releases](https://github.com/etnAtker/Bd2Vacuum/releases) 创建发行版。以业务版本 `0.8.0` 为例，按下表填写。
+
+| 项目 | 填写要求 |
+|---|---|
+| 标签和目标提交 | 使用小写 `v` 加三段业务版本号，如 `v0.8.0`，指向构建所用的提交。去掉 `v` 后须与清单的 `version` 完全相同 |
+| 标题 | 可自定，建议用“棕色吸尘器 v0.8.0”。标题不参与版本判断 |
+| 发布说明 | 写明适配的客户端、最低稳定壳版本、安装方式及需要完整包的条件 |
+| 发布状态 | 附件齐全后发布为正式版。更新程序跳过草稿和预发布版，按数字版本排序，不依赖 Latest 标记 |
+
+从同一次正式构建中选择以下三个附件，保持文件名和大小写。无需另传 `current.zip`、单独的 DLL、调试符号或 BepInEx 压缩包。
+
+| 附件 | 内容 |
+|---|---|
+| `Bd2Vacuum-{业务版本}.zip` | BepInEx 压缩包、稳定壳与许可证、`BepInEx/Bd2Vacuum/current.zip` |
+| `Bd2Vacuum.Runtime.zip` | 与初装包内 `current.zip` 一致，内含 `Bd2Vacuum.Runtime.dll` 和清单 |
+| `manifest.json` | 与业务包内清单一致。`channel` 为 `release`，`buildId` 为业务程序集 MVID，`size` 和 `sha256` 对应包内业务 DLL |
+
+发布前核对完整包内的 `current.zip` 与独立业务包的 SHA-256，再核对内外两份清单、业务 DLL 的大小和摘要。确认完整包内的稳定壳版本满足 `minimumLoaderVersion`，`gameMvid` 与目标客户端一致。
+
+### 在线更新判定
+
+[更新源](../src/Bd2Vacuum.Loader/ReleaseFeed.cs)读取 GitHub Releases 列表的前 100 项，按三段数字版本降序查找具有两个更新附件、游戏 MVID 相符且当前稳定壳能够加载的正式版本。要求更高稳定壳版本的包不阻止查找较早的兼容包；没有可用的兼容更新且有同一游戏版本的包要求更高稳定壳时，提示安装新版完整包。检查时只请求列表和清单。用户确认下载后，[验包逻辑](../src/Bd2Vacuum.Loader/Package.cs)检查包类型、固定条目、大小和摘要，并核对包内清单与所选更新一致。业务包只在内存中解压。
+
+在线更新只替换业务包。正式版只检查更高的业务版本，单独提升稳定壳版本不会触发更新提醒。需要更新稳定壳时须退出游戏后安装完整包，本地开发也可使用部署命令。
 
 ### Agent 构建与中间产物
 
@@ -58,7 +133,7 @@ New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
 dotnet run --project tools/Bd2Vacuum.Build -- --agent --test
 ```
 
-发行目录为 `artifacts/builds/{插件版本}/`。调试符号、临时工程和测试材料位于 `artifacts/agent/`。`--agent` 和 `--output-directory` 互斥。
+默认构建开发包。构建正式发行附件时追加 `--release`。本地部署追加 `--dev --deploy` 或 `--release --deploy`。输出位于 `artifacts/builds/{业务版本}/{dev|release}/`，调试符号、临时工程和测试材料位于 `artifacts/agent/`。`--agent` 固定输出位置，不能与 `--output-directory` 同用。
 
 ## 编译与测试
 
@@ -71,7 +146,9 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --measure
 
 ## 模块职责
 
-- [Plugin.cs](../src/Bd2Vacuum/Plugin.cs) 管理启动校验、生命周期、热键、调度、配置和日志。任务执行时通常每 100 毫秒决策一次，钓鱼每 40 毫秒一次。模拟输入按游戏帧推进。
+- [稳定壳](../src/Bd2Vacuum.Loader/Loader.cs) 是唯一的 BepInEx 插件入口，通过[接口](../src/Bd2Vacuum.Loader/Contract.cs)在主线程分发更新与绘制。它只按程序集名定位游戏 MVID，不引用游戏业务类型。
+- [模块切换](../src/Bd2Vacuum.Loader/RuntimeSwitcher.cs)按[业务包与备份](#业务包与备份)流程交接。它等待旧模块释放输入、撤销补丁和结束后台计算，再跨帧加载新副本。停用后保留控制器和清理任务，重新启用时仍须等待清理完成。
+- [Plugin.cs](../src/Bd2Vacuum/Plugin.cs) 管理业务模块的启动校验、热键、调度、配置和日志。任务执行时通常每 100 毫秒决策一次，钓鱼每 40 毫秒一次。模拟输入按游戏帧推进。
 - [Tasks](../src/Bd2Vacuum/Tasks/) 包含会话、业务值和纯数据规划。[TaskRunner](../src/Bd2Vacuum/Tasks/TaskRunner.cs) 保证同一时刻最多有一个未完成动作，按后续帧确认。地图搜索和装备预估在后台读取已提取的 C# 数据，按条件复用结果，过期任务取消。
 - [Game](../src/Bd2Vacuum/Game/) 在 Unity 主线程访问游戏对象、定位控件和执行通用模拟输入。游戏版本变化遵循[适配 SOP](probe-adaptation.md)。
 - [UI](../src/Bd2Vacuum/UI/) 负责 IMGUI 界面。[表格](../src/Bd2Vacuum/UI/Tables.cs)中的表头与各行共用列坐标。左栏按 `TaskOrder` 排列，用 `TaskKind` 标识选中的任务。开始、排序、保存和测试操作提交到 Update。面板内真实点击和拖动通过游戏输入适配器隔离，虚拟指针仍交给游戏 UI。
