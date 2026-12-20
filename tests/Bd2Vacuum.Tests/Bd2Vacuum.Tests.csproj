@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Bd2Vacuum.Core/Bd2Vacuum.Core.csproj" />
+    <Reference Include="Bd2Vacuum" Condition="'$(PluginAssembly)' != ''" HintPath="$(PluginAssembly)" />
+    <Compile Condition="'$(PluginAssembly)' == ''" Include="../../src/Bd2Vacuum/Tasks/*.cs" Link="Tasks/%(Filename)%(Extension)" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 </Project>

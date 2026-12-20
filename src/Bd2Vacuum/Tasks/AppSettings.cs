@@ -1,0 +1,81 @@
+using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
+using Newtonsoft.Json.Serialization;
+
+namespace Bd2Vacuum;
+
+[JsonConverter(typeof(StringEnumConverter))]
+public enum TaskKind { MapResource, Fishing, MainStory, EquipmentCollection }
+
+public sealed class AppSettings
+{
+    public const int MinOpacity = 30;
+    public TaskKind[] TaskOrder { get; set; } = (TaskKind[])Enum.GetValues(typeof(TaskKind));
+    public int WindowOpacity { get; set; } = 100;
+    public string ToggleKey { get; set; } = "F8";
+    public string PauseKey { get; set; } = "F9";
+    public string StopKey { get; set; } = "F10";
+    public bool WriteLog { get; set; }
+    public ExecutionSettings Execution { get; set; } = new();
+    public MainStorySettings MainStory { get; set; } = new();
+    public EquipmentCollectionSettings EquipmentCollection { get; set; } = new();
+    public MapResourceSettings MapResource { get; set; } = new();
+    public FishingSettings Fishing { get; set; } = new();
+
+    private static readonly JsonSerializerSettings Json = new()
+    {
+        ContractResolver = new CamelCasePropertyNamesContractResolver(),
+        NullValueHandling = NullValueHandling.Ignore,
+        Formatting = Formatting.Indented
+    };
+    public static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Bd2Vacuum");
+    private static string SettingsFile => Path.Combine(DirectoryPath, "settings.json");
+    public void Validate()
+    {
+        if (TaskOrder.Length != Enum.GetValues(typeof(TaskKind)).Length ||
+            TaskOrder.Distinct().Count() != TaskOrder.Length || TaskOrder.Any(task => !Enum.IsDefined(typeof(TaskKind), task)))
+            throw new InvalidDataException("任务顺序须包含所有任务，且不能重复");
+        if (WindowOpacity is < MinOpacity or > 100)
+            throw new InvalidDataException($"窗口不透明度须在 {MinOpacity}% 到 100% 之间");
+        string[] keys = [ToggleKey, PauseKey, StopKey];
+        if (keys.Any(string.IsNullOrWhiteSpace) || keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != keys.Length)
+            throw new InvalidDataException("面板、暂停和停止快捷键不能为空或重复");
+        Execution.Validate();
+        MainStory.Validate();
+        EquipmentCollection.Validate();
+        MapResource.Validate();
+        Fishing.Validate();
+    }
+
+    // 左栏排序只保存已生效的设置，写入成功后再更新显示顺序。
+    internal void MoveTask(int from, int to, string? file = null)
+    {
+        var order = TaskOrder.ToList();
+        ListReorder.Move(order, from, to);
+        var next = (AppSettings)MemberwiseClone();
+        next.TaskOrder = order.ToArray();
+        next.Save(file);
+        TaskOrder = next.TaskOrder;
+    }
+
+    public string Serialize() => JsonConvert.SerializeObject(this, Json);
+    public static AppSettings Parse(string text) => JsonConvert.DeserializeObject<AppSettings>(text, Json)
+        ?? throw new InvalidDataException("配置不能为空");
+    public static AppSettings Load(string? file = null)
+    {
+        file ??= SettingsFile;
+        var value = File.Exists(file) ? Parse(File.ReadAllText(file)) : new();
+        value.Validate();
+        return value;
+    }
+    public void Save(string? file = null)
+    {
+        Validate();
+        file ??= SettingsFile;
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
+        var temp = file + ".new";
+        File.WriteAllText(temp, Serialize() + "\n");
+        if (File.Exists(file)) File.Replace(temp, file, null);
+        else File.Move(temp, file);
+    }
+}

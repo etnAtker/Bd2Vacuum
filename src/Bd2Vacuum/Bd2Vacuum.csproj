@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <Version>0.7.5</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GameManagedDirectory>$(GameDirectory)/BrownDust II_Data/Managed</GameManagedDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Bd2Vacuum.Tests" />
+    <Using Include="System" />
+    <Using Include="System.IO" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.Threading" />
+    <Using Include="System.Threading.Tasks" />
+    <Reference Include="UnityEngine.IMGUIModule" HintPath="$(GameManagedDirectory)/UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.TextRenderingModule" HintPath="$(GameManagedDirectory)/UnityEngine.TextRenderingModule.dll" Private="false" />
+    <Reference Include="BepInEx" HintPath="$(BepInExDirectory)/BepInEx/core/BepInEx.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(BepInExDirectory)/BepInEx/core/0Harmony.dll" Private="false" />
+    <Reference Include="Assembly-CSharp" HintPath="$(GameManagedDirectory)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="Google.Protobuf" HintPath="$(GameManagedDirectory)/Google.Protobuf.dll" Private="false" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(GameManagedDirectory)/Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(GameManagedDirectory)/UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(GameManagedDirectory)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.AIModule" HintPath="$(GameManagedDirectory)/UnityEngine.AIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(GameManagedDirectory)/UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="UnityEngine.InputLegacyModule" HintPath="$(GameManagedDirectory)/UnityEngine.InputLegacyModule.dll" Private="false" />
+    <Reference Include="UnityEngine.UI" HintPath="$(GameManagedDirectory)/UnityEngine.UI.dll" Private="false" />
+    <Reference Include="UnityEngine.UIModule" HintPath="$(GameManagedDirectory)/UnityEngine.UIModule.dll" Private="false" />
+    <Reference Include="Unity.InputSystem" HintPath="$(GameManagedDirectory)/Unity.InputSystem.dll" Private="false" />
+    <Reference Include="Unity.TextMeshPro" HintPath="$(GameManagedDirectory)/Unity.TextMeshPro.dll" Private="false" />
+    <Reference Include="TheraBytes.BetterUi.Runtime" HintPath="$(GameManagedDirectory)/TheraBytes.BetterUi.Runtime.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="ValidateReferences" BeforeTargets="ResolveReferences">
+    <Error Condition="'$(GameDirectory)' == ''" Text="请复制仓库根目录 Directory.Build.local.props.example 为 Directory.Build.local.props，填写 GameDirectory；也可通过 -p:GameDirectory 指定游戏安装目录。" />
+    <Error Condition="'$(GameDirectory)' != '' and !Exists('$(GameManagedDirectory)/Assembly-CSharp.dll')" Text="GameDirectory 未指向有效游戏目录，缺少 $(GameManagedDirectory)/Assembly-CSharp.dll。" />
+    <Error Condition="!Exists('$(BepInExDirectory)/BepInEx/core/BepInEx.dll')" Text="未找到 BepInEx 编译引用。请在仓库根目录运行 dotnet run --project tools/Bd2Vacuum.Build -- --prepare-dependencies，再重新加载 IDE 项目。" />
+  </Target>
+  <Target Name="GeneratePluginInfo" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_Info>$(IntermediateOutputPath)PluginInfo.g.cs</_Info>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_Info)" Overwrite="true" WriteOnlyWhenDifferent="true"
+      Lines="namespace Bd2Vacuum%3B internal static class PluginInfo { public const string Version = &quot;$(Version)&quot;%3B public const string GameMvid = &quot;$(GameMvid)&quot;%3B }" />
+    <ItemGroup><Compile Include="$(_Info)" /></ItemGroup>
+  </Target>
+</Project>

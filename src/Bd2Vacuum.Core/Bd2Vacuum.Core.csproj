@@ -1,6 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><IsAotCompatible>true</IsAotCompatible></PropertyGroup>
-  <ItemGroup>
-    <Compile Include="../Shared/Protocol.cs" Link="Protocol.cs" />
-  </ItemGroup>
-</Project>

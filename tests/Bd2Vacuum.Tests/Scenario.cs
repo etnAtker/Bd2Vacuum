@@ -1,10 +1,9 @@
 using Bd2Vacuum;
-using Bd2Vacuum.Protocol;
 
-internal sealed class Scenario(RoutineDefinition definition, Observation state)
+internal sealed class Scenario(RoutineDefinition definition, GameFrame state)
 {
     public RoutineMachine Machine { get; } = new(definition, new());
-    public Observation State { get; } = state;
+    public GameFrame State { get; } = state;
     public long NowMs { get; private set; }
     public List<string> Actions { get; } = [];
     public string? Tick()

@@ -1,11 +1,23 @@
 using Bd2Vacuum;
-using Bd2Vacuum.Protocol;
 using static Bd2Vacuum.MapResourcePlanner;
 
 internal static class MapResourceTests
 {
     public static void Run(Action<string, Action> check)
     {
+        check("章节标签按类型区分同号章节，拖动顺序不改变章号", () =>
+        {
+            MapResourcePack[] packs = [
+                new() { PackId = 11, Tab = 3, DisplayNumber = 1, Name = "甲" },
+                new() { PackId = 22, Tab = 2, DisplayNumber = 1, Name = "乙" },
+                new() { PackId = 33, Tab = 4, DisplayNumber = 1, Name = "丙" },
+                new() { PackId = 44, Tab = 7, DisplayNumber = 77, Name = "丁" }
+            ];
+            var options = new MapResourceSettings { PackOrder = [33, 11, 44, 22] };
+            Assert(options.Ordered(packs).Select(p => p.Label).SequenceEqual(
+                ["角色 1 · 丙", "主线 1 · 甲", "活动 · 丁", "大师 1 · 乙"]), "分类、章号或排序有误");
+            Assert(new MapResourcePack { Tab = 3, DisplayNumber = 2 }.Label == "主线 2", "缺少名称时应保留章号");
+        });
         check("地图资源按技能组去重，独立核算每日次数", () =>
         {
             var s = new Scene();
@@ -118,18 +130,18 @@ internal static class MapResourceTests
         check("第 2 章打开主线仅出现第 2 到 10 章，向右拖动后进入第 1 章", () =>
         {
             var s = ChapterList();
-            var list = s.Observation.Ui["map.packs.list"];
+            var list = s.Frame.Ui["map.packs.list"];
             list.Clickable = true;
             list.Draggable = false;
             s.Wait();
             Assert(s.Session.Status.Message.Contains("拖动起点"), "将不可拖动的列表当作可操作目标");
             list.Clickable = false;
             list.Draggable = true;
-            Assert(!RoutineMachine.CanClick("map.packs.list", s.Observation), "列表不应响应普通点击");
+            Assert(!RoutineMachine.CanClick("map.packs.list", s.Frame), "列表不应响应普通点击");
             var drag = s.Expect("map.packs.list");
             Assert(drag is { Kind: "drag", DragX: > 40 and < 569, DragY: 0 }, "第 1 章在视口左侧时未向右拖动");
             s.Wait();
-            s.Observation.Ui["map.pack:1"] = new() { X = 133, Y = 829, Clickable = true };
+            s.Frame.Ui["map.pack:1"] = new() { X = 133, Y = 829, Clickable = true };
             s.Wait();
             Assert(s.Expect("map.pack:1").Kind == "click", "目标可见后仍在拖动");
             s.Map.PackTab = -1;
@@ -143,19 +155,19 @@ internal static class MapResourceTests
         {
             var s = ChapterList();
             s.Expect("map.packs.list");
-            s.Observation.Ui.Remove("map.pack:2");
+            s.Frame.Ui.Remove("map.pack:2");
             s.Wait(); s.Wait();
-            foreach (var item in s.Observation.Ui.Values) item.X += 20;
+            foreach (var item in s.Frame.Ui.Values) item.X += 20;
             s.Wait(); s.Wait();
-            s.Observation.Ui["map.pack:4"].X -= 60;
+            s.Frame.Ui["map.pack:4"].X -= 60;
             s.Wait(); s.Wait();
-            var item3 = s.Observation.Ui["map.pack:3"];
-            var list = s.Observation.Ui["map.packs.list"];
+            var item3 = s.Frame.Ui["map.pack:3"];
+            var list = s.Frame.Ui["map.packs.list"];
             s.Show("map.packs.list");
             s.Wait(); s.Wait();
             Assert(s.Session.Status.Phase == "confirming", "丢失控件被当作滚动完成");
-            s.Observation.Ui["map.packs.list"] = list;
-            s.Observation.Ui["map.pack:3"] = item3;
+            s.Frame.Ui["map.packs.list"] = list;
+            s.Frame.Ui["map.pack:3"] = item3;
             item3.X += 120;
             s.Wait(); s.Expect("map.packs.list");
         });
@@ -163,8 +175,8 @@ internal static class MapResourceTests
         {
             var s = ChapterList();
             s.Expect("map.packs.list", interrupted: true);
-            foreach (var (key, item) in s.Observation.Ui)
-                if (key.StartsWith("map.pack:")) item.X = s.Observation.Width - item.X;
+            foreach (var (key, item) in s.Frame.Ui)
+                if (key.StartsWith("map.pack:")) item.X = s.Frame.Width - item.X;
             var retry = s.Expect("map.packs.list", interrupted: true);
             Assert(retry.DragX < -40, "中断重试未按反向布局重新计算");
             s.Show("map.pack:1");
@@ -179,7 +191,7 @@ internal static class MapResourceTests
             s.Expect("map.packs");
             s.Map.PackTab = 0;
             s.Show("map.packs.tabs", "map.tab:0", "map.tab:3");
-            s.Observation.Ui["map.tab:3"] = new() { X = 1350, Y = 350 };
+            s.Frame.Ui["map.tab:3"] = new() { X = 1350, Y = 350 };
             s.Wait();
             Assert(s.Expect("map.packs.tabs").DragX < -40, "分类滚动方向错误");
             s.Wait();
@@ -242,7 +254,7 @@ internal static class MapResourceTests
             var s = new Scene();
             s.Map.Skills = [Skill(Absorb, 2, 2), Skill(Overwhelm), Skill(Summon)];
             s.Map.Packs = [Pack(1), Pack(2)];
-            s.Map.Maps = [new() { MapId = 11, Overwhelm = 1 }, new() { MapId = 12, Overwhelm = 2 }];
+            s.Map.Maps = [new() { MapId = 11, Overwhelm = 1, Gates = [Door(31, 12)] }, new() { MapId = 12, Overwhelm = 2 }];
             s.Map.ActiveOverwhelm = s.Map.ActiveSummon = 1;
             s.Start();
             s.Cast(Overwhelm);
@@ -260,7 +272,7 @@ internal static class MapResourceTests
             {
                 var s = new Scene();
                 s.Map.Skills = [Skill(Absorb, 1, 2), Skill(Overwhelm), Skill(Summon)];
-                s.Map.Maps = [new() { MapId = 11, Normal = 1 }, new() { MapId = 12, Overwhelm = 2 }];
+                s.Map.Maps = [new() { MapId = 11, Normal = 1, Gates = [Door(31, 12)] }, new() { MapId = 12, Overwhelm = 2 }];
                 s.Map.Packs = [Pack(1), new() { PackId = 2, Monsters = 2, Boxes = 0 }];
                 s.Map.SummaryReady = true;
                 s.Map.ActiveBoxes = s.Map.ActiveSummon = 1;
@@ -328,7 +340,7 @@ internal static class MapResourceTests
         check("本章仅剩奖励怪时先召集本图再前往已确认的地图，不为未知目标跑图", () =>
         {
             var s = new Scene();
-            s.Map.RoutesReady = s.Map.DirectionKeys = true;
+            s.Map.DirectionKeys = true;
             s.Map.Maps = [new() { MapId = 11, Summon = 1, Gates = [Door(31, 12), Door(33, 13)] },
                 new() { MapId = 12, Summon = 2, Gates = [Door(34, 13)] }, new() { MapId = 13, Summon = -1 }];
             s.Map.Skills = [Skill(Summon, limit: 3)];
@@ -381,7 +393,7 @@ internal static class MapResourceTests
         check("最后一次吸取后继续为本章已确认的奖励怪移动", () =>
         {
             var s = new Scene();
-            s.Map.Maps = [new() { MapId = 11, Normal = 1 }, new() { MapId = 12, Summon = 2 }];
+            s.Map.Maps = [new() { MapId = 11, Normal = 1, Gates = [Door(31, 12)] }, new() { MapId = 12, Summon = 2 }];
             s.Map.ActiveBoxes = s.Map.ActiveSummon = 1;
             s.Map.ResearchActive = true;
             s.Map.Skills = [Skill(Absorb, 1, 2), Skill(Summon)];
@@ -398,7 +410,7 @@ internal static class MapResourceTests
         check("耗尽吸取后的本章路线覆盖召集和制伏，清完再停止切章", () =>
         {
             var s = new Scene();
-            s.Map.RoutesReady = s.Map.DirectionKeys = true;
+            s.Map.DirectionKeys = true;
             s.Map.Packs = [Pack(1), new() { PackId = 2, Monsters = 2, Boxes = 0 }];
             s.Map.Maps = [new() { MapId = 11, Hidden = 1, Gates = [Door(51, 12)] },
                 new() { MapId = 12, Summon = 1, Gates = [Door(52, 13)] }, new() { MapId = 13, Overwhelm = 1 }];
@@ -549,7 +561,7 @@ internal static class MapResourceTests
             s.Wait(); s.Wait();
             s.Show("map.hunt.exit:18");
             s.Expect("map.hunt.exit:18");
-            s.Observation.Battle = new() { Playing = true };
+            s.Frame.Battle = new() { Playing = true };
             s.Wait();
             Assert(s.Session.Status.Phase == "faulted", "进入战斗后仍在操作地图");
         });
@@ -604,7 +616,7 @@ internal static class MapResourceTests
             s.Map.SkillsOpen = s.Map.SkillsHorizontal = true;
             s.Map.ListedCharacters = [9, 6];
             s.Show("map.skills.list", "map.slot:9");
-            s.Observation.Ui["map.slot:9"].Clickable = false;
+            s.Frame.Ui["map.slot:9"].Clickable = false;
             s.Wait();
             var drag = s.Expect("map.skills.list");
             Assert(drag.Kind == "drag" && drag.DragX < -40 && drag.DragY == 0, "天赋列表滚动方向错误");
@@ -623,11 +635,11 @@ internal static class MapResourceTests
                 s.Wait(); s.Expect("map.next");
                 s.Page(12, "map.move:12");
                 s.Wait(); s.Expect("map.move:12");
-                s.Observation.VisibleUi = ["AutoMoveConfirmPopupUI"];
+                s.Frame.VisibleUi = ["AutoMoveConfirmPopupUI"];
                 s.Show("map.move.confirm:12");
                 s.Wait(); s.Expect("map.move.confirm:12");
                 s.Map.TravelPageId = 0;
-                s.Observation.VisibleUi = [];
+                s.Frame.VisibleUi = [];
                 s.Map.Navigating = true;
                 s.Show("map.skills");
                 s.Wait();
@@ -659,10 +671,10 @@ internal static class MapResourceTests
                         s.Wait();
                     }
                 }
-                s.Observation.VisibleUi = ["AutoMoveConfirmPopupUI"];
+                s.Frame.VisibleUi = ["AutoMoveConfirmPopupUI"];
                 s.Show("map.move.confirm:" + page);
                 s.Wait(500); s.Expect("map.move.confirm:" + page);
-                s.Observation.VisibleUi = [];
+                s.Frame.VisibleUi = [];
                 s.Map.TravelPageId = 0;
                 s.Map.Navigating = true;
                 s.Show("map.open");
@@ -681,7 +693,7 @@ internal static class MapResourceTests
             {
                 s.Expect("map.open");
                 s.Page(12, "map.move.pick:12");
-                s.Observation.Ui["map.close"] = new() { Clickable = true };
+                s.Frame.Ui["map.close"] = new() { Clickable = true };
                 s.Wait(); s.Expect("map.move.pick:12");
                 s.Wait(4900); s.Expect("map.close");
                 s.Map.TravelPageId = 0;
@@ -694,7 +706,7 @@ internal static class MapResourceTests
             s = Travel();
             s.Expect("map.open");
             s.Page(12, "map.move.pick:12");
-            s.Observation.Ui["map.close"] = new() { Clickable = true };
+            s.Frame.Ui["map.close"] = new() { Clickable = true };
             s.Wait(); s.Expect("map.move.pick:12");
             s.Map.Navigating = true;
             s.Wait(15000);
@@ -704,7 +716,7 @@ internal static class MapResourceTests
             s.Show("map.skills");
             s.Wait(); s.Expect("map.skills");
         });
-        check("旧探针仍上报人物开阵时直接走固定阵或普通寻路", () =>
+        check("角色具备开阵技能时仍只走固定阵或普通寻路", () =>
         {
             foreach (var station in new[] { false, true })
             {
@@ -735,9 +747,9 @@ internal static class MapResourceTests
             s.Show("map.nav.stop:11", "map.nav.stop:12");
             s.Wait(); s.Wait();
             s.Map.MapId = 12;
-            s.Observation.Loading = true;
+            s.Frame.Loading = true;
             s.Wait(); s.Wait();
-            s.Observation.Loading = false;
+            s.Frame.Loading = false;
             s.Map.FieldVisible = false;
             s.Wait(); s.Wait();
             s.Map.FieldVisible = true;
@@ -777,10 +789,10 @@ internal static class MapResourceTests
             s.Wait(); s.Expect("map.move:11");
             s.Show("map.move.pick:11");
             s.Wait(); s.Expect("map.move.pick:11");
-            s.Observation.VisibleUi = ["AutoMoveConfirmPopupUI"];
+            s.Frame.VisibleUi = ["AutoMoveConfirmPopupUI"];
             s.Show("map.move.confirm:11");
             s.Wait(); s.Expect("map.move.confirm:11");
-            s.Observation.VisibleUi = [];
+            s.Frame.VisibleUi = [];
             s.Map.TravelPageId = 0;
             s.Map.Navigating = true;
             s.Show("map.nav.stop:11", "map.open");
@@ -804,7 +816,9 @@ internal static class MapResourceTests
                     s.Wait(); s.Expect("map.move:11");
                     s.Map.TravelPageId = 0;
                     s.Show("map.open");
-                    s.Wait(); s.Expect("map.open");
+                    s.Wait(); // 到达阵点
+                    s.Wait(); // 阵点无法交互，排除该路段
+                    s.Expect("map.open");
                 }
                 s.Page(11, "map.next");
                 s.Wait(); s.Expect("map.next");
@@ -865,6 +879,7 @@ internal static class MapResourceTests
             }).ToArray();
             s.Map.PortalAffordable = true;
             s.Map.WaypointCost = 10;
+            s.Map.WaypointUses = 1;
             var plan = Plan(s);
             Assert(plan.Select(p => p.To).SequenceEqual([605, 604, 603, 602, 601]), "先传至一层会错过五层和二层");
             s.Map.Maps[0].Normal = 0;
@@ -878,7 +893,7 @@ internal static class MapResourceTests
             s.Map.PackId = 10;
             s.Map.Packs = [Pack(10)];
             s.Map.MapId = 102;
-            s.Map.RoutesReady = s.Map.DirectionKeys = true;
+            s.Map.DirectionKeys = true;
             // 测试用连接关系，不假定游戏内地下直达大殿。
             s.Map.Maps = [new() { MapId = 102, Gates = [Door(51, 104)], MoveSpeed = 4 },
                 new() { MapId = 103, Hidden = 6, Normal = 4, Overwhelm = 5 },
@@ -966,10 +981,10 @@ internal static class MapResourceTests
             s.Wait(); s.Expect("map.gate:11:31:12");
             s.Show("map.gate.pick:11:31:12", "map.gate.pick:11:32:12");
             s.Wait(); s.Expect("map.gate.pick:11:31:12");
-            s.Observation.VisibleUi = ["AutoMoveConfirmPopupUI"];
+            s.Frame.VisibleUi = ["AutoMoveConfirmPopupUI"];
             s.Show("map.gate.confirm:11:31:12");
             s.Wait(); s.Expect("map.gate.confirm:11:31:12");
-            s.Observation.VisibleUi = [];
+            s.Frame.VisibleUi = [];
             s.Map.TravelPageId = 0;
             s.Map.MapId = 12;
             s.Map.Navigating = true;
@@ -1044,10 +1059,10 @@ internal static class MapResourceTests
             s.Expect("map.open");
             s.Page(11, "map.gate:11:31:12");
             s.Wait(); s.Expect("map.gate:11:31:12");
-            s.Observation.VisibleUi = ["AutoMoveConfirmPopupUI"];
+            s.Frame.VisibleUi = ["AutoMoveConfirmPopupUI"];
             s.Show("map.gate.confirm:11:33:12", "map.move.cancel");
             s.Wait(); s.Expect("map.move.cancel");
-            s.Observation.VisibleUi = [];
+            s.Frame.VisibleUi = [];
             s.Show("map.close");
             s.Wait(); s.Expect("map.close");
             s.Map.TravelPageId = 0;
@@ -1075,6 +1090,7 @@ internal static class MapResourceTests
         check("金币只能传一次时，不能计划第二次扣费", () =>
         {
             var s = Travel(true);
+            s.Map.Maps[0].Gates = []; // 三张地图之间只能传送。
             s.Map.Maps = [.. s.Map.Maps, new() { MapId = 13, Normal = 1, HasWaypoint = true }];
             s.Map.WaypointUses = 1;
             Assert(Plan(s).Length == 1, "重复使用同一笔金币");
@@ -1089,7 +1105,7 @@ internal static class MapResourceTests
     private static Scene GateScene()
     {
         var s = Travel();
-        s.Map.RoutesReady = s.Map.DirectionKeys = true;
+        s.Map.DirectionKeys = true;
         s.Map.Maps[0].Gates = [Door(31, 12)];
         s.Map.Maps[0].Gates[0].AutoMove = true;
         return s;
@@ -1103,8 +1119,8 @@ internal static class MapResourceTests
     private static Scene ChapterList()
     {
         var s = new Scene();
-        s.Observation.Width = 1706;
-        s.Observation.Height = 959;
+        s.Frame.Width = 1706;
+        s.Frame.Height = 959;
         s.Map.PackId = 2;
         s.Map.MapId = 26;
         s.Map.Maps = [new() { MapId = 26 }];
@@ -1116,9 +1132,9 @@ internal static class MapResourceTests
         s.Map.PacksHorizontal = true;
         s.Map.ListedPacks = Enumerable.Range(1, 20).ToArray();
         s.Show("map.packs.list");
-        s.Observation.Ui["map.packs.list"] = new() { X = 853, Y = 840, Draggable = true };
+        s.Frame.Ui["map.packs.list"] = new() { X = 853, Y = 840, Draggable = true };
         for (int i = 2; i <= 10; i++)
-            s.Observation.Ui["map.pack:" + i] = new() { X = 133.19f + (i - 2) * 159.83f, Y = 829, Clickable = true };
+            s.Frame.Ui["map.pack:" + i] = new() { X = 133.19f + (i - 2) * 159.83f, Y = 829, Clickable = true };
         s.Wait();
         return s;
     }
@@ -1132,8 +1148,13 @@ internal static class MapResourceTests
     private static Scene Travel(bool stations = false)
     {
         var s = new Scene();
-        s.Map.Maps = [new() { MapId = 11, HasWaypoint = stations }, new() { MapId = 12, Normal = 1, HasWaypoint = stations }];
+        s.Map.Maps = [
+            new() { MapId = 11, Gates = [new() { Id = 31, To = 12 }], MoveSpeed = 4,
+                HasWaypoint = stations, WaypointPath = stations ? new MapWalk { Length = 1 } : null },
+            new() { MapId = 12, Normal = 1, HasWaypoint = stations }
+        ];
         s.Map.WaypointCost = 100;
+        s.Map.WaypointUses = 1;
         s.Map.PortalAffordable = true;
         s.Start();
         return s;
@@ -1146,13 +1167,13 @@ internal static class MapResourceTests
 
     private sealed class Scene
     {
-        public Observation Observation { get; } = new()
+        public GameFrame Frame { get; } = new()
         {
             Width = 1280, Height = 720,
-            MapResource = new() { PackId = 1, MapId = 11, FieldVisible = true, Catalyst = 10,
+            MapResource = new() { PackId = 1, MapId = 11, FieldVisible = true, Catalyst = 10, RoutesReady = true,
                 Packs = [Pack(1)], Maps = [new() { MapId = 11, Normal = 1 }], Skills = [Skill(Research), Skill(Absorb)] }
         };
-        public MapResourceState Map => Observation.MapResource!;
+        public MapResourceState Map => Frame.MapResource!;
         public IRoutineSession Session { get; private set; } = null!;
         private long now;
 
@@ -1161,28 +1182,28 @@ internal static class MapResourceTests
             if (Map.Maps.Any(m => m.MapId == Map.MapId && m.IsHuntingGround))
                 Show("map.hunt.exit:" + Map.MapId);
             else Show("map.skills", "map.packs", "map.open");
-            Session = new MapResourceRoutine(options ?? new()).CreateSession(Observation, new() { StableFrames = frames });
+            Session = new MapResourceRoutine(options ?? new()).CreateSession(Frame, new() { StableFrames = frames });
         }
         public void Show(params string[] keys)
         {
-            Observation.Ui.Clear();
-            foreach (var key in keys) Observation.Ui[key] = new() { Clickable = true, X = 640, Y = 360 };
+            Frame.Ui.Clear();
+            foreach (var key in keys) Frame.Ui[key] = new() { Clickable = true, Draggable = UiTarget.IsScrollArea(key), X = 640, Y = 360 };
         }
-        private InputCommand? Tick(int ms = 100)
+        private GameAction? Tick(int ms = 100)
         {
-            Observation.Sequence++;
-            var snapshot = WireJson.Decode(WireJson.Encode(new() { Type = "snapshot", State = Observation })).State!;
+            Frame.Sequence++;
+            var snapshot = Newtonsoft.Json.JsonConvert.DeserializeObject<GameFrame>(Newtonsoft.Json.JsonConvert.SerializeObject(Frame))!;
             return Session.Advance(now += ms, snapshot);
         }
         public void Wait(int ms = 100)
         {
             if (Tick(ms) is { } command) throw new InvalidOperationException("意外输入 " + command.Target);
         }
-        public InputCommand Expect(string key, bool interrupted = false)
+        public GameAction Expect(string key, bool interrupted = false)
         {
             var command = Tick();
             Assert(command?.Target == key, $"预期 {key}，实际 {command?.Target}，{Session.Status.Message}");
-            Session.ActionCompleted(Observation.Sequence, interrupted);
+            Session.ActionCompleted(Frame.Sequence, interrupted);
             return command!;
         }
         public void Cast(int characterId, bool interrupted = false)

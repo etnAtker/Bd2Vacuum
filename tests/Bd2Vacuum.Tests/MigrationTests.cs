@@ -1,23 +1,20 @@
-using System.Text.Json;
 using Bd2Vacuum;
-using Bd2Vacuum.Protocol;
 
 internal static class MigrationTests
 {
     public static void Run(Action<string, Action> check)
     {
-        check("旧配置保留游戏目录并补齐任务默认值", () =>
+        check("旧配置忽略安装目录并补齐任务默认值", () =>
         {
-            var settings = JsonSerializer.Deserialize("{\"gameDirectory\":\"D:/game\"}", WireJson.Default.AppSettings)!;
-            Assert(settings.GameDirectory == "D:/game" && settings.Execution.StableFrames == 2 &&
-                settings.Execution.HoldMs == 150 && settings.MainStory.StoryTimeoutSeconds == 180 && !settings.WriteTrafficLog &&
+            var settings = AppSettings.Parse("{\"gameDirectory\":\"D:/game\"}");
+            Assert(settings.Execution.StableFrames == 2 &&
+                settings.Execution.HoldMs == 150 && settings.MainStory.StoryTimeoutSeconds == 180 && !settings.WriteLog &&
                 settings.Fishing is { MaxCasts: 0, AutoSell: true, SellAtPercent: 90 }, "旧配置加载失败");
         });
         check("钓鱼旧配置保留竿数，档位与档内范围不影响整条蓄力或收杆暴击区", () =>
         {
-            var saved = JsonSerializer.Deserialize("""{"fishing":{"maxCasts":7,"castTopCount":6,"castMinPercent":10,"castMaxPercent":90}}""",
-                WireJson.Default.AppSettings)!;
-            var json = JsonSerializer.Serialize(saved, WireJson.Default.AppSettings);
+            var saved = AppSettings.Parse("""{"fishing":{"maxCasts":7,"castTopCount":6,"castMinPercent":10,"castMaxPercent":90}}""");
+            var json = saved.Serialize();
             Assert(saved.Fishing is { MaxCasts: 7, AutoSell: true, SellAtPercent: 90, ChargeMinPercent: 70, ChargeMaxPercent: 90,
                 WeakMinPercent: 35, WeakMaxPercent: 75 } && !json.Contains("castTopCount") && !json.Contains("castMinPercent") && !json.Contains("castMaxPercent"),
                 "抛竿配置污染了收杆范围或仍保留废弃字段");
@@ -30,10 +27,10 @@ internal static class MigrationTests
             {
                 var fishing = new FishingSettings { MaxCasts = 12, AutoSell = false, SellAtPercent = 85,
                     ChargeMinPercent = 80, ChargeMaxPercent = 93, WeakMinPercent = 18, WeakMaxPercent = 62 };
-                new AppSettings { GameDirectory = "D:/game", WriteTrafficLog = true, Execution = new() { HoldMs = 250 },
+                new AppSettings { WriteLog = true, Execution = new() { HoldMs = 250 },
                     MainStory = new() { StoryTimeoutSeconds = 240 }, Fishing = fishing }.Save(file);
                 var saved = AppSettings.Load(file);
-                Assert(saved.GameDirectory == "D:/game" && saved.WriteTrafficLog && saved.Execution.HoldMs == 250 &&
+                Assert(saved.WriteLog && saved.Execution.HoldMs == 250 &&
                     saved.MainStory.StoryTimeoutSeconds == 240 && saved.Fishing == fishing, "统一配置往返失败");
             }
             finally { Directory.Delete(directory, true); }
@@ -42,7 +39,7 @@ internal static class MigrationTests
         {
             var routine = new MainStoryRoutine(new());
             Assert(routine.CheckStart(new()) != null, "主线允许无进度启动");
-            var initial = new Observation { Quest = new() { PackId = 1, Difficulty = 1 } };
+            var initial = new GameFrame { Quest = new() { PackId = 1, Difficulty = 1 } };
             var first = routine.CreateSession(initial, new());
             var second = routine.CreateSession(initial, new());
             first.Advance(1, new() { Quest = new() { PackId = 2, Difficulty = 1 } });
@@ -55,7 +52,7 @@ internal static class MigrationTests
             var main = new MainStorySettings { LocateTimeoutSeconds = 1 };
             var common = new ExecutionSettings { StableFrames = 2 };
             var routine = new MainStoryRoutine(main);
-            var state = new Observation { Quest = new() { PackId = 1 }, Sequence = 1 };
+            var state = new GameFrame { Quest = new() { PackId = 1 }, Sequence = 1 };
             var session = routine.CreateSession(state, common);
             main.LocateTimeoutSeconds = 60; common.StableFrames = 1;
             session.Advance(1, state);

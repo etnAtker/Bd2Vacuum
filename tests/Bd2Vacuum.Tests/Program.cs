@@ -1,22 +1,8 @@
-using System.IO.Pipes;
-using System.Text;
-using System.Text.Json;
 using Bd2Vacuum;
-using Bd2Vacuum.Protocol;
 
 var routine = new MainStoryRoutine(new());
 var definition = routine.CreateDefinition();
 var passed = 0;
-InstallationTests.Run(Check);
-Check("协议往返保留遮挡和中断事实", () =>
-{
-    var state = State(); state.Blocked = true;
-    var packet = WireJson.Decode(WireJson.Encode(new() { Type = "snapshot", State = state }));
-    Assert(packet.Version == ProtocolVersion.Current && packet.State!.Blocked, "遮挡观测丢失");
-    packet = WireJson.Decode(WireJson.Encode(new() { Type = "result", Result = new() { Interrupted = true, AfterSequence = 42 } }));
-    Assert(!packet.Result!.Success && packet.Result.Interrupted && packet.Result.AfterSequence == 42, "中断回执丢失");
-    Assert(!WireJson.Encode(new() { Type = "heartbeat" }).Contains("state"), "空数据组未省略");
-});
 Check("任务配置具备独立业务阶段", () =>
 {
     Assert(definition.Start == "locate" && definition.States.ContainsKey("exploration") &&
@@ -220,20 +206,18 @@ Check("分阶段完成剧情、可选战前剧情、战斗、奖励、再次剧�
     s.State.QuicklyQuest = new() { SelectedQuestId = 5 }; s.Show("quicklyQuest.auto"); s.WaitState("exploration"); s.Pump(4);
     s.State.QuicklyQuest.SelectedQuestId = 6; s.ExpectAction("quicklyQuest.auto");
 });
+RunnerTests.Run(Check);
 MigrationTests.Run(Check);
 EquipmentCollectionTests.Run(Check);
 EquipmentRoutineTests.Run(Check);
 MapResourceTests.Run(Check);
 FishingTests.Run(Check);
-await PipeTest();
-await RunnerTests.RunAsync(); passed++; Console.WriteLine("通过：执行器支持无主线任务、通用输入参数、钓鱼条件输入及结束释放");
-if (args is ["--trace", var trace]) ReplayTrace(trace);
-else if (args.Length != 0) throw new ArgumentException("可选参数：--trace <会话 JSONL>");
+if (args is ["--measure"]) Performance.Measure();
 Console.WriteLine($"通过 {passed} 项测试。未连接或操作真实游戏。");
 
 void Check(string name, Action test) { test(); passed++; Console.WriteLine("通过：" + name); }
 static void Assert(bool condition, string message) { if (!condition) throw new Exception(message); }
-static Observation State() => new()
+static GameFrame State() => new()
 {
     Width = 1920, Height = 1080, Quest = new() { PackId = 1, Difficulty = 0, Id = 1 },
     QuicklyQuest = new() { SelectedQuestId = 1 }, Battle = new()
@@ -245,73 +229,4 @@ Scenario Winning()
     var s = New(); s.State.QuicklyQuest = null;
     s.State.Battle = new() { Playing = true, Started = true, Auto = true, Ended = true, WinVisible = true };
     s.Show("battle.winExit"); return s;
-}
-async Task PipeTest()
-{
-    var id = Random.Shared.Next(1000000, 2000000);
-    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-    var server = Task.Run(async () =>
-    {
-        using var pipe = new NamedPipeServerStream("bd2vacuum-" + id, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-        await pipe.WaitForConnectionAsync(timeout.Token);
-        using var reader = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true);
-        using var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
-        await writer.WriteLineAsync(WireJson.Encode(new() { Type = "snapshot", State = State() }));
-        var clicks = 0;
-        while (await reader.ReadLineAsync(timeout.Token) is { } line)
-        {
-            var request = WireJson.Decode(line);
-            if (request.Type != "command") continue;
-            var result = new InputResult { Success = true };
-            if (request.Command!.Kind == "click" && clicks++ == 0) result = new() { Interrupted = true, AfterSequence = 42 };
-            if (request.Command.Kind == "key") result = new() { Error = "输入失败样例" };
-            await writer.WriteLineAsync(WireJson.Encode(new() { Type = "result", Id = request.Id, Result = result }));
-            if (request.Command.Kind == "release") break;
-        }
-    }, timeout.Token);
-    await using (var client = new ProbeClient())
-    {
-        await client.ConnectAsync(id, timeout.Token); await client.CommandAsync(new() { Kind = "begin" }, timeout.Token);
-        var receipt = await client.CommandAsync(new() { Kind = "click" }, timeout.Token);
-        Assert(receipt.Interrupted && !receipt.Success && receipt.AfterSequence == 42, "中断回执未交给控制台");
-        Assert((await client.CommandAsync(new() { Kind = "click" }, timeout.Token)).Success, "后续命令未成功");
-        var rejected = false;
-        try { await client.CommandAsync(new() { Kind = "key" }, timeout.Token); }
-        catch (InvalidOperationException error) { rejected = error.Message == "输入失败样例"; }
-        Assert(rejected && client.Latest?.Width == 1920, "真实输入错误或快照处理错误");
-    }
-    await server; passed++; Console.WriteLine("通过：命名管道中断回执、真实错误及释放输入");
-}
-void ReplayTrace(string path)
-{
-    var packets = File.ReadLines(path).Select(line =>
-    {
-        using var document = JsonDocument.Parse(line);
-        return WireJson.Decode(document.RootElement.GetProperty("packet").GetRawText());
-    }).ToArray();
-    var interruptedUp = packets.First(packet => packet.Input?.Kind == "pointer-up" &&
-        packet.Input.Source == "automation" && packet.Input.Target?.EndsWith("/Indicator/Blocker", StringComparison.Ordinal) == true).Input!;
-    var command = packets.Single(packet => packet.Type == "command" && packet.Id == interruptedUp.CommandId);
-    var receipt = packets.Single(packet => packet.Type == "result" && packet.Id == command.Id).Result!;
-    var states = packets.Where(packet => packet.State != null).Select(packet => packet.State!).ToArray();
-    var start = states.Where(state => state.Sequence < interruptedUp.Sequence &&
-        state.Ui.TryGetValue(command.Command!.Target!, out var ui) && ui.Clickable && !state.Ui.ContainsKey("reward.close")).TakeLast(6).First();
-    var machine = new RoutineMachine(definition, new());
-    var count = 0; var completed = false;
-    foreach (var state in states.Where(state => state.Sequence >= start.Sequence))
-    {
-        if (count == 1 && !completed && state.Sequence > receipt.AfterSequence)
-        {
-            // 旧版回执未区分中断；按实际抬起命中遮罩的记录还原新版中断回执。
-            machine.ActionCompleted(receipt.AfterSequence, interrupted: true); completed = true;
-        }
-        var action = machine.Advance((state.UtcTicks - start.UtcTicks) / TimeSpan.TicksPerMillisecond + 1, state)?.Target;
-        if (action == null) continue;
-        count++; Assert(action == command.Command!.Target, "回放产生了无关点击");
-        if (count == 1) continue;
-        Assert(completed && state.Sequence > receipt.AfterSequence && state.Ui[action].Clickable, "未等待新的可用观测便重试");
-        break;
-    }
-    Assert(count == 2, "实际遮挡时序没有在恢复后产生一次重试");
-    passed++; Console.WriteLine("通过：真实日志回放，按下后遮挡、恢复后单次重试");
 }

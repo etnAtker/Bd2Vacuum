@@ -1,23 +1,23 @@
-# 探针混淆名称与字段含义
+# 插件混淆名称与字段含义
 
-[游戏版本适配 SOP](probe-adaptation.md) · [观测协议](protocol.md) · [开发指南](development.md)
+[游戏版本适配 SOP](probe-adaptation.md) · [游戏状态与输入](game-state.md) · [开发指南](development.md)
 
-适用客户端为 **1218**，探针 **0.6.8**，`Assembly-CSharp.dll` 的 MVID 为 `d4989ecc-d47f-415e-9a28-7a60b1293532`。本文覆盖探针源码直接使用的 **210 个不同混淆名称**，其中 28 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调，1 个方法名用于定位收线按键读取点。
+适用客户端为 **1218**，插件 **0.7.5**，`Assembly-CSharp.dll` 的 MVID 为 `d4989ecc-d47f-415e-9a28-7a60b1293532`。本文覆盖插件源码直接使用的 **208 个不同混淆名称**，其中 28 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调，1 个方法名用于定位收线按键读取点。
 
 ## 查阅与维护
 
-- 从异常或源码复制完整名称，在本文精确搜索。先看声明类型，再看探针读取方法。同名成员按声明类型分行，基类成员按实际声明位置登记。表中列出有代表性的读取入口。
-- “反射字段”由 `GameReader.Field` 沿继承链查找。“反射静态字段”由 `OverwhelmPending` 读取。“回调类型”按 `Action.Target.GetType().Name` 匹配。其余成员由编译器绑定。
-- 类型行标出外层类型或全局命名空间。混淆的数据类型可通过表中标注的返回值、集合元素或访问路径定位。中文含义描述探针使用的条件，不能据此推断游戏内所有用途。
-- 首次使用、替换或移除混淆名称时，同步维护对应行。客户端更新时复核所属类型、赋值分支、取值单位及枚举含义，核对版本和 MVID。历史映射可从 Git 查阅。
+- 从异常或源码复制完整名称，在本文精确搜索。先看声明类型，再看插件读取方法。同名成员按声明类型分行，基类成员按实际声明位置登记。表中列出有代表性的读取入口。
+- “反射字段”由 `GameReader.Field` 沿继承链查找。“反射静态字段”由 `OverwhelmPending` 读取。“反射方法”由 `UnityInput.BindFishingSpace` 定位收线读键点。“回调类型”按 `Action.Target.GetType().Name` 匹配。其余成员由编译器绑定。
+- 类型行标出外层类型或全局命名空间。混淆的数据类型可通过表中标注的返回值、集合元素或访问路径定位。中文含义描述插件使用的条件，不能据此推断游戏内所有用途。
+- 首次使用、替换或移除混淆名称时，同步维护对应行。客户端更新时复核所属类型、赋值分支、取值单位及枚举含义，核对版本和 MVID。
 
 [主线与战斗](#主线与战斗) · [装备制造与收藏](#装备制造与收藏) · [章节与奖励汇总](#章节与奖励汇总) · [地图布置与场景对象](#地图布置与场景对象) · [怪物与制伏结算](#怪物与制伏结算) · [出口与移动路径](#出口与移动路径) · [自用天赋与技能次数](#自用天赋与技能次数) · [地图预览与固定传送阵](#地图预览与固定传送阵) · [寻路目标与确认回调](#寻路目标与确认回调) · [列表与拖动](#列表与拖动) · [自动钓鱼](#自动钓鱼)
 
 ## 主线与战斗
 
-[GameReader.cs](../src/Bd2Vacuum.GameProbe/GameReader.cs)
+[GameReader.cs](../src/Bd2Vacuum/Game/GameReader.cs)
 
-| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 探针方法 |
+| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 插件方法 |
 |---|---|---|---|---|
 | `ὡὠὮὨὢὣὣὡὠὢὡ` | 全局 | 枚举 | 任务类别。传入 `Main` 读取当前主线 | `ReadQuest` |
 | `ὬὣὧὪὥὡὨὮὣὫὬ` | `PackManager` | 属性 `int` | 当前章节 ID，用于查任务进度和校验角色实际所在章节 | `ReadQuest` |
@@ -36,9 +36,9 @@
 
 ## 装备制造与收藏
 
-[GameReader.Equipment.cs](../src/Bd2Vacuum.GameProbe/GameReader.Equipment.cs) · [控件可用性检查](../src/Bd2Vacuum.GameProbe/GameReader.cs)
+[GameReader.Equipment.cs](../src/Bd2Vacuum/Game/GameReader.Equipment.cs) · [控件可用性检查](../src/Bd2Vacuum/Game/GameReader.cs)
 
-| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 探针方法 |
+| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 插件方法 |
 |---|---|---|---|---|
 | `ὡὤὧὣὭὠὢὫὠὥὩ` | 全局 | 类 | 装备制造列表的配方数据类型。用它筛出绑定配方的槽位，并读取详情选中的配方 | `RecipeSlots` |
 | `ὧὥὢὪὪὯὣὥὨὠὪ` | `CraftLoopScrollItem` | 属性 | 制造槽位当前绑定的数据。先判断为装备配方类型，再读取配方 ID | `RecipeSlots` |
@@ -49,36 +49,34 @@
 | `ὠὡὠὮὪὩὤὦὩὦὮ` | `EquipmentMakingUI` | 反射字段 | 详情页选中的配方对象，用于取得 `SelectedRecipeId` | `ReadEquipmentCrafting` |
 | `ὮὤὥὭὫὮὨὢὥὨὡ` | 全局 | 类 | 制造流程状态的访问入口 | `ReadEquipmentCrafting` |
 | `ὥὩὫὦὪὨὫὥὢὩὧ` | `ὮὤὥὭὫὮὨὢὥὨὡ` | 静态属性 | 共享制造状态对象 | `ReadEquipmentCrafting` |
-| `ὣὨὣὯὫὬὫὢὭὮὭ` | 共享制造状态 | 字段 `bool` | 制造请求处理标志。为真或制造详情页忙碌时，探针报告 `Busy` | `ReadEquipmentCrafting` |
+| `ὣὨὣὯὫὬὫὢὭὮὭ` | 共享制造状态 | 字段 `bool` | 制造请求处理标志。为真或制造详情页忙碌时，插件报告 `Busy` | `ReadEquipmentCrafting` |
 | `ὪὮὣὫὮὮὣὩὥὯὠ` | 全局 | 类 | 玩家数据访问入口，地图代码使用别名 `PlayerData` | `AccountDataReady` |
 | `ὪὨὪὩὮὨὧὮὩὦὧ` | `ὪὮὣὫὮὮὣὩὥὯὠ` | 静态属性 `UserDBInfo` | 当前账号的 `UserDBInfo`。判定数据就绪，并读取天赋药、装备容量、金币和鱼篓容量 `FishingFishInvenSlot` | `AccountDataReady`、`ReadFishing` |
 | `ὩὠὪὧὦὤὣὯὩὨὠ` | 全局 | 枚举 | 数据表所属库，包括 `DB_COMMON`、`DB_PACK` 和 `DB_FILED_OBJECT_SCENE` | `ReadEquipmentCollection` |
 | `ὥὠὧὣὧὬὮὢὨὢὭ` | 全局 | 类 | 游戏管理器访问入口 | `ReadEquipmentCollection` |
 | `ὬὫὭὫὨὢὤὢὠὥὠ` | `ὥὠὧὣὧὬὮὢὨὢὭ` | 静态属性 `CensorshipManager` | 可见性管理器。调用 `IsCensorship` 排除暂不可见的收藏条目 | `ReadEquipmentCollection` |
 | `ὢὦὢὥὣὭὤὩὯὬὨ` | 全局 | 类 | 本地化文本查询 | `ReadEquipmentCollection` |
-| `ὣὪὡὢὥὭὨὥὪὭὩ` | `ὢὦὢὥὣὭὤὩὯὬὨ` | 方法 | 用名称文本 ID 解析装备、材料、角色、章节及地图的名称 | `ReadEquipmentCollection` |
+| `ὣὪὡὢὥὭὨὥὪὭὩ` | `ὢὦὢὥὣὭὤὩὯὬὨ` | 方法 | 用名称文本 ID 解析装备、材料、章节及地图的名称 | `ReadEquipmentCollection` |
 | `ὮὬὨὮὤὣὠὩὭὢὨ` | 全局 | 类 | 珍藏集记录查询 | `ReadEquipmentCollection` |
 | `ὭὧὪὨὢὧὬὣὭὫὥ` | `ὮὬὨὮὤὣὠὩὭὢὨ` | 方法 | 按珍藏集分类和条目 ID 判断是否已有收藏记录 | `ReadEquipmentCollection` |
 | `ὮὥὥὩὭὭὦὤὠὪὩ` | 全局 | 枚举 | 珍藏集分类。装备条目取 `Equipment` | `ReadEquipmentCollection` |
-| `ὬὢὩὮὠὫὨὨὦὦὥ` | 全局 | 枚举 | 物品及货币类别，区分装备产物、资源材料、天赋药和金币。移动代码使用别名 `Currency` | `ReadEquipmentCrafting` |
+| `ὬὢὩὮὠὫὨὨὦὦὥ` | 全局 | 枚举 | 物品及货币类别，区分装备产物、资源材料和金币。移动代码使用别名 `Currency` | `ReadEquipmentCrafting` |
 | `ὠὤὫὠὪὢὭὢὯὫὬ` | 全局 | 类 | 角色表查询和章节内的角色限制判定 | `ReadEquipmentCrafting` |
-| `ὦὬὣὢὤὥὯὣὬὦὪ` | `ὠὤὫὠὪὢὭὢὯὫὬ` | 方法 | 用角色 ID 查 `CharTable`，取得天赋 ID、角色名及临时角色限制 | `ReadEquipmentCrafting` |
+| `ὦὬὣὢὤὥὯὣὬὦὪ` | `ὠὤὫὠὪὢὭὢὯὫὬ` | 方法 | 用角色 ID 查 `CharTable`，取得天赋 ID 及临时角色限制 | `ReadEquipmentCrafting` |
 | `ὭὦὯὡὫὭὩὨὡὧὨ` | 全局 | 类 | 天赋与技能表查询，地图代码使用别名 `TalentData` | `ReadEquipmentCrafting` |
 | `ὣὢὫὤὬὡὡὨὠὪὮ` | `ὭὦὯὡὫὭὩὨὡὧὨ` | 方法 | 按天赋 ID 查 `TalentTable`，取得技能组、类别和禁用章节 | `ReadEquipmentCrafting` |
 | `ὥὯὯὧὪὤὥὥὯὪὬ` | `ὪὮὣὫὮὮὣὩὥὯὠ` | 方法 | 按物品类型、物品 ID 和库存来源汇总持有量 | `ReadEquipmentCrafting` |
 | `ὬὧὮὧὪὡὫὩὪὨὢ` | 全局 | 枚举 | 库存来源。制造材料使用 `Inven` | `ReadEquipmentCrafting` |
 | `ὤὢὮὨὠὧὦὣὡὠὬ` | `ὢὦὢὥὣὭὤὩὯὬὨ` | 方法 | 按 `ItemNameLocalTextId` 读取公共本地化文本，用作配方名称 | `ReadEquipmentCrafting` |
 | `ὥὣὧὫὬὣὠὡὥὫὪ` | `ὭὦὯὡὫὭὩὨὡὧὨ` | 方法 | 按技能组和等级查 `TalentSkillTable`。制作用配方要求等级，地图用角色当前等级 | `ReadEquipmentCrafting` |
-| `ὪὩὦὬὦὭὯὫὥὦὭ` | 全局 | 类 | 物品显示名查询 | `ReadEquipmentCrafting` |
-| `ὨὠὥὠὭὮὤὤὠὡὪ` | `ὪὩὦὬὦὭὯὫὥὦὭ` | 方法 | 按物品类型和 ID 解析名字。传 `Catalyst` 和 0 读取天赋药名称，忽略输出文本 ID | `ReadEquipmentCrafting` |
 | `ὬὪὤὧὪὩὣὪὨὬὮ` | 全局 | 类 | 装备库存数据入口 | `ReadEquipmentCrafting` |
 | `ὯὩὧὩὢὬὬὣὫὬὤ` | `ὬὪὤὧὪὩὣὪὨὬὮ` | 静态属性 `EquipDBInfo[]` | 已持有装备数组，长度为 `EquipmentCount`，用于确认制造增量 | `ReadEquipmentCrafting` |
 
 ## 章节与奖励汇总
 
-[GameReader.MapResource.cs](../src/Bd2Vacuum.GameProbe/GameReader.MapResource.cs)
+[GameReader.MapResource.cs](../src/Bd2Vacuum/Game/GameReader.MapResource.cs)
 
-| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 探针方法 |
+| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 插件方法 |
 |---|---|---|---|---|
 | `ὯὥὣὭὮὡὯὠὨὭὦ` | `GameFieldManager` | 静态属性 `GameFieldManager` | 当前场景管理器实例 | `ReadMapResource` |
 | `ὣὨὦὠὪὪὧὣὯὮὥ` | `PackManager` | 属性 `PackTable` | 当前章节的 `PackTable`，用于核对章节、天赋限制和传送价格 | `ReadMapResource` |
@@ -103,9 +101,9 @@
 
 ## 地图布置与场景对象
 
-[GameReader.MapObjects.cs](../src/Bd2Vacuum.GameProbe/GameReader.MapObjects.cs)
+[GameReader.MapObjects.cs](../src/Bd2Vacuum/Game/GameReader.MapObjects.cs)
 
-| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 探针方法 |
+| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 插件方法 |
 |---|---|---|---|---|
 | `ὬὮὢὮὢὫὧὯὪὤὢ` | `FieldRewardObjectController` | 枚举 | 奖励物类别，别名 `BoxType`。只统计普通箱和隐藏箱 | `LoadMapObjects` |
 | `ὪὥὯὫὧὤὫὨὯὫὮ` | 全局 | 类 | 场景动态记录，别名 `FieldData`。提供怪物刷新、奖励已取集合与制伏队列 | `AvailableMonsters` |
@@ -133,29 +131,29 @@
 
 ## 怪物与制伏结算
 
-[GameReader.MapObjects.cs](../src/Bd2Vacuum.GameProbe/GameReader.MapObjects.cs)
+[GameReader.MapObjects.cs](../src/Bd2Vacuum/Game/GameReader.MapObjects.cs)
 
-| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 探针方法 |
+| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 插件方法 |
 |---|---|---|---|---|
 | `ὠὡὭὣὠὯὩὯὮὪὧ` | `ὪὥὯὫὧὤὫὨὯὫὮ` | 方法 | 按怪物 ID 查 `MonsterDBInfo`，读取激活标志和刷新时间 | `AvailableMonsters` |
 | `ὡὨὦὥὥὠὮὤὯὠὣ` | `ὪὥὯὫὧὤὫὨὯὫὮ` | 方法 | 取怪物下次刷新时间（毫秒）。记录缺失时，只有刷新时间晚于当前时间才可排除该怪物 | `AvailableMonsters` |
 | `ὮὭὥὯὭὢὦὪὪὧὯ` | `FieldMonsterController` | 属性 `int` | 场景怪物 ID，关联怪物动态记录和刷新时间 | `ReadMapObjects` |
 | `ὭὩὧὨὩὫὪὫὡὭὡ` | `FieldMonsterController` | 属性 | 怪物控制器绑定的怪物定义 | `ReadMapObjects` |
 | `ὧὦὠὮὥὫὢὭὫὭὫ` | 怪物定义 | 字段 `int` | 怪物类别，按 `Define_MonsterType` 区分奖励怪、冲撞怪和追逐怪 | `ReadMapObjects` |
-| `ὠὠὮὨὯὦὭὡὦὡὤ` | `FieldMonsterController` | 属性 `bool` | 活动刷怪流程接管并移除场景怪物时置真。探针排除带此标志的召集目标 | `ReadMapObjects` |
+| `ὠὠὮὨὯὦὭὡὦὡὤ` | `FieldMonsterController` | 属性 `bool` | 活动刷怪流程接管并移除场景怪物时置真。插件排除带此标志的召集目标 | `ReadMapObjects` |
 | `ὩὬὮὫὢὫὦὪὥὧὫ` | 怪物定义 | 字段 `int` | 怪物刷新配置 ID（`RegenId`），大于零才纳入制伏候选 | `ReadMapObjects` |
-| `ὩὬὫὩὣὩὯὢὡὩὭ` | `FieldMonsterController` | 属性 `bool` | 遭遇或移除处理时置真。探针在该标志为真时排除制伏目标 | `ReadMapObjects` |
+| `ὩὬὫὩὣὩὯὢὡὩὭ` | `FieldMonsterController` | 属性 `bool` | 遭遇或移除处理时置真。插件在该标志为真时排除制伏目标 | `ReadMapObjects` |
 | `ὨὥὮὩὫὦὩὧὢὧὨ` | `FieldObjectBase` | 反射字段 `bool` | 场景对象就绪条件之一。初始化时清零，在触发后续初始化回调前置真 | `ReadMapObjects` |
 | `ὮὫὣὦὤὯὪὫὯὥὫ` | `FieldObjectBase` | 反射字段 `bool` | 场景对象就绪条件之二。初始化回调中置真，两个条件同时为真才统计可制伏目标 | `ReadMapObjects` |
-| `ὭὫὪὯὨὥὮὡὯὠὣ` | 全局 | 结构体 | 制伏队列的元素类型。探针只检查队列是否为空 | `OverwhelmPending` |
+| `ὭὫὪὯὨὥὮὡὯὠὣ` | 全局 | 结构体 | 制伏队列的元素类型。插件只检查队列是否为空 | `OverwhelmPending` |
 | `ὬὯὮὮὡὣὢὧὧὬὬ` | `ὪὥὯὫὧὤὫὨὯὫὮ` | 反射静态字段 `Queue<T>` | 制伏待提交队列。请求开始时逐项出队并转入等待结果队列 | `ReadMapObjects` |
 | `ὩὢὫὩὨὦὥὮὭὫὠ` | `ὪὥὯὫὧὤὫὨὯὫὮ` | 反射静态字段 `Queue<T>` | 制伏等待结果队列。提交后保留至结算处理，任一队列非空时均报告忙碌 | `ReadMapObjects` |
 
 ## 出口与移动路径
 
-[GameReader.MapRoutes.cs](../src/Bd2Vacuum.GameProbe/GameReader.MapRoutes.cs)
+[GameReader.MapRoutes.cs](../src/Bd2Vacuum/Game/GameReader.MapRoutes.cs)
 
-| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 探针方法 |
+| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 插件方法 |
 |---|---|---|---|---|
 | `ὨὢὧὨὡὫὦὦὨὢὡ` | `ὫὤὬὮὡὣὯὮὮὩὮ` | 方法 | 按当前章节和任务进度判断指定任务条件是否达成，用于出口显示、目的地切换和阵点启用 | `GateDestination` |
 | `ὨὫὣὯὣὯὪὫὦὨὫ` | 全局 | 类 | 地图配置表查询 | `GateDestination` |
@@ -181,9 +179,9 @@
 
 ## 自用天赋与技能次数
 
-[GameReader.MapTalents.cs](../src/Bd2Vacuum.GameProbe/GameReader.MapTalents.cs)
+[GameReader.MapTalents.cs](../src/Bd2Vacuum/Game/GameReader.MapTalents.cs)
 
-| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 探针方法 |
+| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 插件方法 |
 |---|---|---|---|---|
 | `ὩὦὣὩὩὥὡὨὫὥὬ` | `gamfs.Thread.TimerManager` | 反射字段 `DateTime` | 最近一次同步的服务器时间，叠加 `LastServerUpdateTime()` 取得当前毫秒时间 | `MapServerMilliseconds` |
 | `ὣὥὮὠὨὩὠὯὠὨὢ` | `QuickMenuUI` | 属性 `bool` | 菜单属于 `Self` 模式，自用天赋入口要求为真 | `IsSelfTalentMenu` |
@@ -191,7 +189,7 @@
 | `ὦὬὮὭὬὧὥὤὥὫὮ` | `QuickMenuUI` | 属性 `NPCController` | 当前交互 NPC。自用菜单要求为空 | `IsSelfTalentMenu` |
 | `ὢὨὪὨὢὦὬὫὡὬὭ` | `QuickMenuUI` | 属性 `FieldResearchObjectController` | 当前交互的调查对象。自用菜单要求为空 | `IsSelfTalentMenu` |
 | `ὯὥὣὭὮὡὯὠὨὭὦ` | `TalentSkillManager` | 静态属性 `TalentSkillManager` | 当前天赋技能管理器实例 | `ReadTalents` |
-| `ὢὮὭὠὮὨὥὨὯὩὪ` | 全局 | 枚举 | 天赋类别，别名 `TalentKind`。数值传给桌面端，需与 `MapResourcePlanner` 一致 | `ReadTalents` |
+| `ὢὮὭὠὮὨὥὨὯὩὪ` | 全局 | 枚举 | 天赋类别，别名 `TalentKind`。数值传给任务，需与 `MapResourcePlanner` 一致 | `ReadTalents` |
 | `ὮὪὯὧὬὠὠὣὠὧὠ` | 全局 | 类 | 技能使用记录，别名 `TalentUsage` | `ReadTalents` |
 | `ὫὭὨὥὭὭὮὤὬὯὪ` | `ὪὮὣὫὮὮὣὩὥὯὠ` | 方法 | 按角色库存索引查 `Proto.Net.CharDBInfo` 的只读字典，从角色记录读取 ID、天赋等阶 `TalentLevel` 和累计经验 `TalentExp` | `ReadTalents` |
 | `ὧὯὡὩὥὨὪὤὮὪὦ` | `ὭὦὯὡὫὭὩὨὡὧὨ` | 静态方法 | 按 `CharTable.TalentId` 查 `List<TalentGrowthTable>`。从累计经验中扣除 `Id` 小于当前等阶的各行 `NeedExp`，以当前等阶行的 `NeedExp` 作为本阶升阶所需经验 | `ReadTalentExperience` |
@@ -214,9 +212,9 @@
 
 ## 地图预览与固定传送阵
 
-[GameReader.MapTravel.cs](../src/Bd2Vacuum.GameProbe/GameReader.MapTravel.cs)
+[GameReader.MapTravel.cs](../src/Bd2Vacuum/Game/GameReader.MapTravel.cs)
 
-| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 探针方法 |
+| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 插件方法 |
 |---|---|---|---|---|
 | `ὥὭὡὨὨὣὮὤὮὬὩ` | `WayPointUI` | 属性 `long` | `SetWayPointTalentSkillData` 写入的天赋参数。大于零时为临时传送门模式，禁止按固定阵操作 | `ReadTravel` |
 | `ὪὫὧὠὮὬὯὨὬὪὦ` | `WayPointUI` | 反射字段 `List<int>` | 传送阵界面禁用的地图 ID 列表，翻页和选择落点时都要排除 | `ReadTravel` |
@@ -233,9 +231,9 @@
 
 ## 寻路目标与确认回调
 
-[GameReader.MapTravel.cs](../src/Bd2Vacuum.GameProbe/GameReader.MapTravel.cs)
+[GameReader.MapTravel.cs](../src/Bd2Vacuum/Game/GameReader.MapTravel.cs)
 
-| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 探针方法 |
+| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 插件方法 |
 |---|---|---|---|---|
 | `ὤὧὡὩὣὮὦὦὪὤὧ` | `QuestNavigationManager` | 反射字段 `bool` | 导航模式。`StartQuestNav` 置真，`StartFieldObjectNav` 置假。仅后者按场景对象定位停止按钮 | `TravelControls` |
 | `ὥὦὫὯὧὥὤὡὦὪὦ` | `QuestNavigationManager` | 反射字段 | 场景对象寻路的目标类别 | `TravelControls` |
@@ -262,9 +260,9 @@
 
 ## 列表与拖动
 
-[GameReader.Scroll.cs](../src/Bd2Vacuum.GameProbe/GameReader.Scroll.cs) · [章节列表](../src/Bd2Vacuum.GameProbe/GameReader.MapResource.cs) · [天赋列表](../src/Bd2Vacuum.GameProbe/GameReader.MapTalents.cs)
+[GameReader.Scroll.cs](../src/Bd2Vacuum/Game/GameReader.Scroll.cs) · [章节列表](../src/Bd2Vacuum/Game/GameReader.MapResource.cs) · [天赋列表](../src/Bd2Vacuum/Game/GameReader.MapTalents.cs)
 
-| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 探针方法 |
+| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 插件方法 |
 |---|---|---|---|---|
 | `ὬὤὮὬὯὥὮὧὮὧὧ` | `UnityEngine.UI.LoopScrollRectBase` | 属性 `bool` | 列表是否水平滚动。章节卡片与天赋列表各自读取 | `ReadMapResource` |
 | `ὢὩὥὣὠὯὦὨὪὣὡ` | `IndexedToggleTabGroupComponent` | 属性 `IReadOnlyList<IndexedToggleTabComponent>` | 分类页签组件列表，用于逐项定位可见页签 | `MapControls` |
@@ -275,9 +273,9 @@
 
 ## 自动钓鱼
 
-[GameReader.Fishing.cs](../src/Bd2Vacuum.GameProbe/GameReader.Fishing.cs) · [UnityInput.Fishing.cs](../src/Bd2Vacuum.GameProbe/UnityInput.Fishing.cs)
+[GameReader.Fishing.cs](../src/Bd2Vacuum/Game/GameReader.Fishing.cs) · [UnityInput.Fishing.cs](../src/Bd2Vacuum/Game/UnityInput.Fishing.cs)
 
-| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 探针方法 |
+| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 插件方法 |
 |---|---|---|---|---|
 | `ὠὡὥὠὨὩὥὩὫὭὩ` | 全局 | 静态类 | 钓鱼状态枚举的外层类型 | `ReadFishing` |
 | `ὪὬὨὯὠὦὦὤὮὨὮ` | `ὠὡὥὠὨὩὥὩὫὭὩ` | 嵌套结构体 | 钓鱼结算描述，包含本竿前后等级与渔获信息 | `ReadFishing` |

@@ -1,16 +1,14 @@
 using Bd2Vacuum;
-using Bd2Vacuum.Protocol;
 
 internal static class FishingTests
 {
     public static void Run(Action<string, Action> check)
     {
-        check("钓鱼仅订阅本任务并检查钓点、容量、挂机和遮挡", () =>
+        check("钓鱼检查钓点、容量、挂机和遮挡", () =>
         {
             var s = new Scene();
             var task = new FishingRoutine();
-            Assert(task.Watch.Topics.SequenceEqual(["fishing"]) && task.Watch.Targets.All(id => id.StartsWith("fishing.")) &&
-                task.CheckStart(s.State) == null && task.CheckStart(new()) != null, "启动校验或订阅错误");
+            Assert(task.CheckStart(s.State) == null && task.CheckStart(new()) != null, "启动校验错误");
             s.Fish.Phase = "Auto";
             Assert(task.CheckStart(s.State) != null, "允许接管内置挂机");
             s.Fish.Phase = "None"; s.Fish.CanCast = false;
@@ -74,16 +72,13 @@ internal static class FishingTests
             s.Show("None", "cast"); s.Wait(20);
             Assert(s.Expect("cast").ReleaseAt == goal && s.Status.Casts == 1, "目标被重新抽取或重复计数");
         });
-        check("空格抛竿目标和实际松手位置可往返，缺少按键能力时拒绝启动", () =>
+        check("空格抛竿条件有效，缺少按键能力时拒绝启动", () =>
         {
             var s = new Scene();
             var command = s.Expect("cast");
-            var packet = WireJson.Decode(WireJson.Encode(new() { State = s.State, Command = command,
-                Input = new() { Kind = "fishing-release", Charge = 0.81f } }));
-            Assert(packet.State!.Fishing!.SupportsCastKey && packet.Command!.ValidFishingKey() &&
-                packet.Command.ReleaseAt == command.ReleaseAt && packet.Input?.Charge == 0.81f, "抛竿按键消息传输丢失");
+            Assert(command.ValidFishingKey() && command.ReleaseAt.HasValue, "抛竿条件无效");
             s.Fish.SupportsCastKey = false;
-            Assert(new FishingRoutine().CheckStart(s.State)?.Contains("更新探针") == true, "探针不支持键盘抛竿时仍允许启动");
+            Assert(new FishingRoutine().CheckStart(s.State)?.Contains("空格抛竿组件") == true, "插件不支持键盘抛竿时仍允许启动");
         });
         check("每次咬钩在已过 25% 至 50% 之间随机提竿，同一次重试保留目标", () =>
         {
@@ -122,8 +117,6 @@ internal static class FishingTests
             s.State.Ui["fishing.hook"].Clickable = false; s.Fish.HookProgress = null; s.Wait();
             s.Fish.HookProgress = 0.62f; s.Wait();
             s.State.Ui["fishing.hook"].Clickable = true; s.Expect("hook");
-            var packet = WireJson.Decode(WireJson.Encode(new() { State = s.State }));
-            Assert(packet.State?.Fishing?.HookProgress == 0.62f, "咬钩进度往返丢失");
             s.Fish.HookProgress = null; s.Wait(8);
             s.Show("Fighting", "fight"); s.Expect("fight");
         });
@@ -166,11 +159,7 @@ internal static class FishingTests
             Assert(!s.Expect("fight").PressOn!.Contains("normal"), "普通区锁定时仍然尝试命中");
             s.Show("Pause", "fight"); s.Wait();
             s.Show("Fighting", "fight"); s.State.Blocked = true; s.Wait();
-            var packet = WireJson.Decode(WireJson.Encode(new() { State = s.State, Command = first,
-                Input = new() { Kind = "fishing-press", ZoneRatio = 0.61f } }));
-            Assert(packet.State?.Fishing is { NormalLocked: true, Phase: "Fighting" } &&
-                packet.Command?.AimRatio == first.AimRatio && packet.Input?.ZoneRatio == 0.61f &&
-                packet.Command!.PressOn!.SequenceEqual(first.PressOn!), "条件输入或钓鱼观测往返丢失");
+            Assert(first.ValidFishingKey(), "收线条件无效");
         });
         check("收线只在判定区内 35% 至 75% 触发，支持反向、低帧率和随机落点", () =>
         {
@@ -216,7 +205,7 @@ internal static class FishingTests
         });
         check("暴击区按自定义边界双向判断，跳过不补按，普通区与技能保持默认范围", () =>
         {
-            var command = new InputCommand { AimRatio = 0.55f, WeakAim = new() { Min = 0.1f, Max = 0.3f, Target = 0.26f } };
+            var command = new GameAction { AimRatio = 0.55f, WeakAim = new() { Min = 0.1f, Max = 0.3f, Target = 0.26f } };
             Assert(command.AimReached("weak", 0.27f, 0.02f) && command.AimReached("weak", 0.12f, -0.02f) &&
                 command.AimReached("weak", 0.25f, 0.06f) && !command.AimReached("weak", 0.25f, 0.02f) &&
                 !command.AimReached("weak", 0.31f, 0.25f) && !command.AimReached("weak", 0.09f, -0.25f) &&
@@ -227,15 +216,12 @@ internal static class FishingTests
                 new() { Min = -0.1f, Max = 0.3f, Target = 0.2f }, new() { Min = 0, Max = 1.01f, Target = 0.4f },
                 new() { Min = 0.1f, Max = 0.1f, Target = 0.1f }, new() { Min = 0.1f, Max = 0.2f, Target = 0.3f },
                 new() { Min = 0.1f, Max = 0.2f, Target = float.NaN } })
-                Assert(!bad.IsValid(), "探针允许无效暴击范围或落点");
+                Assert(!bad.IsValid(), "插件允许无效暴击范围或落点");
         });
-        check("探针未提供自定义暴击范围时默认配置可用，自定义配置明确提示更新", () =>
+        check("默认配置使用普通判定范围", () =>
         {
             var s = new Scene();
-            s.Fish.SupportsWeakAim = false;
-            Assert(new FishingRoutine().CheckStart(s.State) == null &&
-                new FishingRoutine(new() { WeakMinPercent = 20 }).CheckStart(s.State)?.Contains("更新探针") == true,
-                "旧探针能力检查错误");
+            Assert(new FishingRoutine().CheckStart(s.State) == null, "默认收线配置无法启动");
             s.EnterFight();
             Assert(s.Expect("fight").WeakAim == null, "默认配置下发了自定义范围");
         });
@@ -440,7 +426,7 @@ internal static class FishingTests
             var off = new Scene(count: 27, options: new() { AutoSell = false });
             off.Expect("cast");
             off.Fish.Sale = null;
-            Assert(new FishingRoutine().CheckStart(off.State)?.Contains("更新探针") == true &&
+            Assert(new FishingRoutine().CheckStart(off.State)?.Contains("鱼篓出售状态") == true &&
                 new FishingRoutine(new() { AutoSell = false }).CheckStart(off.State) == null, "卖鱼能力校验错误");
         });
         check("卖出确认只提交一次，清单变化、提前弹窗、超时或异常减库存时停止", () =>
@@ -547,9 +533,9 @@ internal static class FishingTests
 
     private sealed class Scene
     {
-        public readonly Observation State = new()
+        public readonly GameFrame State = new()
         {
-            Fishing = new() { Phase = "None", AreaId = 1, Count = 4, Capacity = 30, Sale = new(), CanCast = true, SupportsWeakAim = true,
+            Fishing = new() { Phase = "None", AreaId = 1, Count = 4, Capacity = 30, Sale = new(), CanCast = true,
                 NormalWidth = 240, WeakWidth = 60, ShrinkSpeed = 100, Zone = "outside" }
         };
         public FishingState Fish => State.Fishing!;
@@ -572,12 +558,12 @@ internal static class FishingTests
             State.Ui.Clear();
             foreach (var button in buttons) State.Ui["fishing." + button] = new() { Clickable = true };
         }
-        public InputCommand? Next() => Session.Advance(++State.Sequence * 50, State);
+        public GameAction? Next() => Session.Advance(++State.Sequence * 50, State);
         public void Wait(int frames = 1)
         {
             for (var i = 0; i < frames; i++) Assert(Next() == null, "意外输入 " + Status);
         }
-        public InputCommand Expect(string name, bool interrupted = false)
+        public GameAction Expect(string name, bool interrupted = false)
         {
             var input = Next();
             Assert(input?.Target == "fishing." + name, $"预期 {name}，实际 {input?.Target}，状态 {Status}");
@@ -607,8 +593,7 @@ internal static class FishingTests
             Fish.Sale!.ConfirmOpen = true;
             Show("None", "sale.confirm");
             var command = Expect("sale.confirm");
-            var packet = WireJson.Decode(WireJson.Encode(new() { State = State, Command = command }));
-            Assert(packet.Command?.SellCount == count && packet.State?.Fishing?.Sale?.Selected == count, "确认数量或选中数量传输错误");
+            Assert(command.SellCount == count && Fish.Sale?.Selected == count, "卖出数量与选中数量不符");
             Wait(25);
         }
         public void ReturnFromSale(int remainder, int? locked = null)

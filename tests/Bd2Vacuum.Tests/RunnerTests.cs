@@ -1,148 +1,202 @@
-using System.IO.Pipes;
-using System.Text;
 using Bd2Vacuum;
-using Bd2Vacuum.Protocol;
 
 internal static class RunnerTests
 {
-    public static async Task RunAsync()
+    public static void Run(Action<string, Action> check)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-        var id = Random.Shared.Next(2000000, 3000000);
-        using var pipe = new NamedPipeServerStream("bd2vacuum-" + id, PipeDirection.InOut, 1,
-            PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-        var commands = new List<InputCommand>();
-        var server = ServeAsync();
-        await using (var client = new ProbeClient())
+        check("本地执行器按帧确认，暂停冻结时钟，继续时不重复发送动作", () =>
         {
-            await client.ConnectAsync(id, timeout.Token);
-            while (client.Latest == null) await Task.Delay(10, timeout.Token);
-            var runner = new RoutineRunner(client);
-            RoutineStatus? status = null;
-            runner.Updated += value => status = value;
-            await runner.RunAsync(new ClickRoutine(), new() { HoldMs = 321 }, timeout.Token);
-            if (status?.Phase != "completed") throw new Exception("无主线进度任务未完成：" + status);
-            var fishing = new FishingRoutine(new() { MaxCasts = 1, WeakMinPercent = 80, WeakMaxPercent = 93 });
-            await client.WatchAsync(fishing.Watch, timeout.Token);
-            while (client.Latest?.Fishing == null) await Task.Delay(10, timeout.Token);
-            await runner.RunAsync(fishing, new() { HoldMs = 321 }, timeout.Token);
-            if (status is not FishingStatus { Phase: "completed", Casts: 1, Catches: 1, Sold: 16 })
-                throw new Exception("钓鱼管道会话未完成：" + status);
-        }
-        await server;
-        var click = commands.Single(command => command.Target == "test.click");
-        if (click.HoldMs != 321 || click.Width != 1920 || click.Height != 1080 || commands[^1].Kind != "release")
-            throw new Exception("通用输入设置、尺寸或任务结束释放缺失");
-        var actions = commands.Where(command => command.Target?.StartsWith("fishing.") == true).ToArray();
-        if (actions is not [{ Kind: "key", Target: "fishing.cast", Key: "Space", HoldMs: 2000, ReleaseAt: >= 0.7f and <= 0.9f },
-            { Kind: "click", Target: "fishing.hook", HoldMs: 50 },
-            { Kind: "key", Target: "fishing.fight", Key: "Space", PressOn: not null, AimRatio: >= 0.35f and <= 0.75f,
-                WeakAim: { Min: 0.8f, Max: 0.93f, Target: >= 0.8f and <= 0.93f } },
-            { Target: "fishing.result", HoldMs: 100 },
-            { Target: "fishing.result", HoldMs: 100 },
-            { Target: "fishing.sale.open" }, { Target: "fishing.sale.batch" }, { Target: "fishing.sale.all" },
-            { Target: "fishing.sale.review" }, { Target: "fishing.sale.confirm", SellCount: 16 },
-            { Target: "fishing.sale.close" }] || actions.Any(action => action.HoldMs == 321 ||
-                action.Width != 1920 || action.Height != 1080))
-            throw new Exception("钓鱼专用输入时序、判定区或尺寸传递失败");
-
-        async Task ServeAsync()
+            var frame = new GameFrame { Width = 1920, Height = 1080, Sequence = 1, Quest = new() { PackId = 1 } };
+            frame.Ui["field.quicklyQuest"] = new() { Clickable = true };
+            var runner = new TaskRunner();
+            runner.Start(new MainStoryRoutine(new()), frame, new() { StableFrames = 1, HoldMs = 321 });
+            Assert(runner.Tick(frame) is { Target: "field.quicklyQuest", HoldMs: 321, Width: 1920, Height: 1080 });
+            frame.Sequence++;
+            Assert(runner.Pending && runner.Tick(frame) == null);
+            runner.Complete(frame.Sequence, false);
+            runner.Pause(true);
+            var time = runner.Elapsed;
+            frame.Ui["quicklyQuest.auto"] = new() { Clickable = true };
+            Assert(runner.Paused && runner.Tick(frame) == null && time == runner.Elapsed);
+            runner.Pause(false);
+            runner.Tick(frame);
+            Assert(runner.Status?.State == "locate");
+            frame.Sequence++;
+            runner.Tick(frame);
+            Assert(runner.Status?.State == "exploration");
+            runner.Stop();
+            Assert(!runner.Running && !runner.Pending && runner.Status?.Phase == "stopped");
+        });
+        check("保留抛竿条件和独立按住时限，停止后忽略迟到结果", () =>
         {
-            await pipe.WaitForConnectionAsync(timeout.Token);
-            using var reader = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true);
-            using var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
-            using var gate = new SemaphoreSlim(1);
-            using var session = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
-            long sequence = 0;
-            var clicked = false;
-            var fishingStep = -1;
-            async Task Send(Packet packet)
+            var frame = new GameFrame { Fishing = new() { AreaId = 1, Phase = "None", Capacity = 20, CanCast = true,
+                SupportsCastKey = true, Sale = new() } };
+            frame.Ui["fishing.cast"] = new() { Clickable = true };
+            var runner = new TaskRunner();
+            runner.Start(new FishingRoutine(), frame, new() { StableFrames = 1, HoldMs = 31 });
+            GameAction? action = null;
+            while (frame.Sequence++ < 10 && action == null) action = runner.Tick(frame);
+            Assert(action is { Target: "fishing.cast", HoldMs: > 31, ReleaseAt: >= 0.7f and <= 0.9f });
+            runner.Stop("停止原因");
+            runner.Complete(frame.Sequence, false);
+            Assert(!runner.Pending && !runner.Running && runner.Status?.Message == "停止原因");
+        });
+        check("面板按下后移出仍拦截松开，游戏按下后移入面板仍可松开", () =>
+        {
+            var gate = new PointerGate();
+            Assert(gate.Block(true, false, false, false));
+            Assert(gate.Block(true, true, true, false));
+            Assert(gate.Block(false, false, true, false));
+            Assert(gate.Block(false, false, false, true));
+            Assert(!gate.Block(false, false, false, false));
+            Assert(!gate.Block(false, true, true, false));
+            Assert(!gate.Block(true, false, true, false));
+            Assert(!gate.Block(true, false, false, true));
+        });
+        check("配方可点击时仍须确认接收者才能开始拖动", () =>
+        {
+            var frame = new GameFrame();
+            const string id = "craft.recipe:1";
+            frame.Ui[id] = new() { Clickable = true };
+            Assert(RoutineMachine.CanClick(id, frame) && !RoutineMachine.CanDrag(id, frame));
+            frame.Ui[id].Draggable = true;
+            Assert(RoutineMachine.CanDrag(id, frame));
+        });
+        check("控件与路线按需读取，每个决策帧独立", () =>
+        {
+            int hits = 0, plans = 0;
+            GameFrame Read() => new() { Locate = _ => { hits++; return new() { Clickable = true }; }, ReadRoutes = () => plans++ };
+            var frame = Read();
+            Assert(hits == 0 && plans == 0);
+            Assert(frame.Has("test") && RoutineMachine.CanClick("test", frame) && hits == 1);
+            frame.EnsureRoutes(); frame.EnsureRoutes();
+            Assert(plans == 1 && Read().Has("test") && hits == 2);
+        });
+        check("后台计算按条件复用并取消过期任务，失败传回调用方", () =>
+        {
+            using var work = new BackgroundWork<string>();
+            using var started = new ManualResetEventSlim();
+            using var canceled = new ManualResetEventSlim();
+            Assert(work.Get("old", token =>
             {
-                await gate.WaitAsync(timeout.Token);
-                try { await writer.WriteLineAsync(WireJson.Encode(packet)); }
-                finally { gate.Release(); }
-            }
-            var snapshots = Task.Run(async () =>
-            {
-                using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(50));
-                while (await timer.WaitForNextTickAsync(session.Token))
-                {
-                    var state = new Observation
-                    {
-                        Sequence = Interlocked.Increment(ref sequence), Width = 1920, Height = 1080,
-                        Battle = new() { LoseVisible = true },
-                        Ui = Volatile.Read(ref clicked) ? new() : new() { ["test.click"] = new() { Clickable = true } }
-                    };
-                    var step = Volatile.Read(ref fishingStep);
-                    if (step >= 0)
-                    {
-                        var (phase, target) = step switch
-                        {
-                            0 or 11 => ("None", "cast"),
-                            1 => ("BiteDetected", "hook"),
-                            2 => ("Fighting", "fight"),
-                            // 首次点击确实分发，但窗口仍在。第二次操作后才恢复待机。
-                            3 or 4 => ("Caught", "result"),
-                            5 => ("None", "sale.open"),
-                            6 => ("None", "sale.batch"),
-                            7 => ("None", "sale.all"),
-                            8 => ("None", "sale.review"),
-                            9 => ("None", "sale.confirm"),
-                            10 => ("None", "sale.close"),
-                            _ => throw new InvalidOperationException("钓鱼输入超出本轮范围")
-                        };
-                        state.Fishing = new() { AreaId = 1, Phase = phase, CanCast = phase == "None",
-                            SupportsCastKey = phase == "None",
-                            SupportsWeakAim = phase == "None",
-                            Sale = phase == "None" ? new()
-                            {
-                                Locked = 2, ShopOpen = step is >= 6 and <= 10, SellTab = step is >= 6 and <= 10,
-                                Batch = step is >= 7 and <= 9, AllSelected = step is 8 or 9, Selected = step is 8 or 9 ? 16 : 0,
-                                ConfirmOpen = step == 9
-                            } : null,
-                            HookProgress = phase == "BiteDetected" ? 0.5f : null,
-                            Capacity = 20, Count = step >= 10 ? 2 : step >= 3 ? 18 : 17, Zone = "weak" };
-                        if (step == 5) state.Ui["fishing.cast"] = new() { Clickable = true };
-                        state.Ui["fishing." + target] = new() { Clickable = true };
-                    }
-                    await Send(new() { Type = "snapshot", State = state });
-                }
-            }, timeout.Token);
+                started.Set();
+                if (SpinWait.SpinUntil(() => token.IsCancellationRequested, 3000)) canceled.Set();
+                return "old";
+            }) == null);
+            Assert(started.Wait(3000));
+            int calls = 0;
+            string? Poll() => work.Get("new", _ => { Interlocked.Increment(ref calls); return "new"; });
+            Assert(SpinWait.SpinUntil(() => Poll() == "new", 3000) && canceled.Wait(3000));
+            Assert(Poll() == "new" && calls == 1);
             try
             {
-                while (await reader.ReadLineAsync(timeout.Token) is { } line)
-                {
-                    var request = WireJson.Decode(line);
-                    if (request.Watch?.Topics.Contains("fishing") == true)
-                        Interlocked.CompareExchange(ref fishingStep, 0, -1);
-                    if (request.Command is not { } command) continue;
-                    commands.Add(command);
-                    if (command.Target == "test.click") Volatile.Write(ref clicked, true);
-                    if (command.Target?.StartsWith("fishing.") == true) Interlocked.Increment(ref fishingStep);
-                    await Send(new() { Type = "result", Id = request.Id,
-                        Result = new() { Success = true, AfterSequence = sequence } });
-                }
+                SpinWait.SpinUntil(() => work.Get("fail", _ => throw new InvalidDataException("后台错误")) != null, 3000);
+                throw new Exception("后台异常未抛出");
             }
-            finally
+            catch (InvalidDataException error) when (error.Message == "后台错误") { }
+        });
+        check("章节与任务上下拖动时，松手落点与原列表的插入线一致", () =>
+        {
+            foreach (int step in new[] { 36, 46 })
+            for (int from = 0; from < 5; from++)
+            for (int to = 0; to < 5; to++)
             {
-                session.Cancel();
-                try { await snapshots; } catch (OperationCanceledException) { }
+                var rows = new List<int> { 11, 22, 33, 44, 55 };
+                var (target, gap) = ListReorder.Locate(from, rows.Count, (to + 0.5f) * step, step);
+                if (from == to) { Assert((target, gap) == (-1, -1)); continue; }
+                Assert(target == to);
+                int moving = rows[from];
+                // 按原列表插入线分成两段，去掉原条目后再夹入两段之间。
+                var expected = rows.Take(gap).Where(id => id != moving).Append(moving)
+                    .Concat(rows.Skip(gap).Where(id => id != moving)).ToArray();
+                ListReorder.Move(rows, from, target);
+                Assert(rows[to] == moving && rows.SequenceEqual(expected));
             }
-        }
+        });
+        check("章节拖动在滚动后的行边界切换插入线，列表外取消", () =>
+        {
+            const int step = 36, count = 20, scroll = 180, top = 104;
+            (int Target, int Gap) At(int y) => ListReorder.Locate(0, count, y + scroll - top, step);
+            Assert(At(31) == (2, 3) && At(32) == (3, 4));
+            Assert(ListReorder.Locate(3, count, 0, step) == (0, 0));
+            Assert(ListReorder.Locate(3, count, count * step - 1, step) == (count - 1, count));
+            Assert(ListReorder.Locate(3, count, -1, step) == (-1, -1));
+            Assert(ListReorder.Locate(3, count, count * step, step) == (-1, -1));
+            Assert(ListReorder.Locate(-1, count, step, step) == (-1, -1));
+        });
+        check("任务以地图、钓鱼、主线、装备为默认顺序，拖动只保存任务顺序", () =>
+        {
+            var directory = TestFiles.CreateDirectory("task-order");
+            try
+            {
+                string path = Path.Combine(directory, "settings.json");
+                var settings = AppSettings.Parse("{\"windowOpacity\":75}");
+                Assert(settings.TaskOrder.SequenceEqual(
+                    [TaskKind.MapResource, TaskKind.Fishing, TaskKind.MainStory, TaskKind.EquipmentCollection]));
+                var selected = settings.TaskOrder[1];
+                settings.MoveTask(3, 0, path);
+                var saved = AppSettings.Load(path);
+                Assert(saved.WindowOpacity == 75 && saved.TaskOrder.SequenceEqual(
+                    [TaskKind.EquipmentCollection, TaskKind.MapResource, TaskKind.Fishing, TaskKind.MainStory]));
+                Assert(saved.TaskOrder[2] == selected && saved.TaskOrder.SequenceEqual(settings.TaskOrder));
+                settings.MoveTask(0, 3, path);
+                Assert(AppSettings.Load(path).TaskOrder.SequenceEqual(new AppSettings().TaskOrder));
+                Assert(settings.Serialize().Contains("MapResource", StringComparison.Ordinal));
+            }
+            finally { Directory.Delete(directory, true); }
+        });
+        check("任务顺序不允许遗漏、重复或未知任务", () =>
+        {
+            foreach (var order in new[] { new TaskKind[] { TaskKind.MapResource, TaskKind.Fishing },
+                [TaskKind.MainStory, TaskKind.MapResource, TaskKind.Fishing, TaskKind.MainStory],
+                [TaskKind.MapResource, TaskKind.Fishing, TaskKind.MainStory, (TaskKind)99] })
+            {
+                try { new AppSettings { TaskOrder = order }.Validate(); throw new Exception("无效任务顺序通过校验"); }
+                catch (InvalidDataException) { }
+            }
+        });
+        check("控制台使用默认快捷键和不透明度，保存后能读回自定义值", () =>
+        {
+            var draft = AppSettings.Parse("{}");
+            Assert(draft is { WindowOpacity: 100, ToggleKey: "F8", PauseKey: "F9", StopKey: "F10" });
+            draft.WindowOpacity = AppSettings.MinOpacity;
+            draft.ToggleKey = "F1";
+            draft.PauseKey = "P";
+            draft.StopKey = "End";
+            draft.Validate();
+            var saved = AppSettings.Parse(draft.Serialize());
+            Assert(saved is { WindowOpacity: AppSettings.MinOpacity, ToggleKey: "F1", PauseKey: "P", StopKey: "End" });
+        });
+        check("拒绝越界的不透明度、空快捷键和重复快捷键", () =>
+        {
+            AppSettings[] cases = [new() { WindowOpacity = AppSettings.MinOpacity - 1 }, new() { WindowOpacity = 101 },
+                new() { ToggleKey = " " }, new() { PauseKey = "f8" }, new() { StopKey = "F9" }, new() { ToggleKey = "F10" }];
+            foreach (var value in cases)
+            {
+                try { value.Validate(); throw new Exception("无效的控制台配置通过校验"); }
+                catch (InvalidDataException) { }
+            }
+        });
+        check("重复保存配置后，越界草稿不覆盖有效配置", () =>
+        {
+            var directory = TestFiles.CreateDirectory("overwrite");
+            try
+            {
+                string path = Path.Combine(directory, "settings.json");
+                var draft = new AppSettings();
+                draft.Save(path); draft.Fishing.AutoSell = false; draft.Save(path);
+                draft.Execution.HoldMs = 0;
+                try { draft.Save(path); throw new Exception("无效配置已写入"); }
+                catch (InvalidDataException) { }
+                var saved = AppSettings.Load(path);
+                Assert(!saved.Fishing.AutoSell && saved.Execution.HoldMs == 150);
+            }
+            finally { Directory.Delete(directory, true); }
+        });
     }
 
-    private sealed class ClickRoutine : IRoutine
+    private static void Assert(bool value)
     {
-        public string Name => "无主线依赖的测试任务";
-        public Watch Watch { get; } = new() { Targets = ["test.click"] };
-        public string? CheckStart(Observation observation) => null;
-        public IRoutineSession CreateSession(Observation initial, ExecutionSettings settings) => new RoutineMachine(
-            new("click", new Dictionary<string, StateDefinition>
-            {
-                ["click"] = new("click", "点击", false, 5000,
-                    [new("done", state => RoutineMachine.CanClick("test.click", state), "test.click",
-                        state => RoutineMachine.Absent("test.click", state))]),
-                ["done"] = new("done", "完成", true, 1, [])
-            }), settings);
+        if (!value) throw new Exception("本地执行行为与预期不一致");
     }
 }

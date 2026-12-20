@@ -1,5 +1,4 @@
 using Bd2Vacuum;
-using Bd2Vacuum.Protocol;
 
 internal static class EquipmentRoutineTests
 {
@@ -83,7 +82,7 @@ internal static class EquipmentRoutineTests
             Assert(Tick(session, state)?.Target == "craft.recipe:1", "未选择配方");
             state.Ui["craft.recipe:1"] = new() { Clickable = false, Y = 1500 };
             state.Ui["craft.list"] = new() { Clickable = true, Y = 400 };
-            state.Ui["craft.recipe:2"] = new() { Clickable = true, Y = 400 };
+            state.Ui["craft.recipe:2"] = new() { Clickable = true, Draggable = true, Y = 400 };
             session = New(state);
             Assert(Tick(session, state) is { Kind: "drag", Target: "craft.recipe:2", DragY: -300 }, "未从可操作配方处向上拖动定位");
             state.Ui["craft.recipe:2"].Draggable = false;
@@ -257,14 +256,14 @@ internal static class EquipmentRoutineTests
             var settings = new AppSettings { EquipmentCollection = new() { EstimatePercentile = 95, MaxCrafts = 12,
                 IncludeNNormal = false, IncludeRAdvanced = false, IncludeSrLegendary = true, IncludeUrSuperior = true,
                 Order = EquipmentCraftOrder.HighGradeFirst, ResultTimeoutSeconds = 60, AllowedExtraCraftPercent = 7.5 } };
-            var json = System.Text.Json.JsonSerializer.Serialize(settings, WireJson.Default.AppSettings);
-            var loaded = System.Text.Json.JsonSerializer.Deserialize(json, WireJson.Default.AppSettings)!;
+            var json = settings.Serialize();
+            var loaded = AppSettings.Parse(json);
             Assert(loaded.EquipmentCollection == settings.EquipmentCollection && !json.Contains("orderIndex"), "专用配置丢失或存入了界面索引");
-            var defaults = System.Text.Json.JsonSerializer.Deserialize("{}", WireJson.Default.AppSettings)!.EquipmentCollection;
+            var defaults = AppSettings.Parse("{}").EquipmentCollection;
             Assert(defaults.EstimatePercentile == 90 && defaults.MaxCrafts == 0 && defaults.AllowedExtraCraftPercent == 5 &&
                 Enumerable.Range(1, 4).Select(defaults.QualityMask).SequenceEqual([15, 15, 7, 3]), "旧配置未获得默认值");
-            var legacy = System.Text.Json.JsonSerializer.Deserialize(
-                "{\"equipmentCollection\":{\"includeN\":false,\"includeUr\":true,\"maxCrafts\":12,\"estimatePercentile\":95}}", WireJson.Default.AppSettings)!.EquipmentCollection;
+            var legacy = AppSettings.Parse(
+                "{\"equipmentCollection\":{\"includeN\":false,\"includeUr\":true,\"maxCrafts\":12,\"estimatePercentile\":95}}").EquipmentCollection;
             Assert(legacy.MaxCrafts == 12 && legacy.EstimatePercentile == 95 &&
                 Enumerable.Range(1, 4).Select(legacy.QualityMask).SequenceEqual([15, 15, 7, 3]), "旧制造范围未替换为默认品质矩阵，或其他参数丢失");
             foreach (var invalid in new EquipmentCollectionSettings[] { new() { EstimatePercentile = 100 },
@@ -377,7 +376,7 @@ internal static class EquipmentRoutineTests
         });
     }
 
-    private static EquipmentCostEstimate Estimate(Observation state) => EquipmentCostEstimator.Estimate(
+    private static EquipmentCostEstimate Estimate(GameFrame state) => EquipmentCostEstimator.Estimate(
         EquipmentCollectionPlanner.Create(state.EquipmentCollection!, state.EquipmentCrafting!), ZeroExtraPolicy);
     private static EquipmentCollectionSettings Scope(int n, int r, int sr, int ur) => new()
     {
@@ -386,7 +385,7 @@ internal static class EquipmentRoutineTests
         IncludeSrNormal = (sr & 1) != 0, IncludeSrAdvanced = (sr & 2) != 0, IncludeSrSuperior = (sr & 4) != 0, IncludeSrLegendary = (sr & 8) != 0,
         IncludeUrNormal = (ur & 1) != 0, IncludeUrAdvanced = (ur & 2) != 0, IncludeUrSuperior = (ur & 4) != 0, IncludeUrLegendary = (ur & 8) != 0
     };
-    private static Observation AllGradesState()
+    private static GameFrame AllGradesState()
     {
         var state = State();
         state.EquipmentCollection!.Entries = Enumerable.Range(1, 4).SelectMany(grade => Enumerable.Range(0, 4)
@@ -400,13 +399,13 @@ internal static class EquipmentRoutineTests
         }).ToArray();
         return state;
     }
-    private static IRoutineSession New(Observation state) => new EquipmentCollectionRoutine().CreateSession(state, new() { StableFrames = 1 });
-    private static InputCommand? Tick(IRoutineSession session, Observation state) { state.Sequence++; return session.Advance(state.Sequence * 10 + 1, state); }
-    private static Observation State() => new()
+    private static IRoutineSession New(GameFrame state) => new EquipmentCollectionRoutine().CreateSession(state, new() { StableFrames = 1 });
+    private static GameAction? Tick(IRoutineSession session, GameFrame state) { state.Sequence++; return session.Advance(state.Sequence * 10 + 1, state); }
+    private static GameFrame State() => new()
     {
         Width = 2000, Height = 1200,
         EquipmentCollection = new() { Entries = Enumerable.Range(0, 4).Select(quality => new EquipmentCollectionEntry
-        { CollectionId = quality + 1, EquipmentId = 100 + quality, GroupId = 1, Grade = 1, Quality = quality }).ToArray() },
+        { EquipmentId = 100 + quality, GroupId = 1, Grade = 1, Quality = quality }).ToArray() },
         EquipmentCrafting = new() { DetailVisible = true, CharacterId = 1, TalentLevel = 1, Quantity = 1, MaxQuantity = 1,
             EquipmentCapacity = 100, Catalyst = 100,
             Recipes = [new() { Id = 1, TalentLevel = 1, CatalystCost = 3, EquipmentIds = [100, 101, 102, 103],

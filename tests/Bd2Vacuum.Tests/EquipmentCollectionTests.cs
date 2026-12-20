@@ -1,5 +1,4 @@
 using Bd2Vacuum;
-using Bd2Vacuum.Protocol;
 
 internal static class EquipmentCollectionTests
 {
@@ -59,23 +58,13 @@ internal static class EquipmentCollectionTests
             crafting.Busy = false; crafting.Recipes[0].CatalystCost = null;
             Assert(EquipmentCollectionPlanner.ChooseRecipe(plan, crafting) == null, "催化剂消耗未知时被当作免费制造");
         });
-        check("装备观测协议保留品质零、材料和配方数据", () =>
-        {
-            var packet = WireJson.Decode(WireJson.Encode(new() { Type = "snapshot", State = new()
-            {
-                EquipmentCollection = Collection(), EquipmentCrafting = Crafting()
-            } }));
-            Assert(packet.State!.EquipmentCollection!.Entries[0].Quality == 0 &&
-                packet.State.EquipmentCrafting!.Recipes[0].EquipmentIds.Length == 4 &&
-                packet.State.EquipmentCrafting.Recipes[0].Materials[0].Owned == 2, "装备观测序列化丢失信息");
-        });
     }
 
     private static EquipmentCollectionState Collection() => new()
     {
         Entries = Enumerable.Range(0, 4).Select(quality => new EquipmentCollectionEntry
         {
-            CollectionId = quality + 1, GroupId = 1, EquipmentId = 100 + quality, Grade = 1, Quality = quality
+            GroupId = 1, EquipmentId = 100 + quality, Grade = 1, Quality = quality
         }).ToArray()
     };
 

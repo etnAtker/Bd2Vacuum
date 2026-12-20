@@ -42,7 +42,7 @@ try
         return;
     }
     var configuredGame = gameArgument >= 0 ? args[gameArgument + 1] :
-        Run(["msbuild", Path.Combine(root, "src/Bd2Vacuum.GameProbe/Bd2Vacuum.GameProbe.csproj"), "-nologo", "-getProperty:GameDirectory"], captureOutput: true);
+        Run(["msbuild", Path.Combine(root, "src/Bd2Vacuum/Bd2Vacuum.csproj"), "-nologo", "-getProperty:GameDirectory"], captureOutput: true);
     if (string.IsNullOrWhiteSpace(configuredGame))
         throw new ArgumentException("请复制 Directory.Build.local.props.example 为 Directory.Build.local.props 并填写 GameDirectory，或使用 --game-directory 指定游戏安装目录。");
     var game = Path.GetFullPath(configuredGame, root);
@@ -50,45 +50,53 @@ try
     using var pe = new PEReader(File.OpenRead(assembly));
     var metadata = pe.GetMetadataReader();
     var mvid = metadata.GetGuid(metadata.GetModuleDefinition().Mvid).ToString("D");
-    var mainVersion = Run(["msbuild", Path.Combine(root, "src/Bd2Vacuum.Gui/Bd2Vacuum.Gui.csproj"), "-nologo", "-getProperty:Version"], captureOutput: true);
-    var probeVersion = Run(["msbuild", Path.Combine(root, "src/Bd2Vacuum.GameProbe/Bd2Vacuum.GameProbe.csproj"), "-nologo", "-getProperty:Version"], captureOutput: true);
-    var versions = mainVersion + "-" + probeVersion;
+    var project = Path.Combine(root, "src/Bd2Vacuum/Bd2Vacuum.csproj");
+    var pluginVersion = Run(["msbuild", project, "-nologo", "-getProperty:Version"], captureOutput: true);
     var publish = outputArgument >= 0 ? Path.GetFullPath(args[outputArgument + 1], root) :
-        agentBuild ? Path.Combine(root, "artifacts/builds", versions) : Path.Combine(root, "artifacts/publish", versions + "-" + target);
+        agentBuild ? Path.Combine(root, "artifacts/builds", pluginVersion) : Path.Combine(root, "artifacts/publish", pluginVersion + "-" + target);
     Console.WriteLine("构建输出：" + publish);
-    Run(["build", Path.Combine(root, "src/Bd2Vacuum.GameProbe"), "-c", "Release", "--verbosity", "quiet",
-        "-p:GameDirectory=" + game, "-p:BepInExDirectory=" + unpacked]);
-    if (args.Contains("--test")) Run(["run", "--project", Path.Combine(root, "tests/Bd2Vacuum.Tests"), "-c", "Release"]);
-    Run(["publish", Path.Combine(root, "src/Bd2Vacuum.Gui"), "-c", "Release", "-r", target, "-p:PublishAot=true",
-        "-p:RuntimeFrameworkVersion=10.0.15", "-p:OptimizationPreference=Size", "-p:DebugType=none",
-        "--self-contained", "true", "-o", publish, "--verbosity", "minimal"]);
-    var symbols = agentBuild ? Path.Combine(root, "artifacts/agent/symbols", versions + "-" + target) : Path.Combine(root, "artifacts/symbols");
-    Directory.CreateDirectory(symbols);
-    foreach (var file in Directory.GetFiles(publish, "*.pdb"))
-        File.Move(file, Path.Combine(symbols, Path.GetFileName(file)), true);
-    var package = Path.Combine(publish, "probe"); var files = Path.Combine(package, "files");
-    foreach (var source in Directory.GetFiles(unpacked, "*", SearchOption.AllDirectories))
-        Copy(source, Path.Combine(files, Path.GetRelativePath(unpacked, source)));
-    Copy(Path.Combine(root, "src/Bd2Vacuum.GameProbe/bin/Release/netstandard2.1/Bd2Vacuum.GameProbe.dll"),
-        Path.Combine(files, "BepInEx/plugins/Bd2Vacuum/Bd2Vacuum.GameProbe.dll"));
-    File.WriteAllText(Path.Combine(package, "game-mvid.txt"), mvid + "\n");
-    Copy(Path.Combine(root, "THIRD_PARTY_NOTICES.md"), Path.Combine(publish, "THIRD_PARTY_NOTICES.md"));
-    Copy(Path.Combine(root, "LICENSE"), Path.Combine(publish, "LICENSE"));
-    Copy(Path.Combine(root, "LICENSE"), Path.Combine(files, "BepInEx/plugins/Bd2Vacuum/licenses/Bd2Vacuum-LICENSE.txt"));
+    Run(["build", project, "-c", "Release", "--verbosity", "quiet", "-p:GameDirectory=" + game,
+        "-p:BepInExDirectory=" + unpacked, "-p:GameMvid=" + mvid]);
+    if (args.Contains("--test")) Run(["run", "--project", Path.Combine(root, "tests/Bd2Vacuum.Tests"), "-c", "Release",
+        "-p:PluginAssembly=" + Path.Combine(root, "src/Bd2Vacuum/bin/Release/netstandard2.1/Bd2Vacuum.dll")]);
+    var folder = Path.Combine(publish, "BepInEx/plugins/Bd2Vacuum");
+    var dll = Path.Combine(folder, "Bd2Vacuum.dll");
+    var output = Path.Combine(root, "src/Bd2Vacuum/bin/Release/netstandard2.1");
+    Copy(Path.Combine(output, "Bd2Vacuum.dll"), dll);
+    if (agentBuild) Copy(Path.Combine(output, "Bd2Vacuum.pdb"), Path.Combine(root, "artifacts/agent/symbols", pluginVersion, "Bd2Vacuum.pdb"));
+    Copy(Path.Combine(root, "THIRD_PARTY_NOTICES.md"), Path.Combine(folder, "THIRD_PARTY_NOTICES.md"));
+    Copy(Path.Combine(root, "LICENSE"), Path.Combine(folder, "LICENSE"));
     foreach (var source in Directory.GetFiles(Path.Combine(root, "licenses")))
-    {
-        Copy(source, Path.Combine(publish, "licenses", Path.GetFileName(source)));
-        Copy(source, Path.Combine(files, "BepInEx/plugins/Bd2Vacuum/licenses", Path.GetFileName(source)));
-    }
-    var nuget = Environment.GetEnvironmentVariable("NUGET_PACKAGES") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget/packages");
-    foreach (var component in new[] { ("skiasharp.nativeassets.win32", "3.119.4"), ("harfbuzzsharp.nativeassets.win32", "8.3.1.3"), ("avalonia.angle.windows.natives", "2.1.27548.20260419"), ("microsoft.netcore.app.runtime.win-x64", "10.0.15") })
-        foreach (var source in Directory.GetFiles(Path.Combine(nuget, component.Item1, component.Item2)).Where(file =>
-            Path.GetFileName(file).StartsWith("LICENSE", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(file).StartsWith("THIRD-PARTY-NOTICES", StringComparison.OrdinalIgnoreCase)))
-            Copy(source, Path.Combine(publish, "licenses", component.Item1 + "-" + Path.GetFileName(source)));
-    Console.WriteLine("发布完成：" + Path.Combine(publish, "Bd2Vacuum.exe"));
-    Console.WriteLine("本工具只构建打包，不安装或操作游戏。");
+        Copy(source, Path.Combine(folder, "licenses", Path.GetFileName(source)));
+    File.WriteAllText(Path.Combine(folder, "game-mvid.txt"), mvid + "\n");
+    Verify(dll, pluginVersion, mvid);
+    // 初装包独立放置，已有 BepInEx 时只更新插件目录。
+    Copy(archive, Path.Combine(publish, Path.GetFileName(archive)));
+    Console.WriteLine($"已核对插件 {pluginVersion} 和游戏 MVID {mvid}，发行文件 {dll}");
 }
 catch (Exception error) { Console.Error.WriteLine(error); Environment.ExitCode = 1; }
+
+static void Verify(string file, string version, string mvid)
+{
+    using var dll = new PEReader(File.OpenRead(file));
+    var metadata = dll.GetMetadataReader();
+    if (metadata.GetAssemblyDefinition().Version.ToString(3) != version)
+        throw new InvalidDataException("插件程序集版本不符");
+    var types = metadata.TypeDefinitions.Select(metadata.GetTypeDefinition).ToArray();
+    var info = types.Single(t => metadata.GetString(t.Name) == "PluginInfo");
+    var field = info.GetFields().Select(metadata.GetFieldDefinition).Single(f => metadata.GetString(f.Name) == "GameMvid");
+    var bytes = metadata.GetBlobBytes(metadata.GetConstant(field.GetDefaultValue()).Value);
+    if (System.Text.Encoding.Unicode.GetString(bytes) != mvid)
+        throw new InvalidDataException("插件内嵌的游戏 MVID 不符");
+    var plugin = types.Single(t => metadata.GetString(t.Name) == "Plugin");
+    var attribute = plugin.GetCustomAttributes().Select(metadata.GetCustomAttribute).Single(a =>
+        a.Constructor.Kind == HandleKind.MemberReference &&
+        metadata.GetString(metadata.GetTypeReference((TypeReferenceHandle)metadata.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent).Name) == "BepInPlugin");
+    var data = metadata.GetBlobReader(attribute.Value);
+    if (data.ReadUInt16() != 1 || data.ReadSerializedString() != "io.github.bd2vacuum" ||
+        data.ReadSerializedString() != "棕色吸尘器" || data.ReadSerializedString() != version)
+        throw new InvalidDataException("BepInEx 插件标识或版本不符");
+}
 
 static string FindRoot()
 {
