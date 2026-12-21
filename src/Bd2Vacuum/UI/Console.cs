@@ -27,8 +27,8 @@ public sealed partial class Plugin
     private GUIStyle label = null!;
     private bool expanded, dragging, hidden;
     private int tab, taskDrag = -1;
-    private Rect panel, bar = new(18, 18, BarWidth, 40);
-    private float scale = 1, zoom = 1, contentHeight;
+    private Rect panel = new(0, 0, Width, Height), bar = new(18, 18, BarWidth, 40);
+    private float scale = 1, contentHeight;
     private Vector2 scroll, offset;
     private string feedback = "", mapBarText = "";
     private float feedbackUntil;
@@ -44,11 +44,26 @@ public sealed partial class Plugin
     private bool OverPanel(Vector2 point) => OverlayVisible && scale > 0 &&
         (dragging || taskDrag >= 0 || (expanded ? panel : bar).Contains(GuiPoint(point)));
 
+    private void FinishWindowDrag()
+    {
+        if (!dragging) return;
+        dragging = false;
+        if (expanded) draft.PanelPosition = new(panel.x, panel.y);
+        else draft.BarPosition = new(bar.x, bar.y);
+        settingsChanged = true;
+    }
+
     private void DragWindow(ref Rect window, float handleWidth, float handleHeight)
     {
         var e = Event.current;
         var pointer = GuiPoint(Input.mousePosition);
-        if (dragging && (!Application.isFocused || !Input.GetMouseButton(0))) dragging = false;
+        float maxX = Screen.width / scale - window.width, maxY = Screen.height / scale - window.height;
+        if (dragging && (!Application.isFocused || !Input.GetMouseButton(0))) FinishWindowDrag();
+        if (!dragging)
+        {
+            // 分辨率或状态条宽度变化只影响绘制位置，保留用户拖动的落点。
+            (window.x, window.y) = WindowPosition.Fit(expanded ? draft.PanelPosition : draft.BarPosition, maxX, maxY);
+        }
         if (e.type == EventType.MouseDown && e.button == 0 && Application.isFocused &&
             new Rect(window.x, window.y, handleWidth, handleHeight).Contains(pointer))
         {
@@ -58,18 +73,23 @@ public sealed partial class Plugin
         }
         if (dragging)
         {
-            window.position = pointer - offset;
+            window.x = Mathf.Clamp(pointer.x - offset.x, 0, maxX);
+            window.y = Mathf.Clamp(pointer.y - offset.y, 0, maxY);
             if (e.type == EventType.MouseDrag) e.Use();
         }
-        window.x = Mathf.Clamp(window.x, 0, Screen.width / scale - window.width);
-        window.y = Mathf.Clamp(window.y, 0, Screen.height / scale - window.height);
+    }
+
+    private void AdjustZoom(int delta)
+    {
+        draft.WindowZoom = Math.Clamp(draft.WindowZoom + delta, AppSettings.MinZoom, AppSettings.MaxZoom);
+        settingsChanged = true;
     }
 
     private void TogglePanel()
     {
+        FinishWindowDrag();
         FinishNumber();
         expanded = !expanded;
-        dragging = false;
         recording = Shortcut.None;
         packDrag = 0;
         taskDrag = -1;
@@ -97,7 +117,7 @@ public sealed partial class Plugin
                 label = new GUIStyle { font = font, clipping = TextClipping.Clip, richText = false };
             }
             GUI.depth = -10000;
-            scale = Mathf.Min(zoom, (Screen.width - 8f) / Width, (Screen.height - 8f) / Height);
+            scale = Mathf.Min(draft.WindowZoom / 100f, (Screen.width - 8f) / Width, (Screen.height - 8f) / Height);
             if (scale <= 0) return;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
             GUI.color = new Color(1, 1, 1, draft.WindowOpacity / 100f);
@@ -116,7 +136,6 @@ public sealed partial class Plugin
                 if (Button(buttonX, bar.y + 5, buttonWidth, "控制台", true)) TogglePanel();
                 return;
             }
-            if (panel.width == 0) panel = new((Screen.width / scale - Width) / 2, (Screen.height / scale - Height) / 2, Width, Height);
             DragWindow(ref panel, host.AvailableVersion == null ? 650 : 527, 54);
             GUI.BeginGroup(panel);
             try { DrawWindow(); } finally { GUI.EndGroup(); }
@@ -200,8 +219,8 @@ public sealed partial class Plugin
         {
             if (Button(535, 11, 113, $"更新至 {update}", true)) host.Download();
         }
-        if (Button(659, 11, 36, "−")) zoom = Mathf.Max(0.7f, zoom - 0.1f);
-        if (Button(699, 11, 36, "+")) zoom = Mathf.Min(2, zoom + 0.1f);
+        if (Button(659, 11, 36, "−")) AdjustZoom(-10);
+        if (Button(699, 11, 36, "+")) AdjustZoom(10);
         if (Button(745, 11, 78, "收起")) TogglePanel();
         Fill(new(0, 54, 176, Height - 54), Surface);
         TaskList();

@@ -7,11 +7,27 @@ namespace Bd2Vacuum;
 [JsonConverter(typeof(StringEnumConverter))]
 public enum TaskKind { MapResource, Fishing, MainStory, EquipmentCollection }
 
+public sealed record WindowPosition(float X, float Y)
+{
+    internal static (float X, float Y) Fit(WindowPosition? position, float maxX, float maxY) =>
+        position == null ? (maxX / 2, maxY / 2) : (Math.Min(position.X, maxX), Math.Min(position.Y, maxY));
+
+    internal void Validate()
+    {
+        if (!float.IsFinite(X) || !float.IsFinite(Y) || X < 0 || Y < 0)
+            throw new InvalidDataException("窗口坐标须为非负有限数");
+    }
+}
+
 public sealed class AppSettings
 {
     public const int MinOpacity = 30;
+    public const int MinZoom = 70, MaxZoom = 200;
     public TaskKind[] TaskOrder { get; set; } = (TaskKind[])Enum.GetValues(typeof(TaskKind));
     public int WindowOpacity { get; set; } = 100;
+    public int WindowZoom { get; set; } = 100;
+    public WindowPosition? PanelPosition { get; set; }
+    public WindowPosition BarPosition { get; set; } = new(18, 18);
     public string ToggleKey { get; set; } = "F8";
     public string PauseKey { get; set; } = "F9";
     public string StopKey { get; set; } = "F10";
@@ -40,6 +56,10 @@ public sealed class AppSettings
             throw new InvalidDataException("任务顺序须包含所有任务，且不能重复");
         if (WindowOpacity is < MinOpacity or > 100)
             throw new InvalidDataException($"窗口不透明度须在 {MinOpacity}% 到 100% 之间");
+        if (WindowZoom is < MinZoom or > MaxZoom)
+            throw new InvalidDataException($"窗口缩放须在 {MinZoom}% 到 {MaxZoom}% 之间");
+        PanelPosition?.Validate();
+        BarPosition.Validate();
         string[] keys = [ToggleKey, PauseKey, StopKey];
         if (keys.Any(string.IsNullOrWhiteSpace) || keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != keys.Length)
             throw new InvalidDataException("面板、暂停和停止快捷键不能为空或重复");

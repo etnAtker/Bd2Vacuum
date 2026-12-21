@@ -167,9 +167,42 @@ internal static class RunnerTests
             var saved = AppSettings.Parse(draft.Serialize());
             Assert(saved is { WindowOpacity: AppSettings.MinOpacity, ToggleKey: "F1", PauseKey: "P", StopKey: "End" });
         });
-        check("拒绝越界的不透明度、空快捷键和重复快捷键", () =>
+        check("旧配置默认主窗口居中，两个窗口分别保存位置并共用缩放", () =>
+        {
+            var directory = TestFiles.CreateDirectory("window-layout");
+            try
+            {
+                string path = Path.Combine(directory, "settings.json");
+                var current = AppSettings.Parse("""{"windowOpacity":75}""");
+                Assert(current.PanelPosition == null && current.BarPosition == new WindowPosition(18, 18) &&
+                    current.WindowZoom == 100);
+                var edit = AppSettings.Parse(current.Serialize());
+                edit.PanelPosition = new(80.5f, 124);
+                edit.BarPosition = new(640, 0);
+                edit.WindowZoom = 120;
+                var saved = edit.SaveChanges(current, path);
+                var loaded = AppSettings.Load(path);
+                Assert(loaded.PanelPosition == edit.PanelPosition && loaded.BarPosition == edit.BarPosition &&
+                    loaded.WindowZoom == 120 && loaded.WindowOpacity == 75);
+                loaded.BarPosition = new(0, 12);
+                loaded.SaveChanges(saved, path);
+                var next = AppSettings.Load(path);
+                Assert(next.PanelPosition == edit.PanelPosition && next.BarPosition == loaded.BarPosition && next.WindowZoom == 120);
+            }
+            finally { Directory.Delete(directory, true); }
+        });
+        check("窗口适应可见范围，恢复分辨率后仍使用保存的落点", () =>
+        {
+            Assert(WindowPosition.Fit(null, 600, 400) == (300, 200));
+            var position = new WindowPosition(550, 120);
+            Assert(WindowPosition.Fit(position, 300, 90) == (300, 90));
+            Assert(WindowPosition.Fit(position, 600, 400) == (550, 120));
+        });
+        check("拒绝无效的窗口坐标、缩放、不透明度和快捷键", () =>
         {
             AppSettings[] cases = [new() { WindowOpacity = AppSettings.MinOpacity - 1 }, new() { WindowOpacity = 101 },
+                new() { WindowZoom = 69 }, new() { WindowZoom = 201 }, new() { PanelPosition = new(-1, 10) },
+                new() { BarPosition = new(5, float.NaN) }, new() { PanelPosition = new(float.PositiveInfinity, 0) },
                 new() { ToggleKey = " " }, new() { PauseKey = "f8" }, new() { StopKey = "F9" }, new() { ToggleKey = "F10" }];
             foreach (var value in cases)
             {

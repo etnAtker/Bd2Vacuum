@@ -37,9 +37,14 @@ public sealed partial class Plugin : IRuntime
             ? task : settings.TaskOrder[0]);
         expanded = state.Expanded;
         hidden = state.Hidden;
-        zoom = state.Zoom;
-        if (state.Positioned) panel = new(state.Left, state.Top, Width, Height);
-        bar.position = new(state.BarLeft, state.BarTop);
+        // 热重载时接续游戏内布局，首次启动使用磁盘配置。
+        if (state.TaskName != null)
+        {
+            if (state.Positioned) draft.PanelPosition = new(state.Left, state.Top);
+            draft.BarPosition = new(state.BarLeft, state.BarTop);
+            draft.WindowZoom = Mathf.RoundToInt(state.Zoom * 100);
+            settingsChanged = true;
+        }
         tab = Math.Clamp(state.Tab, 0, Tabs.Length - 1);
         input = new UnityInput(reader, Complete, Log, OverPanel, () => number != null);
         input.Bind(OverlayVisible);
@@ -52,6 +57,7 @@ public sealed partial class Plugin : IRuntime
     {
         if (!focused)
         {
+            FinishWindowDrag();
             FinishNumber();
             SaveChanges();
         }
@@ -309,6 +315,7 @@ public sealed partial class Plugin : IRuntime
     public Task Shutdown(PanelState state)
     {
         Application.focusChanged -= FocusChanged;
+        FinishWindowDrag();
         FinishNumber();
         SaveChanges();
         UpdateAudio(true);
@@ -325,12 +332,12 @@ public sealed partial class Plugin : IRuntime
             state.Hidden = hidden;
             state.TaskName = selected.ToString();
             state.Tab = tab;
-            state.Positioned = panel.width > 0;
-            state.Left = panel.x;
-            state.Top = panel.y;
-            state.BarLeft = bar.x;
-            state.BarTop = bar.y;
-            state.Zoom = zoom;
+            state.Positioned = draft.PanelPosition != null;
+            state.Left = draft.PanelPosition?.X ?? 0;
+            state.Top = draft.PanelPosition?.Y ?? 0;
+            state.BarLeft = draft.BarPosition.X;
+            state.BarTop = draft.BarPosition.Y;
+            state.Zoom = draft.WindowZoom / 100f;
             state.Draft = null;
         }
         return jobs;
