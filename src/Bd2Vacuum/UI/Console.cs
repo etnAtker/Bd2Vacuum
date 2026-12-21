@@ -130,7 +130,12 @@ public sealed partial class Plugin
                 Fill(bar, Background);
                 Fill(new(bar.x, bar.y, 4, bar.height), Accent);
                 float buttonX = bar.xMax - buttonWidth - 6;
-                var detail = showMap ? mapBarText : runner.Status?.Message;
+                var detail = runner.Status switch
+                {
+                    FishingStatus fishing => fishing.StatusBarText(),
+                    _ when showMap => mapBarText,
+                    var status => status?.Message
+                };
                 Text(bar.x + 16, bar.y + 5, buttonX - bar.x - 24,
                     runner.Running ? $"{TaskName(selected)}  /  {StateLabel}    {detail}" : feedback, Ink);
                 if (Button(buttonX, bar.y + 5, buttonWidth, "控制台", true)) TogglePanel();

@@ -23,6 +23,13 @@ internal static class FishingTests
             s.Fish.Sale!.Locked = s.Fish.Count;
             Assert(task.CheckStart(s.State) != null, "满篓且全锁定时允许启动");
         });
+        check("钓鱼状态条只列出本轮抛竿、钓获和售出数量", () =>
+        {
+            var initial = new Scene().Status;
+            Assert(initial.StatusBarText() == "抛竿 0 · 钓获 0 · 售出 0", "初始计数未显示为零");
+            var fishing = initial with { Message = "等待咬钩", Casts = 12, Catches = 10, Sold = 25 };
+            Assert(fishing.StatusBarText() == "抛竿 12 · 钓获 10 · 售出 25", "钓鱼状态条计数或顺序有误");
+        });
         check("钓鱼按新观测确认抛竿，咬钩前即使按钮可点也不提竿", () =>
         {
             var s = new Scene(stable: 2);

@@ -1,7 +1,10 @@
 namespace Bd2Vacuum;
 
 public sealed record FishingStatus(string State, string Phase, string Message, int Casts, int Catches, string? LastCatch, int Sold = 0)
-    : RoutineStatus(State, Phase, Message);
+    : RoutineStatus(State, Phase, Message)
+{
+    internal string StatusBarText() => $"抛竿 {Casts} · 钓获 {Catches} · 售出 {Sold}";
+}
 
 public sealed class FishingRoutine(FishingSettings? options = null) : IRoutine
 {
