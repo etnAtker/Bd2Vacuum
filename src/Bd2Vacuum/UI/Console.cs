@@ -21,16 +21,16 @@ public sealed partial class Plugin
     };
 
     private static readonly string[] Tabs = ["任务看板", "任务设置", "通用配置", "运行日志", "调试工具"];
-    private const int Width = 844, Height = 548, Body = 612;
+    private const int Width = 844, Height = 548, Body = 612, BarWidth = 530;
     private int View => tab == 3 ? 338 : 378;
     private Font? font;
     private GUIStyle label = null!;
     private bool expanded, dragging, hidden;
     private int tab, taskDrag = -1;
-    private Rect panel, bar = new(18, 18, 530, 40);
+    private Rect panel, bar = new(18, 18, BarWidth, 40);
     private float scale = 1, zoom = 1, contentHeight;
     private Vector2 scroll, offset;
-    private string feedback = "";
+    private string feedback = "", mapBarText = "";
     private float feedbackUntil;
 
     private void ShowFeedback(string text)
@@ -104,12 +104,15 @@ public sealed partial class Plugin
             if (!expanded)
             {
                 const int buttonWidth = 68;
+                bool showMap = runner.Running && selected == TaskKind.MapResource;
+                bar.width = showMap ? 610 : BarWidth;
                 DragWindow(ref bar, bar.width - buttonWidth - 6, bar.height);
                 Fill(bar, Background);
                 Fill(new(bar.x, bar.y, 4, bar.height), Accent);
                 float buttonX = bar.xMax - buttonWidth - 6;
+                var detail = showMap ? mapBarText : runner.Status?.Message;
                 Text(bar.x + 16, bar.y + 5, buttonX - bar.x - 24,
-                    runner.Running ? $"{TaskName(selected)}  /  {StateLabel}    {runner.Status?.Message}" : feedback, Ink);
+                    runner.Running ? $"{TaskName(selected)}  /  {StateLabel}    {detail}" : feedback, Ink);
                 if (Button(buttonX, bar.y + 5, buttonWidth, "控制台", true)) TogglePanel();
                 return;
             }

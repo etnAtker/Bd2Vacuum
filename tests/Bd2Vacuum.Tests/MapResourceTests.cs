@@ -18,6 +18,17 @@ internal static class MapResourceTests
                 ["角色 1 · 丙", "主线 1 · 甲", "活动 · 丁", "大师 1 · 乙"]), "分类、章号或排序有误");
             Assert(new MapResourcePack { Tab = 3, DisplayNumber = 2 }.Label == "主线 2", "缺少名称时应保留章号");
         });
+        check("地图资源状态条显示所在章号和三项天赋的今日剩余次数与上限", () =>
+        {
+            var map = new MapResourceState
+            {
+                PackId = 42,
+                Packs = [new() { PackId = 42, Tab = 3, DisplayNumber = 13, Name = "雪之歌" }],
+                Skills = [Skill(Absorb, 11, 21), Skill(Absorb, 11, 15), Skill(Summon, 10, 17),
+                    Skill(Overwhelm, 55, 55), Skill(Research)]
+            };
+            Assert(map.StatusBarText() == "主线 13 · 制伏 0/55 · 吸取 10/21 · 召集 7/17", "章节简称或天赋次数有误");
+        });
         check("地图资源按技能组去重，独立核算每日次数", () =>
         {
             var s = new Scene();

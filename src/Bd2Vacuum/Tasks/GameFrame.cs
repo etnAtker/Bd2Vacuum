@@ -1,3 +1,5 @@
+using static Bd2Vacuum.MapResourcePlanner;
+
 namespace Bd2Vacuum;
 
 // 一次任务推进中读取的业务值。控件首次使用时定位，动作分发时另行复核。
@@ -229,6 +231,18 @@ public sealed class MapResourceState
     public int WaypointUses { get; set; }
     public bool RoutesReady { get; set; }
     public bool DirectionKeys { get; set; }
+
+    internal string StatusBarText()
+    {
+        string Count(int kind)
+        {
+            var (remaining, limit) = Budget(this, kind);
+            return $"{Label(kind)} {remaining}/{limit}";
+        }
+
+        var chapter = Packs.FirstOrDefault(p => p.PackId == PackId)?.ShortLabel ?? $"章节 ID {PackId}";
+        return $"{chapter} · {Count(Overwhelm)} · {Count(Absorb)} · {Count(Summon)}";
+    }
 }
 
 public sealed class MapResourcePack
@@ -240,13 +254,15 @@ public sealed class MapResourcePack
     public int? Boxes { get; set; }
     public int? Monsters { get; set; }
 
-    public string Label
+    public string Label => string.IsNullOrEmpty(Name) ? ShortLabel : $"{ShortLabel} · {Name}";
+
+    internal string ShortLabel
     {
         get
         {
             var category = Tab switch { 2 => "大师", 3 => "主线", 4 => "角色", 7 => "活动", _ => "章节" };
             if (Tab is 2 or 3 or 4 && DisplayNumber > 0) category += $" {DisplayNumber}";
-            return string.IsNullOrEmpty(Name) ? category : $"{category} · {Name}";
+            return category;
         }
     }
 }

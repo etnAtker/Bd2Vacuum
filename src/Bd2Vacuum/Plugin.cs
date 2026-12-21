@@ -172,6 +172,8 @@ public sealed partial class Plugin : IRuntime
             if (!active && !expanded) return;
             nextRead = now + (active ? routine is FishingRoutine ? 0.04f : 0.1f : 0.35f);
             latest = reader.Read(routine, active && selected == TaskKind.MapResource && input.DirectionKeys);
+            if (runner.Running && latest.MapResource is { Skills.Length: > 0 } map)
+                mapBarText = map.StatusBarText();
             if (expanded) RefreshPanel(latest);
             if (!active || input.CancelPointer || input.HoldingMouse) return;
             var command = runner.Tick(latest);
@@ -192,6 +194,7 @@ public sealed partial class Plugin : IRuntime
         if (runner.Running || testing || input == null) return;
         latest = reader.Read(routine, false);
         if (routine.CheckStart(latest) is { } error) { Notify(error); return; }
+        mapBarText = latest.MapResource?.StatusBarText() ?? "";
         runner.Start(routine, latest, applied.Execution);
         input.Begin();
         nextRead = 0;
