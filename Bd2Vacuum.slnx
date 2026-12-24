@@ -3,4 +3,5 @@
   <Project Path="src/Bd2Vacuum/Bd2Vacuum.csproj" />
   <Project Path="tests/Bd2Vacuum.Tests/Bd2Vacuum.Tests.csproj" />
   <Project Path="tools/Bd2Vacuum.Build/Bd2Vacuum.Build.csproj" />
+  <Project Path="tools/Bd2Vacuum.Tactics/Bd2Vacuum.Tactics.csproj" />
 </Solution>

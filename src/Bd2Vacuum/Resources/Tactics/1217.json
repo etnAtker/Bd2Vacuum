@@ -1,0 +1,51 @@
+{
+  "group": 11,
+  "source": {"title":"GameKee BD2 Wiki","url":"https://www.gamekee.com/zsca2/697611.html"},
+  "stages": [
+    [
+      [{"name":"莱维亚","cell":3,"action":"repel"},{"name":"艾尼尔","cell":1,"action":"repel"},{"name":"卢班希亚","cell":2,"action":"repel"}],
+      [{"name":"艾尼尔","cell":1,"action":"skills","costume":"夜色流影兔女郎"},{"name":"卢班希亚","cell":2,"action":"skills","costume":"野犬"},{"name":"莱维亚","cell":3,"action":"skills","costume":"过热"}]
+    ],
+    [
+      [{"name":"威廉明娜","cell":7,"action":"repel"},{"name":"达丽安","cell":6,"action":"skills","costume":"半糖余韵兔女郎"}],
+      [{"name":"威廉明娜","cell":7,"action":"skills","costume":"银雪凝光女王","burst":1},{"name":"达丽安","cell":6,"action":"skills","costume":"半糖余韵兔女郎","burst":2}]
+    ],
+    [
+      [{"name":"鲁","cell":5,"action":"repel"},{"name":"西利亚","cell":4,"action":"skills","costume":"化妆舞会兔女郎"},{"name":"黛安娜","cell":7,"action":"repel"},{"name":"伊柯利普斯","cell":11,"action":"skills","costume":"恶梦兔女郎"}],
+      [{"name":"黛安娜","cell":7,"action":"repel"},{"name":"西利亚","cell":9,"action":"damage"},{"name":"伊柯利普斯","cell":11,"action":"damage"},{"name":"鲁","cell":5,"action":"skills","costume":"流浪猫"}],
+      [{"name":"黛安娜","cell":10,"action":"damage"},{"name":"西利亚","cell":4,"action":"damage"},{"name":"伊柯利普斯","cell":11,"action":"damage"},{"name":"鲁","cell":5,"action":"damage"}],
+      [{"name":"黛安娜","cell":10,"action":"damage"},{"name":"西利亚","cell":4,"action":"damage"},{"name":"伊柯利普斯","cell":11,"action":"damage"},{"name":"鲁","cell":5,"action":"damage"}]
+    ],
+    [
+      [{"name":"神圣悠丝缇亚","cell":7,"action":"repel"},{"name":"马莫尼勒","cell":6,"action":"skills","costume":"奇迹圣诞"}],
+      [{"name":"马莫尼勒","cell":6,"action":"skills","costume":"奇迹圣诞"},{"name":"神圣悠丝缇亚","cell":7,"action":"skills","costume":"纯白圣诞"}]
+    ],
+    [
+      [{"name":"墨菲亚","cell":5,"action":"repel"},{"name":"卢班希亚","cell":4,"action":"skills","costume":"野犬","burst":3},{"name":"莱维亚","cell":6,"action":"skills","costume":"过热"},{"name":"罗安","cell":7,"action":"skills","costume":"名人兔女郎"}],
+      [{"name":"墨菲亚","cell":8,"action":"skills","costume":"白日梦兔女郎"},{"name":"卢班希亚","cell":0,"action":"damage"},{"name":"莱维亚","cell":3,"action":"skills","costume":"过热"},{"name":"罗安","cell":7,"action":"dead"}],
+      [{"name":"墨菲亚","cell":8,"action":"damage"},{"name":"卢班希亚","cell":0,"action":"skills","costume":"野犬","burst":3},{"name":"莱维亚","cell":3,"action":"skills","costume":"过热"},{"name":"罗安","cell":7,"action":"dead"}],
+      [{"name":"卢班希亚","cell":0,"action":"damage"},{"name":"莱维亚","cell":3,"action":"skills","costume":"过热"},{"name":"墨菲亚","cell":8,"action":"dead"},{"name":"罗安","cell":7,"action":"dead"}],
+      [{"name":"卢班希亚","cell":0,"action":"skills","costume":"野犬","burst":3},{"name":"莱维亚","cell":3,"action":"dead"},{"name":"墨菲亚","cell":8,"action":"dead"},{"name":"罗安","cell":7,"action":"dead"}]
+    ],
+    [
+      [{"name":"墨菲亚","cell":0,"action":"skills","costume":"白日梦兔女郎"},{"name":"罗安","cell":1,"action":"repel"}],
+      [{"name":"兔女郎之魂","cell":4,"action":"repel","pet":true},{"name":"墨菲亚","cell":5,"action":"damage"},{"name":"罗安","cell":7,"action":"damage"}],
+      [{"name":"兔女郎之魂","cell":4,"action":"skills","pet":true},{"name":"墨菲亚","cell":5,"action":"damage"},{"name":"罗安","cell":7,"action":"skills","costume":"名人兔女郎"}]
+    ],
+    [
+      [{"name":"杰尼斯","cell":3,"action":"skills","costume":"神秘面纱兔女郎"},{"name":"提尔","cell":0,"action":"skills","costume":"澄心无邪兔女郎"},{"name":"克蕾西亚","cell":5,"action":"skills","costume":"爱丽丝"}],
+      [{"name":"杰尼斯","cell":11,"action":"repel"},{"name":"提尔","cell":0,"action":"damage"},{"name":"克蕾西亚","cell":9,"action":"repel"}],
+      [{"name":"杰尼斯","cell":11,"action":"skills","costume":"神秘面纱兔女郎"},{"name":"提尔","cell":0,"action":"damage"},{"name":"克蕾西亚","cell":9,"action":"damage"}],
+      [{"name":"杰尼斯","cell":11,"action":"damage"},{"name":"提尔","cell":0,"action":"skills","costume":"澄心无邪兔女郎"},{"name":"克蕾西亚","cell":9,"action":"damage"}]
+    ],
+    [
+      [{"name":"杰尼斯","cell":7,"action":"skills","costume":"罗宾汉"},{"name":"班塔纳","cell":3,"action":"skills","costume":"白雪公主","burst":1},{"name":"克蕾西亚","cell":10,"action":"skills","costume":"爱丽丝"}],
+      [{"name":"杰尼斯","cell":7,"action":"repel"},{"name":"班塔纳","cell":3,"action":"damage"},{"name":"克蕾西亚","cell":10,"action":"damage"}],
+      [{"name":"杰尼斯","cell":7,"action":"skills","costume":"罗宾汉"},{"name":"班塔纳","cell":3,"action":"skills","costume":"白雪公主","burst":1},{"name":"克蕾西亚","cell":10,"action":"damage"}]
+    ],
+    [
+      [{"name":"马莫尼勒","cell":4,"action":"repel"},{"name":"神圣悠丝缇亚","cell":3,"action":"repel"},{"name":"斐杰","cell":7,"action":"repel"}],
+      [{"name":"马莫尼勒","cell":4,"action":"repel"},{"name":"神圣悠丝缇亚","cell":3,"action":"repel"},{"name":"斐杰","cell":11,"action":"skills","costume":"禁忌圣诞","burst":3}]
+    ]
+  ]
+}
