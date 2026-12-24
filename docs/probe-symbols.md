@@ -2,16 +2,16 @@
 
 [游戏版本适配 SOP](probe-adaptation.md) · [游戏状态与输入](game-state.md) · [开发指南](development.md)
 
-适用客户端为 **1218**，业务模块 **0.8.2**，`Assembly-CSharp.dll` 的 MVID 为 `d4989ecc-d47f-415e-9a28-7a60b1293532`。本文覆盖插件源码直接使用的 **208 个不同混淆名称**，其中 28 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调，1 个方法名用于定位收线按键读取点。
+适用客户端为 **1218**，业务模块 **0.8.2**，`Assembly-CSharp.dll` 的 MVID 为 `d4989ecc-d47f-415e-9a28-7a60b1293532`。本文覆盖插件源码直接使用的 **241 个不同混淆名称**，其中 31 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调，2 个方法名用于定位收线按键与战斗调序的鼠标读取点。
 
 ## 查阅与维护
 
 - 从异常或源码复制完整名称，在本文精确搜索。先看声明类型，再看插件读取方法。同名成员按声明类型分行，基类成员按实际声明位置登记。表中列出有代表性的读取入口。
-- “反射字段”由 `GameReader.Field` 沿继承链查找。“反射静态字段”由 `OverwhelmPending` 读取。“反射方法”由 `UnityInput.BindFishingSpace` 定位收线读键点。“回调类型”按 `Action.Target.GetType().Name` 匹配。其余成员由编译器绑定。
+- “反射字段”由 `GameReader.Field` 沿继承链查找。“反射静态字段”由 `OverwhelmPending` 读取。“反射方法”由 `UnityInput.BindFishingSpace` 和 `UnityInput.PrepareTactics` 定位输入读取点。“回调类型”按 `Action.Target.GetType().Name` 匹配。其余成员由编译器绑定。
 - 类型行标出外层类型或全局命名空间。混淆的数据类型可通过表中标注的返回值、集合元素或访问路径定位。中文含义描述插件使用的条件，不能据此推断游戏内所有用途。
 - 首次使用、替换或移除混淆名称时，同步维护对应行。客户端更新时复核所属类型、赋值分支、取值单位及枚举含义，核对版本和 MVID。
 
-[主线与战斗](#主线与战斗) · [装备制造与收藏](#装备制造与收藏) · [章节与奖励汇总](#章节与奖励汇总) · [地图布置与场景对象](#地图布置与场景对象) · [怪物与制伏结算](#怪物与制伏结算) · [出口与移动路径](#出口与移动路径) · [自用天赋与技能次数](#自用天赋与技能次数) · [地图预览与固定传送阵](#地图预览与固定传送阵) · [寻路目标与确认回调](#寻路目标与确认回调) · [列表与拖动](#列表与拖动) · [自动钓鱼](#自动钓鱼)
+[主线与战斗](#主线与战斗) · [战术教材](#战术教材) · [装备制造与收藏](#装备制造与收藏) · [章节与奖励汇总](#章节与奖励汇总) · [地图布置与场景对象](#地图布置与场景对象) · [怪物与制伏结算](#怪物与制伏结算) · [出口与移动路径](#出口与移动路径) · [自用天赋与技能次数](#自用天赋与技能次数) · [地图预览与固定传送阵](#地图预览与固定传送阵) · [寻路目标与确认回调](#寻路目标与确认回调) · [列表与拖动](#列表与拖动) · [自动钓鱼](#自动钓鱼)
 
 ## 主线与战斗
 
@@ -33,6 +33,48 @@
 | `ὪὡὭὦὮὡὯὭὮὪὫ` | `QuicklyQuestUI` | 属性 `Define_Difficulty` | 快速探索页面显示的难度，独立于主线业务进度 | `ReadQuicklyQuest` |
 | `ὯὥὣὭὮὡὯὠὨὭὦ` | `BattlePlayManager` | 静态属性 `BattlePlayManager` | 当前战斗管理器实例 | `ReadBattle` |
 | `ὡὩὮὥὥὫὫὩὢὪὧ` | `BattlePlayManager` | 属性 `bool` | 战斗流程处于活动状态。为真时才继续读取自动战斗、结束状态和结果 | `ReadBattle` |
+
+## 战术教材
+
+[GameReader.Tactics.cs](../src/Bd2Vacuum/Game/GameReader.Tactics.cs) · [UnityInput.Tactics.cs](../src/Bd2Vacuum/Game/UnityInput.Tactics.cs)
+
+| 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 插件方法 |
+|---|---|---|---|---|
+| `ὠὣὣὬὬὯὯὮὧὨὣ` | 全局 | 静态类 | 教材进度缓存 | `ReadTactics` |
+| `ὭὪὤὫὤὢὤὢὪὩὡ` | `ὠὣὣὬὬὯὯὮὧὨὣ` | 静态属性 | 本期通关记录列表，取已通关的关号 | `ReadTactics` |
+| `ὨὫὣὦὫὬὬὤὯὣὢ` | `TarosTacticsBingoBattleInfoPopupUI` | 反射字段 | 详情页绑定的关卡表，确认待进入的组号和关号 | `ReadTactics` |
+| `ὤὠὡὭὢὧὡὧὩὨὩ` | `TacticsBingoGridItem` | 反射字段 | 关卡列表条目绑定的关卡表，按关号定位按钮 | `ReadTactics` |
+| `ὥὥὮὧὪὤὫὫὥὬὪ` | `BattlePlayManager` | 属性 | 战斗绑定的关卡表，读取 `GroupId` 和 `Id` | `ReadTactics` |
+| `ὥὣὦὩὥὤὫὪὤὯὡ` | `BattlePlayManager` | 属性 | 战斗处于准备或回合阶段，须另核对我方回合和界面可操作性 | `ReadTactics` |
+| `ὤὨὡὠὮὣὦὩὮὤὮ` | 全局 | 枚举 | 传入 `TT_BLUE` 查询我方战斗信息和战场格 | `ReadTactics` |
+| `ὧὭὭὠὩὪὢὨὥὤὩ` | `BattlePlayManager.GetPlayData(TT_BLUE)` 返回值 | 属性 | 我方当前 SP | `ReadTactics` |
+| `ὡὣὥὬὨὬὤὧὠὪὫ` | `BattleUIBase` | 属性 | 回合已经提交或正在执行，为真时不编排行动 | `ReadTactics` |
+| `ὬὡὤὫὡὭὤὠὮὩὤ` | `BattleUIBase` | 属性 | 是否已打开出手顺序调整 | `ReadTactics` |
+| `ὦὡὣὭὣὪὣὧὩὨὥ` | `BattleUIBase` | 属性 | 定位自动战斗、自动技能和自动爆发按钮的 `BattleUIHUD` | `ResolveTactics` |
+| `ὫὪὣὦὩὠὡὧὡὤὥ` | `BattleUIBase` | 属性 | 定位调序按钮的 `BattleUIHide` | `ResolveTactics` |
+| `ὫὬὠὬὥὣὪὮὩὩὥ` | `BattleUI_TarosTactics` | 反射字段 | 出手顺序面板，按角色定位条目 | `ResolveTactics` |
+| `ὩὡὥὨὥὥὤὣὣὮὨ` | `BattleUIButton` | 属性 | 按钮在当前层级中可见 | `ResolveTactics` |
+| `ὬὪὭὠὫὡὩὭὨὤὢ` | `BattleUIButton` | 属性 | 按钮为开启或可交互状态，调序开关只校验可见性与命中 | `ResolveTactics` |
+| `ὩὥὢὣὯὣὧὫὠὫὭ` | `BattleUICharInfoItem` | 属性 | 调序条目绑定的战斗角色 | `ResolveTactics` |
+| `ὩὥὢὣὯὣὧὫὠὫὭ` | 全局 | 类 | 我方出手队列中的战斗角色对象 | `ReadTactics` |
+| `ὢὧὥὬὤὦὡὪὨὮὡ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 角色 ID，零值条目不参与编排 | `ReadTactics` |
+| `ὮὪὭὫὦὥὫὯὯὨὥ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 当前游戏格号，转换为攻略格号 | `ReadTactics` |
+| `ὦὫὢὧὯὣὠὧὢὨὣ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 是否为召唤物 | `ReadTactics` |
+| `ὫὮὠὦὢὥὢὧὢὨὦ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 方法 | 判断角色是否死亡，排除死亡单位 | `ReadTactics` |
+| `ὪὯὨὬὢὡὭὩὥὮὭ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 战斗角色的完整行动列表。启用唯一服装兼容时筛选 `BCA_SKILL`，按服装号去重 | `ReadTactics` |
+| `ὡὡὣὥὡὥὧὧὫὤὫ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 是否已预约击退，优先于技能服装号判断 | `ReadTactics` |
+| `ὫὥὮὨὢὭὬὦὮὢὡ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 预约技能的服装号，非击退且为零时表示普攻 | `ReadTactics` |
+| `ὧὥὯὠὭὫὢὯὯὨὪ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 方法 | 按预约服装号读取爆发等级 | `ReadTactics` |
+| `ὫὫὦὥὡὫὣὩὩὫὠ` | `ὠὤὫὠὪὢὭὢὯὫὬ` | 方法 | 按战斗角色号查 `CharTable.CharNameTextId` | `ReadTactics` |
+| `ὥὩὭὯὯὠὤὦὩὣὯ` | 全局 | 类 | 服装表查询 | `CostumeName` |
+| `ὫὥὫὭὭὭὤὬὫὠὨ` | `ὥὩὭὯὯὠὤὦὩὣὯ` | 方法 | 按服装号查 `CostumeNameTextId` | `CostumeName` |
+| `ὡὮὢὯὩὦὬὢὢὡὠ` | `BattleUIComponent_CharActionSelectItem` | 属性 | 动作卡绑定数据 | `ResolveTactics` |
+| `ὭὤὡὫὧὯὪὢὧὩὤ` | 动作卡数据结构体 | 字段 | 动作类别，区分普攻、击退和技能 | `ReadTactics`、`ResolveTactics` |
+| `ὣὨὬὭὢὣὥὤὤὥὠ` | 动作卡数据结构体 | 字段 | 技能卡的服装号，用于定位技能和爆发按钮 | `ReadTactics`、`ResolveTactics` |
+| `ὣὬὭὫὬὬὣὩὮὮὡ` | 全局 | 枚举 | 匹配 `BCA_ATTACK`、`BCA_KNOCKBACK`、`BCA_SKILL` | `ResolveTactics` |
+| `ὯὥὣὭὮὡὯὠὨὭὦ` | `GameCameraManager` | 静态属性 | 当前相机管理器实例 | `GridCamera` |
+| `ὮὪὡὠὪὦὭὯὣὭὩ` | `GameCameraManager` | 属性 | 主相机，用于战场格投影与射线校验 | `GridCamera` |
+| `ὡὢὤὨὩὣὨὬὬὢὠ` | `BattleUISequenceChange` | 反射方法 | 调序拖动时读取鼠标位置的入口 | `UnityInput.PrepareTactics` |
 
 ## 装备制造与收藏
 
@@ -56,7 +98,7 @@
 | `ὥὠὧὣὧὬὮὢὨὢὭ` | 全局 | 类 | 游戏管理器访问入口 | `ReadEquipmentCollection` |
 | `ὬὫὭὫὨὢὤὢὠὥὠ` | `ὥὠὧὣὧὬὮὢὨὢὭ` | 静态属性 `CensorshipManager` | 可见性管理器。调用 `IsCensorship` 排除暂不可见的收藏条目 | `ReadEquipmentCollection` |
 | `ὢὦὢὥὣὭὤὩὯὬὨ` | 全局 | 类 | 本地化文本查询 | `ReadEquipmentCollection` |
-| `ὣὪὡὢὥὭὨὥὪὭὩ` | `ὢὦὢὥὣὭὤὩὯὬὨ` | 方法 | 用名称文本 ID 解析装备、材料、章节及地图的名称 | `ReadEquipmentCollection` |
+| `ὣὪὡὢὥὭὨὥὪὭὩ` | `ὢὦὢὥὣὭὤὩὯὬὨ` | 方法 | 用名称文本 ID 解析装备、材料、章节、地图、角色及服装的名称 | `ReadEquipmentCollection`、`TacticsText` |
 | `ὮὬὨὮὤὣὠὩὭὢὨ` | 全局 | 类 | 珍藏集记录查询 | `ReadEquipmentCollection` |
 | `ὭὧὪὨὢὧὬὣὭὫὥ` | `ὮὬὨὮὤὣὠὩὭὢὨ` | 方法 | 按珍藏集分类和条目 ID 判断是否已有收藏记录 | `ReadEquipmentCollection` |
 | `ὮὥὥὩὭὭὦὤὠὪὩ` | 全局 | 枚举 | 珍藏集分类。装备条目取 `Equipment` | `ReadEquipmentCollection` |

@@ -45,6 +45,11 @@ public sealed partial class Plugin
             Number(ref y, "暴击区上限（%）", f.WeakMaxPercent, static (a, n) => a.Fishing.WeakMaxPercent = n, 1, 100);
             return;
         }
+        if (selected == TaskKind.Tactics)
+        {
+            draft.TacticsUseOnlyCostume = Switch(ref y, "服装名不符时使用唯一技能", draft.TacticsUseOnlyCostume);
+            return;
+        }
         var s = draft.MainStory;
         Line(ref y, "各阶段等待上限（秒）", Accent, 18);
         Number(ref y, "阶段定位", s.LocateTimeoutSeconds, static (a, n) => a.MainStory.LocateTimeoutSeconds = n, 1);

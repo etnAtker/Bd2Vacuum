@@ -13,6 +13,7 @@ public sealed class GameFrame
     public string[] VisibleUi { get; set; } = Array.Empty<string>();
     public QuestState? Quest { get; set; }
     public QuicklyQuestState? QuicklyQuest { get; set; }
+    internal TacticsState? Tactics { get; set; }
     public BattleState? Battle { get; set; }
     public EquipmentCollectionState? EquipmentCollection { get; set; }
     public EquipmentCraftingState? EquipmentCrafting { get; set; }
@@ -346,6 +347,8 @@ public sealed class GameAction
 {
     public string Kind { get; set; } = "";
     public string? Target { get; set; }
+    internal TacticsState? Tactics { get; set; }
+    internal string? Destination { get; set; }
     public string? Key { get; set; }
     public float DragX { get; set; }
     public float DragY { get; set; }

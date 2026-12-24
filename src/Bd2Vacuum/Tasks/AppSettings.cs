@@ -5,7 +5,7 @@ using Newtonsoft.Json.Serialization;
 namespace Bd2Vacuum;
 
 [JsonConverter(typeof(StringEnumConverter))]
-public enum TaskKind { MapResource, Fishing, MainStory, EquipmentCollection }
+public enum TaskKind { MapResource, Fishing, MainStory, EquipmentCollection, Tactics }
 
 public sealed record WindowPosition(float X, float Y)
 {
@@ -23,7 +23,8 @@ public sealed class AppSettings
 {
     public const int MinOpacity = 30;
     public const int MinZoom = 70, MaxZoom = 200;
-    public TaskKind[] TaskOrder { get; set; } = (TaskKind[])Enum.GetValues(typeof(TaskKind));
+    public TaskKind[] TaskOrder { get; set; } =
+        [TaskKind.MapResource, TaskKind.Fishing, TaskKind.Tactics, TaskKind.MainStory, TaskKind.EquipmentCollection];
     public int WindowOpacity { get; set; } = 100;
     public int WindowZoom { get; set; } = 100;
     public WindowPosition? PanelPosition { get; set; }
@@ -39,6 +40,7 @@ public sealed class AppSettings
     public MainStorySettings MainStory { get; set; } = new();
     public EquipmentCollectionSettings EquipmentCollection { get; set; } = new();
     public MapResourceSettings MapResource { get; set; } = new();
+    public bool TacticsUseOnlyCostume { get; set; } = true;
     public FishingSettings Fishing { get; set; } = new();
 
     private static readonly JsonSerializerSettings Json = new()
@@ -82,8 +84,13 @@ public sealed class AppSettings
     }
 
     public string Serialize() => JsonConvert.SerializeObject(this, Json);
-    public static AppSettings Parse(string text) => JsonConvert.DeserializeObject<AppSettings>(text, Json)
-        ?? throw new InvalidDataException("配置不能为空");
+    public static AppSettings Parse(string text)
+    {
+        var value = JsonConvert.DeserializeObject<AppSettings>(text, Json) ?? throw new InvalidDataException("配置不能为空");
+        if (value.TaskOrder.Length == 4 && !value.TaskOrder.Contains(TaskKind.Tactics))
+            value.TaskOrder = [.. value.TaskOrder.Take(2), TaskKind.Tactics, .. value.TaskOrder.Skip(2)];
+        return value;
+    }
     public static AppSettings Load(string? file = null)
     {
         file ??= SettingsFile;

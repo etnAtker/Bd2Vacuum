@@ -213,6 +213,7 @@ EquipmentCollectionTests.Run(Check);
 EquipmentRoutineTests.Run(Check);
 MapResourceTests.Run(Check);
 FishingTests.Run(Check);
+TacticsTests.Run(Check);
 if (args is ["--measure"]) Performance.Measure();
 Console.WriteLine($"通过 {passed} 项测试。未连接或操作真实游戏。");
 

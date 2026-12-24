@@ -9,6 +9,7 @@
     <GameManagedDirectory>$(GameDirectory)/BrownDust II_Data/Managed</GameManagedDirectory>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Resources/Tactics/*.json" LogicalName="Tactics.%(Filename).json" />
     <InternalsVisibleTo Include="Bd2Vacuum.Tests" />
     <Using Include="System" />
     <Using Include="System.IO" />

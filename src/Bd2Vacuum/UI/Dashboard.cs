@@ -55,6 +55,38 @@ public sealed partial class Plugin
         Line(ref y, routine.Name, Accent, 20);
         if (latest == null) return;
         if (latest.Loading || latest.Blocked) Line(ref y, latest.Loading ? "游戏加载中" : "游戏界面暂不可操作", Alert);
+        if (selected == TaskKind.Tactics)
+        {
+            var state = latest.Tactics;
+            if (state == null)
+            {
+                Line(ref y, "请打开战术教材关卡列表", Muted);
+                return;
+            }
+            if (state.Guide is not { } guide) { Line(ref y, $"没有第 {state.Group} 组的攻略", Alert); return; }
+            int count = guide.Stages.Length;
+            int cleared = guide.StageNumbers.Count(state.Cleared.Contains);
+            Line(ref y, $"第 {guide.Group} 组 · 攻略 {guide.Date} · 已通关 {cleared}/{count}", Ink);
+            foreach (int i in guide.StageNumbers)
+            {
+                int x = (i - 1) % 3 * 202;
+                bool done = state.Cleared.Contains(i);
+                var label = done ? "已通关" : state.Stage == i ? "当前关卡" : "待挑战";
+                Fill(new(x, y, 194, 38), Raised);
+                Text(x, y + 6, 194, $"第 {i} 关 · {label}", done || state.Stage == i ? Accent : Ink, 15, true);
+                if (i % 3 == 0 || i == count) y += 46;
+            }
+            if (state.Turn > 0)
+            {
+                var detail = state.Ready ? $"SP {state.Sp}" : "战斗中";
+                Line(ref y, $"第 {state.Stage} 关 · 回合 {state.Turn} · {detail}", Ink);
+                foreach (var u in state.Units)
+                    Line(ref y, $"格 {u.Cell + 1} · {u.Name} · {(u.Action == -1 ? "击退" : u.Action == 0 ? "普攻" : u.Costume ?? "召唤物技能")} · 爆发 {u.Burst}", Ink);
+            }
+            if (Button(0, y, Body, $"攻略出处 · {guide.Source.Title} ↗")) Application.OpenURL(guide.Source.Url);
+            y += 42;
+            return;
+        }
         if (selected == TaskKind.MainStory)
         {
             var q = latest.Quest;

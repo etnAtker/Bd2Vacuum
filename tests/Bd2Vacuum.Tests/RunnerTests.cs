@@ -137,7 +137,7 @@ internal static class RunnerTests
             for (int i = 0; i < 100; i++) offset = ListReorder.DragScroll(offset, 0, view, height);
             Assert(offset == 0 && ListReorder.Locate(count - 1, count, offset, step) == (0, 0));
         });
-        check("任务以地图、钓鱼、主线、装备为默认顺序，拖动只保存任务顺序", () =>
+        check("任务以地图、钓鱼、教材、主线、装备为默认顺序，拖动只保存任务顺序", () =>
         {
             var directory = TestFiles.CreateDirectory("task-order");
             try
@@ -145,12 +145,12 @@ internal static class RunnerTests
                 string path = Path.Combine(directory, "settings.json");
                 var settings = AppSettings.Parse("{\"windowOpacity\":75}");
                 Assert(settings.TaskOrder.SequenceEqual(
-                    [TaskKind.MapResource, TaskKind.Fishing, TaskKind.MainStory, TaskKind.EquipmentCollection]));
+                    [TaskKind.MapResource, TaskKind.Fishing, TaskKind.Tactics, TaskKind.MainStory, TaskKind.EquipmentCollection]));
                 var selected = settings.TaskOrder[1];
                 settings.MoveTask(3, 0, path);
                 var saved = AppSettings.Load(path);
                 Assert(saved.WindowOpacity == 75 && saved.TaskOrder.SequenceEqual(
-                    [TaskKind.EquipmentCollection, TaskKind.MapResource, TaskKind.Fishing, TaskKind.MainStory]));
+                    [TaskKind.MainStory, TaskKind.MapResource, TaskKind.Fishing, TaskKind.Tactics, TaskKind.EquipmentCollection]));
                 Assert(saved.TaskOrder[2] == selected && saved.TaskOrder.SequenceEqual(settings.TaskOrder));
                 settings.MoveTask(0, 3, path);
                 Assert(AppSettings.Load(path).TaskOrder.SequenceEqual(new AppSettings().TaskOrder));

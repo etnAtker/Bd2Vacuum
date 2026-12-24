@@ -7,6 +7,7 @@
     <Compile Condition="'$(PluginAssembly)' == ''" Include="../../src/Bd2Vacuum.Loader/*.cs"
              Exclude="../../src/Bd2Vacuum.Loader/Loader.cs;../../src/Bd2Vacuum.Loader/ModuleImage.cs" Link="Loader/%(Filename)%(Extension)" />
     <Compile Condition="'$(PluginAssembly)' == ''" Include="../../src/Bd2Vacuum/Tasks/*.cs" Link="Tasks/%(Filename)%(Extension)" />
+    <EmbeddedResource Condition="'$(PluginAssembly)' == ''" Include="../../src/Bd2Vacuum/Resources/Tactics/*.json" LogicalName="Tactics.%(Filename).json" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
   <PropertyGroup Condition="'$(PluginAssembly)' != ''">

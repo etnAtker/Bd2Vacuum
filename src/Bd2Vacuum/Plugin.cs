@@ -101,6 +101,7 @@ public sealed partial class Plugin : IRuntime
         applied = settings;
         routine = selected switch
         {
+            TaskKind.Tactics => new TacticsRoutine(applied.TacticsUseOnlyCostume),
             TaskKind.MainStory => new MainStoryRoutine(applied.MainStory),
             TaskKind.EquipmentCollection => new EquipmentCollectionRoutine(applied.EquipmentCollection),
             TaskKind.MapResource => new MapResourceRoutine(applied.MapResource) { Search = search },
@@ -205,6 +206,7 @@ public sealed partial class Plugin : IRuntime
         mapBarText = latest.MapResource?.StatusBarText() ?? "";
         runner.Start(routine, latest, applied.Execution);
         input.Begin();
+        if (latest.Tactics?.Ready == true) input.ManualBattle();
         nextRead = 0;
         lastStatus = "";
         feedbackUntil = 0;
@@ -255,6 +257,7 @@ public sealed partial class Plugin : IRuntime
         else
         {
             input.Begin();
+            if (routine is TacticsRoutine) input.ManualBattle();
             runner.Pause(false);
             nextRead = 0;
             feedbackUntil = 0;

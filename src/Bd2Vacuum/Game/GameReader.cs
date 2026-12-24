@@ -28,7 +28,7 @@ internal sealed partial class GameReader
                 .Select(ui => ui.GetType().Name).Distinct().ToArray()
         };
         frame.Locate = id => Inspect(id, Resolve(id), frame.Loading);
-        if (routine is MainStoryRoutine or MapResourceRoutine)
+        if (routine is MainStoryRoutine or MapResourceRoutine or TacticsRoutine)
             frame.Battle = ReadBattle(Visible<BattleResultUI>());
         if (routine is MainStoryRoutine)
         {
@@ -37,6 +37,7 @@ internal sealed partial class GameReader
         }
         else if (!frame.Loading && AccountDataReady())
         {
+            if (routine is TacticsRoutine tactics) frame.Tactics = ReadTactics(frame.Battle, tactics.UseOnlyCostume);
             if (routine is FishingRoutine) frame.Fishing = ReadFishing();
             if (routine is EquipmentCollectionRoutine)
             {
@@ -72,6 +73,7 @@ internal sealed partial class GameReader
         {
             FishingRoutine => ["fishing.cast", "fishing.hook", "fishing.fight", "fishing.result", "fishing.level", "fishing.stamina"],
             EquipmentCollectionRoutine => ["craft.list", "craft.back", "craft.make", "craft.minimum", "craft.plus", "craft.minus", "craft.ten", "craft.result.close"],
+            TacticsRoutine => [],
             MapResourceRoutine => ["reward.close"],
             _ => ["field.quicklyQuest", "quicklyQuest.auto", "quicklyQuest.battle", "story.skip", "story.skipConfirm", "reward.close", "battle.auto", "battle.winExit"]
         };
@@ -110,6 +112,7 @@ internal sealed partial class GameReader
         Inventory();
         if (id.StartsWith("map.", StringComparison.Ordinal))
             return MapControls().FirstOrDefault(pair => pair.Key == id).Value;
+        if (id.StartsWith("tactics.", StringComparison.Ordinal)) return ResolveTactics(id);
         if (id.StartsWith("craft.", StringComparison.Ordinal)) return ResolveCraft(id);
         if (id.StartsWith("fishing.", StringComparison.Ordinal)) return ResolveFishing(id);
         var quick = Visible<QuicklyQuestUI>();
@@ -154,6 +157,7 @@ internal sealed partial class GameReader
 
     internal Vector2? Point(string id, GameObject target)
     {
+        if (IsCell(id)) return GridPoint(target);
         // 奖励背景的几何中心被滚动列表占据，使用关闭提示区域作为落点。
         var anchor = id == "reward.close" ? Child(target, "Text - TouchInfo") :
             id == "craft.result.close" ? Child(target, "Text - TouchInfo") ?? target : target;
@@ -172,6 +176,8 @@ internal sealed partial class GameReader
         if (id.StartsWith("map.slot:", StringComparison.Ordinal) || UiTarget.IsScrollArea(id)) return false;
         if (IsBlocked() || !target.activeInHierarchy) return false;
         if (id.StartsWith("fishing.", StringComparison.Ordinal) && !FishingReady(id, command)) return false;
+        if (command?.Tactics != null && !TacticsCurrent(command.Tactics)) return false;
+        if (IsCell(id)) return GridHit(target, point);
         var selectable = target.GetComponent<Selectable>();
         if (selectable != null && !selectable.IsInteractable()) return false;
         var onOff = target.GetComponent<ButtonOnOffComponent>();

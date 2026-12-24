@@ -15,6 +15,7 @@ public sealed partial class Plugin
     {
         TaskKind.MapResource => "地图资源",
         TaskKind.Fishing => "自动钓鱼",
+        TaskKind.Tactics => "战术教材",
         TaskKind.MainStory => "主线探索",
         TaskKind.EquipmentCollection => "装备补缺",
         _ => throw new ArgumentOutOfRangeException(nameof(task))
