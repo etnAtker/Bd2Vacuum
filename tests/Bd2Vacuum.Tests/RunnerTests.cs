@@ -124,6 +124,19 @@ internal static class RunnerTests
             Assert(ListReorder.Locate(3, count, count * step, step) == (-1, -1));
             Assert(ListReorder.Locate(-1, count, step, step) == (-1, -1));
         });
+        check("左栏拖动只在边缘滚动，超出五行后仍能移到首尾", () =>
+        {
+            const int step = 46, view = step * 5, count = 12, height = step * count;
+            Assert(ListReorder.DragScroll(0, view - 1, view, view) == 0);
+            Assert(ListReorder.DragScroll(0, 1, view, height) == 0);
+            float offset = ListReorder.DragScroll(0, view - 1, view, height);
+            Assert(offset > 0 && ListReorder.DragScroll(offset, view / 2, view, height) == offset);
+            for (int i = 0; i < 100; i++) offset = ListReorder.DragScroll(offset, view - 1, view, height);
+            Assert(offset == height - view);
+            Assert(ListReorder.Locate(0, count, offset + view - 1, step) == (count - 1, count));
+            for (int i = 0; i < 100; i++) offset = ListReorder.DragScroll(offset, 0, view, height);
+            Assert(offset == 0 && ListReorder.Locate(count - 1, count, offset, step) == (0, 0));
+        });
         check("任务以地图、钓鱼、主线、装备为默认顺序，拖动只保存任务顺序", () =>
         {
             var directory = TestFiles.CreateDirectory("task-order");

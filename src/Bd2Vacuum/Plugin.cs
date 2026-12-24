@@ -83,6 +83,8 @@ public sealed partial class Plugin : IRuntime
         FinishNumber();
         SaveChanges();
         selected = task;
+        int row = Array.IndexOf(settings.TaskOrder, task) * TaskStep;
+        taskScroll.y = Math.Clamp(taskScroll.y, row + TaskStep - TaskView, row);
         confirmTest = null;
         runner.Clear();
         latest = null;

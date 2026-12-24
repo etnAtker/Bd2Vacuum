@@ -29,7 +29,8 @@ public sealed partial class Plugin
     private int tab, taskDrag = -1;
     private Rect panel = new(0, 0, Width, Height), bar = new(18, 18, BarWidth, 40);
     private float scale = 1, contentHeight;
-    private Vector2 scroll, offset;
+    private Vector2 scroll, taskScroll, offset;
+    private const int TaskStep = 46, TaskView = TaskStep * 5;
     private string feedback = "", mapBarText = "";
     private float feedbackUntil;
 
@@ -173,19 +174,31 @@ public sealed partial class Plugin
 
     private void TaskList()
     {
-        const int top = 110, step = 46;
         var e = Event.current;
         var order = settings.TaskOrder;
         if (!Application.isFocused || e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape)
             taskDrag = -1;
 
-        Text(16, 70, 148, "自动任务", Ink, 15);
+        var view = new Rect(12, 66, 152, TaskView);
+        int height = TaskStep * order.Length;
+        float width = view.width - (height > TaskView ? 20 : 0);
+        bool inside = view.Contains(e.mousePosition);
+        if (taskDrag >= 0 && inside && e.type == EventType.Repaint)
+            taskScroll.y = ListReorder.DragScroll(taskScroll.y, e.mousePosition.y - view.y, TaskView, height);
+        taskScroll = GUI.BeginScrollView(view, taskScroll, new Rect(0, 0, width, height));
+        try { TaskRows(order, width, inside); }
+        finally { GUI.EndScrollView(); }
+    }
+
+    private void TaskRows(TaskKind[] order, float width, bool inside)
+    {
+        var e = Event.current;
         for (int i = 0; i < order.Length; i++)
         {
             var task = order[i];
-            int y = top + step * i;
-            var handle = new Rect(12, y, 30, 38);
-            bool hover = handle.Contains(e.mousePosition);
+            int y = 4 + TaskStep * i;
+            var handle = new Rect(0, y, 30, 38);
+            bool hover = inside && handle.Contains(e.mousePosition);
             if (hover && e.type == EventType.MouseDown && e.button == 0)
             {
                 taskDrag = i;
@@ -193,11 +206,11 @@ public sealed partial class Plugin
             }
             Fill(handle, taskDrag == i ? Accent : Raised);
             Text(handle.x, y + 4, handle.width, "≡", taskDrag == i ? Background : hover ? Ink : Muted, 20, true);
-            if (Button(44, y, 120, TaskName(task), selected == task, !runner.Running && !testing && taskDrag < 0, 38))
+            if (Button(32, y, width - 32, TaskName(task), selected == task, !runner.Running && !testing && taskDrag < 0, 38))
                 request = () => { SelectTask(task); tab = 0; };
         }
         if (taskDrag < 0) return;
-        int drop = DropTarget(taskDrag, order.Length, new(12, top - 4, 152, step));
+        int drop = inside ? DropTarget(taskDrag, order.Length, new(0, 0, width, TaskStep)) : -1;
         if (e.rawType == EventType.MouseUp && e.button == 0)
         {
             int from = taskDrag;
@@ -229,6 +242,7 @@ public sealed partial class Plugin
         if (Button(745, 11, 78, "收起")) TogglePanel();
         Fill(new(0, 54, 176, Height - 54), Surface);
         TaskList();
+        Fill(new(12, 314, 152, 1), Raised);
         Text(22, 332, 140, StateLabel, runner.Status?.Phase == "faulted" ? Alert : Accent, 18);
         Text(22, 365, 140, $"用时  {runner.Elapsed:hh\\:mm\\:ss}", Muted);
         if (Button(12, 408, 152, runner.Running ? runner.Paused ? "继续执行" : "暂停" : "开始执行",
@@ -243,12 +257,7 @@ public sealed partial class Plugin
         }
         var view = new Rect(198, 116, Body + 20, View);
         if (packDrag != 0 && Event.current.type == EventType.Repaint)
-        {
-            // 在建立滚动视区前更新偏移，插入线与松手时的命中检测使用同一份坐标。
-            float local = Event.current.mousePosition.y - view.y;
-            if (local < 30 || local > View - 30)
-                scroll.y = Mathf.Clamp(scroll.y + (local < 30 ? -6 : 6), 0, Mathf.Max(0, contentHeight - View));
-        }
+            scroll.y = ListReorder.DragScroll(scroll.y, Event.current.mousePosition.y - view.y, View, contentHeight);
         scroll = GUI.BeginScrollView(view, scroll, new Rect(0, 0, Body, Mathf.Max(contentHeight, View)));
         try
         {

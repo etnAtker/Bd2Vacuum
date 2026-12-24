@@ -11,6 +11,13 @@ internal static class ListReorder
         return (target, target > from ? target + 1 : target);
     }
 
+    // 拖动时在视口上下边缘滚动，插入线和松手落点共用滚动后的坐标。
+    public static float DragScroll(float offset, float pointerY, float height, float contentHeight)
+    {
+        float delta = pointerY < 30 ? -6 : pointerY > height - 30 ? 6 : 0;
+        return Math.Clamp(offset + delta, 0, Math.Max(0, contentHeight - height));
+    }
+
     public static void Move<T>(List<T> rows, int from, int target)
     {
         var item = rows[from];
