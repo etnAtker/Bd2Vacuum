@@ -2,7 +2,7 @@
 
 [项目首页](../README.md) · [配置参考](settings.md) · [游戏状态与输入](game-state.md) · [游戏版本适配](probe-adaptation.md) · [文档维护规约](documentation.md)
 
-[本地开发](#本地开发) · [业务包与备份](#业务包与备份) · [构建发行包](#构建发行包) · [发布到 GitHub](#发布到-github) · [编译与测试](#编译与测试)
+[本地开发](#本地开发) · [业务包与备份](#业务包与备份) · [构建发行包](#构建发行包) · [发布到 GitHub](#发布到-github) · [编译与测试](#编译与测试) · [维护战术教材攻略](#维护战术教材攻略)
 
 ## 开发环境
 
@@ -167,11 +167,41 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --measure
 
 ## 扩展任务
 
-实现 [IRoutine 和 IRoutineSession](../src/Bd2Vacuum/Tasks/Routine.cs)，提供启动条件、会话推进和动作结果确认。按任务在 [GameReader.Read](../src/Bd2Vacuum/Game/GameReader.cs) 中读取必要状态，在 `TaskKind`、[Plugin](../src/Bd2Vacuum/Plugin.cs) 和左栏中注册任务，验证任务顺序和配置加载，在 UI 中实现看板与配置。参数由 [AppSettings](../src/Bd2Vacuum/Tasks/AppSettings.cs) 统一保存，写入成功后使用独立的配置副本，执行中的任务保留启动参数。使用的混淆成员须登记在[名称与含义](probe-symbols.md)。
+实现 [IRoutine 和 IRoutineSession](../src/Bd2Vacuum/Tasks/Routine.cs)，提供启动条件、会话推进和动作结果确认。按任务在 [GameReader.Read](../src/Bd2Vacuum/Game/GameReader.cs) 中读取必要状态，在 `TaskKind`、[Plugin](../src/Bd2Vacuum/Plugin.cs) 和左栏中注册任务，在 `AppSettings.TaskOrder` 中指定默认位置，验证已有配置加载后的任务顺序，在 UI 中实现看板与配置。参数由 [AppSettings](../src/Bd2Vacuum/Tasks/AppSettings.cs) 统一保存，写入成功后使用独立的配置副本，执行中的任务保留启动参数。使用的混淆成员须登记在[名称与含义](probe-symbols.md)。
+
+## 维护战术教材攻略
+
+每期手动清洗一次。运行时按游戏表 `TacticsBingoTable.GroupId` 匹配内嵌攻略，每组只保留一份。更新日期 `MMdd` 用于文件名和看板显示。
+
+### 核对原始攻略
+
+将原文保存为 `artifacts/resources/tactics/MMdd.jsonl`，每行一关。先对照游戏核实本期总关数和最后一关。工具会检查关号是否连续，无法发现文件末尾整关缺失。
+
+| 原文字段 | 核对要点 |
+|---|---|
+| `title` | 标题以“战术教材”和关号结尾，如“战术教材 7”。关号从 1 开始，连续且不重复 |
+| `roundInfos` | 按顺序对应我方第 1、3、5 … 回合 |
+| `ourSortData`、`ourPositionData` | 前者为出手顺序，后者为 12 格站位。两处的角色按 `uniqueKey` 一一对应，动作须一致 |
+| `actionType` | `repel` 击退、`damage` 普攻、`skills` 技能、`dead` 阵亡。除召唤物外，技能必须有 `currentSkin.name` |
+| `remark` | 按我方回合和当回合的出手顺序指定 1–3 级爆发。“第3回合（2号位）2级爆发”指第二个出手的角色。角色资料中的 `burst` 仅描述技能能力 |
+
+已核实固定阵容与原文服装名不同的，在[服装修正表](../tools/Bd2Vacuum.Tactics/CostumeOverrides.json)登记。工具按 `Date`、`Group`、`Stage`、`Name` 和原服装名 `Source` 精确匹配，写入 `Costume`。例如 1217 第 11 组第 7 关，杰尼斯的“罗宾汉”对应“神秘面纱兔女郎”。运行时的[唯一服装匹配](settings.md#战术教材)独立生效。
+
+### 生成与验证
+
+在仓库根目录运行[清洗工具](../tools/Bd2Vacuum.Tactics/Program.cs)，依次传入原文件、组号、出处标题和原文链接。**工具会覆盖同名输出文件。** 第 11 组的命令如下。
+
+```powershell
+dotnet run --project tools/Bd2Vacuum.Tactics -- artifacts/resources/tactics/1217.jsonl 11 "GameKee BD2 Wiki" "https://www.gamekee.com/zsca2/697611.html"
+```
+
+1. 打开生成的 `Resources/Tactics/MMdd.json`（如 [1217.json](../src/Bd2Vacuum/Resources/Tactics/1217.json)），检查 `group`、`source.title` 和 `source.url`，核对 `stages` 的关数、回合、技能服装和爆发号位。爆发说明解析失败时先核对原文。
+2. 按期维护 [TacticsTests](../tests/Bd2Vacuum.Tests/TacticsTests.cs)，运行[离线测试](#编译与测试)。战斗中的站位换算与预约确认见[战术教材与战斗队列](game-state.md#战术教材与战斗队列)。
+3. [业务项目](../src/Bd2Vacuum/Bd2Vacuum.csproj)将 `Resources/Tactics/*.json` 中的策略和出处以 `Tactics.MMdd.json` 嵌入业务 DLL。验包时确认原始 JSONL、清洗工具和修正表均未随包分发。
 
 ## 列表拖动与输入确认
 
-控制台的左栏排序和章节优先级共用 [ListReorder](../src/Bd2Vacuum/Tasks/ListReorder.cs)。插入线按移除原条目前的间隙绘制，实际插入使用移除后的目标下标。章节自动滚动在绘制视区前更新偏移。两处排序均在松手后自动保存。
+控制台的左栏排序和章节优先级共用 [ListReorder](../src/Bd2Vacuum/Tasks/ListReorder.cs)。插入线按移除原条目前的间隙绘制，实际插入使用移除后的目标下标。拖动任务或章节靠近视区边缘时，`DragScroll` 在绘制前更新滚动偏移。在列表内松手保存顺序，按 Esc 或在列表外松手取消。
 
 游戏控件的位置、拖动接收者和动作完成条件见[控件标识与坐标](game-state.md#控件标识与坐标)及[动作确认](game-state.md#动作确认)。
 

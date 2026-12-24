@@ -46,6 +46,8 @@ Select-String -Path 'src/Bd2Vacuum/Game/*.cs' -Pattern '[ὠ-Ὧ]+|\bField\(|Get
 | `GameReader.MapResource.cs`、`GameReader.MapTalents.cs` | 章节分类、奖励缓存、服务器时间、角色库存索引。对照 [MapResourcePlanner](../src/Bd2Vacuum/Tasks/MapResourcePlanner.cs) 检查制伏、吸取、探查、召集的枚举数值 |
 | `GameReader.MapObjects.cs`、`GameReader.MapRoutes.cs` | 怪物基类上的可制伏条件、待提交和等待结果两个非公开静态队列、出口条件与随机落点标记。静态队列由 `OverwhelmPending` 单独读取 |
 | `GameReader.MapTravel.cs` | 分别从 `FieldMinimapObjectIcon` 和 `MiniMapAutoMoveItem` 追踪移动确认回调。核对 `Action.Target` 的两个嵌套类型名及捕获的 `fieldObjectType`、`fieldObjectId`，只读目标，不执行回调 |
+| [GameReader.Tactics.cs](../src/Bd2Vacuum/Game/GameReader.Tactics.cs) | 核对关卡绑定、通关记录、存活队列、角色完整行动列表、预约服装号和爆发等级。区分可见技能卡和角色持有的技能服装 |
+| [UnityInput.Tactics.cs](../src/Bd2Vacuum/Game/UnityInput.Tactics.cs) | 检查 `BattleGridTouchManager.Update` 依次读取按下、按住、抬起和鼠标坐标各一次，`BattleUISequenceChange` 的[调序方法](probe-symbols.md#战术教材)读取鼠标坐标一次。核对三项自动偏好键和读取时机 |
 | `GameReader.Scroll.cs`、`UnityInput.cs` | 列表条目、滚动容器、实际拖动接收者。对照 `UnityEngine.UI.dll` 检查 `StandaloneInputModule` 中按名称定位的方法及签名 |
 | `GameReader.Fishing.cs`、`GameReader.FishingSale.cs`、`UnityInput.Fishing.cs` | 核对长按组件、提竿计时条、碰撞区、结算提示和商店选中数量。确认抛竿与收线读键点和调用次数符合[钓鱼输入约束](development.md#钓鱼与条件输入) |
 
@@ -69,4 +71,5 @@ dotnet run --project tools/Bd2Vacuum.Build -- --agent --test --game-directory "$
 - 装备核对列表拖动、角色、配方、批量和材料。制造会实际消耗资源。
 - 地图核对天赋预算、制伏结算、路线、固定阵与移动确认目标。
 - 钓鱼核对长按、提竿和收线、弹窗与停止时的松键。测试前确认自动卖鱼设置。
+- 战术教材会连续挑战本期未通关关卡。先确认授权范围，再核对组号与攻略出处、换位与调序、技能预约、爆发、通关记录和[自动设置恢复](game-state.md#战术教材)。
 - 输入核对控制台真实点击不穿透、虚拟点击可命中面板下方控件，以及失焦、暂停、停止、异常和退出后的释放与设置恢复。
