@@ -36,6 +36,7 @@ public sealed class AppSettings
     public bool WriteLog { get; set; }
     public bool MuteOnFocusLoss { get; set; }
     public bool RightClickBack { get; set; }
+    public bool CounselingHint { get; set; } = true;
     public ExecutionSettings Execution { get; set; } = new();
     public MainStorySettings MainStory { get; set; } = new();
     public EquipmentCollectionSettings EquipmentCollection { get; set; } = new();

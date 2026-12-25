@@ -26,6 +26,7 @@ public sealed partial class Plugin
         Line(ref y, "便利性功能", Accent, 15);
         draft.MuteOnFocusLoss = Switch(ref y, "游戏失焦时静音", draft.MuteOnFocusLoss);
         draft.RightClickBack = Switch(ref y, "右键返回", draft.RightClickBack);
+        draft.CounselingHint = Switch(ref y, "谈心答案提示", draft.CounselingHint);
     }
 
     private void TaskSettings(ref float y)

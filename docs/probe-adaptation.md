@@ -42,6 +42,7 @@ Select-String -Path 'src/Bd2Vacuum/Game/*.cs' -Pattern '[ὠ-Ὧ]+|\bField\(|Get
 
 | 插件文件 | 核验重点 |
 |---|---|
+| [CounselingHint.cs](../src/Bd2Vacuum/Game/CounselingHint.cs) | 核对 `VisualNovelSelectChoiceItem.StateUI` 的[刷新方法](probe-symbols.md#谈心答案提示)、`_root` 和 `_friendshipCounselingCorrect`。确认谈心选项打乱后保留原始索引，回放使用该索引与 `CorrectSelectDialogIndex` 比较 |
 | `GameReader.cs`、`GameReader.Equipment.cs` | 快速探索忙碌状态、战斗结算、制造角色、配方与数量控件。制造列表和详情分别沿继承链查找角色字段 |
 | `GameReader.MapResource.cs`、`GameReader.MapTalents.cs` | 章节分类、奖励缓存、服务器时间、角色库存索引。对照 [MapResourcePlanner](../src/Bd2Vacuum/Tasks/MapResourcePlanner.cs) 检查制伏、吸取、探查、召集的枚举数值 |
 | `GameReader.MapObjects.cs`、`GameReader.MapRoutes.cs` | 怪物基类上的可制伏条件、待提交和等待结果两个非公开静态队列、出口条件与随机落点标记。静态队列由 `OverwhelmPending` 单独读取 |
@@ -68,6 +69,7 @@ dotnet run --project tools/Bd2Vacuum.Build -- --agent --test --game-directory "$
 按授权[部署开发包](development.md#本地开发)。首次安装或稳定壳变更时退出游戏。用户启动游戏，核对加载版本和调试工具中的 MVID。真实操作由用户完成，记录哪些行为已实测，区分离线测试与实机结果。
 
 - 主线核对任务进度、选中章节、剧情、自动战斗、结算和领奖。
+- 谈心核对初次选项标记、切换开关、手动选择后的好感度结算和回放标记，普通剧情选项不显示提示。
 - 装备核对列表拖动、角色、配方、批量和材料。制造会实际消耗资源。
 - 地图核对天赋预算、制伏结算、路线、固定阵与移动确认目标。
 - 钓鱼核对长按、提竿和收线、弹窗与停止时的松键。测试前确认自动卖鱼设置。

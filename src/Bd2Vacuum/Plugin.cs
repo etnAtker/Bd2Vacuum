@@ -48,6 +48,7 @@ public sealed partial class Plugin : IRuntime
         tab = Math.Clamp(state.Tab, 0, Tabs.Length - 1);
         input = new UnityInput(reader, Complete, Log, OverPanel, () => number != null);
         input.Bind(OverlayVisible);
+        CounselingHint.Bind(settings.CounselingHint, host.Error);
         if (state.TaskName != null) Log("已加载 " + host.VersionLabel);
         Application.focusChanged += FocusChanged;
         UpdateAudio(Application.isFocused);
@@ -135,6 +136,7 @@ public sealed partial class Plugin : IRuntime
             shortcuts = keys;
             var audioChanged = settings.MuteOnFocusLoss != next.MuteOnFocusLoss;
             settings = next;
+            CounselingHint.SetEnabled(settings.CounselingHint);
             if (audioChanged) UpdateAudio(Application.isFocused);
             if (!runner.Running && !testing) RefreshSettings();
             if (!settings.WriteLog) logFile = null;
@@ -331,7 +333,8 @@ public sealed partial class Plugin : IRuntime
         font = null;
         if (input != null)
         {
-            input.Dispose();
+            try { CounselingHint.Unbind(); }
+            finally { input.Dispose(); }
             input = null;
             state.Expanded = expanded;
             state.Hidden = hidden;

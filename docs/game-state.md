@@ -138,6 +138,12 @@
 
 落点按控件语义选择，例如 `reward.close` 使用关闭提示所在区域，并核对点击接收者，避免奖励滚动列表拦截。提示尚未显示时保留目标的可见状态，但标记为不可点击。
 
+## 谈心答案提示
+
+[CounselingHint](../src/Bd2Vacuum/Game/CounselingHint.cs) 在 `VisualNovelSelectChoiceItem.StateUI` 刷新后读取当前启用的选项。谈心会打乱选项顺序，判定时用选项保留的[原始索引](probe-symbols.md#谈心答案提示)与 `FriendshipDefaultTable.CorrectSelectDialogIndex` 比较。插件只显示游戏在正常谈心中隐藏的 `_friendshipCounselingCorrect`，回放时由游戏显示。关闭提示或卸载业务模块时收起插件显示的标记。
+
+玩家点击后，游戏将显示位置映射回原始索引并提交选择。插件不修改选项顺序、回放状态或点击回调。
+
 ## 输入生命周期
 
 [数字输入框](../src/Bd2Vacuum/UI/NumberInput.cs)通过 IMGUI 编辑文本。编辑期间插件快捷键暂停响应，游戏输入适配器屏蔽新按下的真实按键，保留原先按住的键和抬起事件。输入确认后按[配置范围](settings.md#配置字段)校验并保存，取消编辑保留原值。
