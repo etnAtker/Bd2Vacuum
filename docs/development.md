@@ -72,7 +72,7 @@ dotnet run --project tools/Bd2Vacuum.Build -- --release --deploy
 | `channel` | 构建时指定 `--release` 为 `release`，默认是 `dev` |
 | 稳定壳版本 | [加载器项目](../src/Bd2Vacuum.Loader/Bd2Vacuum.Loader.csproj)的 `Version`。BepInEx 显示此版本 |
 
-正式版显示三段业务版本号，如 `0.8.3`。开发构建追加 `+dev.` 和 `buildId` 的前八位，如 `0.8.3+dev.0123abcd`。后缀只标识构建，不参与版本排序。
+正式版显示三段业务版本号，如 `0.8.4`。开发构建追加 `+dev.` 和 `buildId` 的前八位，如 `0.8.4+dev.0123abcd`。后缀只标识构建，不参与版本排序。
 
 ### 业务包与备份
 
@@ -111,12 +111,12 @@ dotnet run --project tools/Bd2Vacuum.Build -- --release
 
 ### 发布到 GitHub
 
-在 [Bd2Vacuum Releases](https://github.com/etnAtker/Bd2Vacuum/releases) 创建发行版。以业务版本 `0.8.3` 为例，按下表填写。
+在 [Bd2Vacuum Releases](https://github.com/etnAtker/Bd2Vacuum/releases) 创建发行版。以业务版本 `0.8.4` 为例，按下表填写。
 
 | 项目 | 填写要求 |
 |---|---|
-| 标签和目标提交 | 使用小写 `v` 加三段业务版本号，如 `v0.8.3`，指向构建所用的提交。去掉 `v` 后须与清单的 `version` 完全相同 |
-| 标题 | 与标签一致，如 `v0.8.3`。标题不参与版本判断 |
+| 标签和目标提交 | 使用小写 `v` 加三段业务版本号，如 `v0.8.4`，指向构建所用的提交。去掉 `v` 后须与清单的 `version` 完全相同 |
+| 标题 | 与标签一致，如 `v0.8.4`。标题不参与版本判断 |
 | 发布说明 | 按[标题和正文](release.md#标题和正文)用短列表概括用户可见的变化。升级条件变化时补充必要提示 |
 | 发布状态 | 附件齐全后发布为正式版。更新程序跳过草稿和预发布版，按数字版本排序，不依赖 Latest 标记 |
 
