@@ -43,6 +43,7 @@ internal sealed partial class UnityInput : IDisposable
     private bool releaseObserved, pointerInterrupted;
     private bool runInBackground;
     private bool physicalHeld;
+    private Vector2? physicalPoint;
     private readonly PointerGate physicalGate = new();
     private InputSettings.BackgroundBehavior backgroundBehavior;
     public bool Active { get; private set; }
@@ -73,6 +74,7 @@ internal sealed partial class UnityInput : IDisposable
         {
             harmony.Patch(focusCheck, prefix: new HarmonyMethod(typeof(UnityInput), nameof(CheckFocus)));
             harmony.Patch(mousePress, prefix: new HarmonyMethod(typeof(UnityInput), nameof(ObservePointer)));
+            BindPointerReaders();
             InputSystem.onEvent += Filter;
         }
         catch { harmony.UnpatchSelf(); throw; }
@@ -98,6 +100,8 @@ internal sealed partial class UnityInput : IDisposable
         if (attachedModule != null && attachedModule.inputOverride == bridge) attachedModule.inputOverride = previousInput;
         if (bridge != null) UnityEngine.Object.Destroy(bridge);
         bridge = null; attachedModule = null; previousInput = null; CancelPointer = false;
+        physicalPoint = null;
+        physicalHeld = false;
     }
     public void Begin()
     {
@@ -383,13 +387,16 @@ internal sealed partial class UnityInput : IDisposable
         if (Active && !Application.isFocused) { evt.handled = true; return; }
         if (device is Mouse physical)
         {
-            var point = physical.position.ReadValueFromEvent(evt, out var value) ? value : physical.position.ReadValue();
+            if (physical.position.ReadValueFromEvent(evt, out var value)) physicalPoint = value;
+            var point = physicalPoint ?? physical.position.ReadValue();
             bool Down(UnityEngine.InputSystem.Controls.ButtonControl button) =>
                 button.ReadValueFromEvent(evt, out var pressed) ? pressed > 0 : button.isPressed;
             bool held = Down(physical.leftButton) || Down(physical.rightButton) || Down(physical.middleButton);
             bool captured = physicalGate.Block(VirtualPointer || OverPanel(point), !physicalHeld && held, held, physicalHeld && !held);
             physicalHeld = held;
             if (VirtualPointer || captured) evt.handled = true;
+            else if (OverPanel(point) && physical.scroll.ReadValueFromEvent(evt, out _))
+                physical.scroll.WriteValueIntoEvent(Vector2.zero, evt);
         }
         else if (device is Keyboard keys && pending is { Kind: "key" } action)
         {

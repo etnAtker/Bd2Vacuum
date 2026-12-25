@@ -14,6 +14,7 @@
 | 在哪操作、会消耗什么、何时停止、如何恢复 | [使用指南](usage.md) | [界面](../src/Bd2Vacuum/UI/)、[任务](../src/Bd2Vacuum/Tasks/)、异常提示 |
 | 配置键、单位、默认值、范围和生效时机 | [配置参考](settings.md) | [AppSettings](../src/Bd2Vacuum/Tasks/AppSettings.cs)、各任务设置类、校验和保存逻辑 |
 | 怎样构建、测试、部署和扩展 | [开发与构建](development.md) | [构建工具](../tools/Bd2Vacuum.Build/Program.cs)、[稳定壳](../src/Bd2Vacuum.Loader/)、[更新测试](../tests/Bd2Vacuum.Tests/UpdateTests.cs) |
+| 如何选择、运行和补充战斗回归样本 | [战斗回归样本](../tests/Bd2Vacuum.Tests/Cases/README.md) | [教材测试](../tests/Bd2Vacuum.Tests/BattleTests.cs)、[野外测试](../tests/Bd2Vacuum.Tests/FieldTests.cs)、[测试资源](../tests/Bd2Vacuum.Tests/Bd2Vacuum.Tests.csproj) |
 | 怎样确定最低加载器版本、验包、打标签和撰写 Release | [发版指南](release.md) | 业务模块依赖、上一正式版清单、目标提交、发行附件和 GitHub 草稿 |
 | 哪些数据影响决策、怎样定位和确认操作 | [游戏状态与输入](game-state.md) | [GameFrame](../src/Bd2Vacuum/Tasks/GameFrame.cs)、[游戏读取与输入](../src/Bd2Vacuum/Game/) |
 | 如何确认客户端兼容性、定位游戏成员 | [适配流程](probe-adaptation.md)和[混淆名称表](probe-symbols.md) | 目标游戏程序集、实际引用、反射字符串、发行 DLL |

@@ -7,8 +7,11 @@
     <MinimumLoaderVersion>1.0.0</MinimumLoaderVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <GameManagedDirectory>$(GameDirectory)/BrownDust II_Data/Managed</GameManagedDirectory>
+    <DefineConstants Condition="'$(BattleProbeDirectory)' != ''">$(DefineConstants);BATTLE_PROBE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Bd2Vacuum.Battle/*.cs" Link="Battle/%(Filename)%(Extension)" />
+    <Compile Include="../../tools/Bd2Vacuum.Replay/Scenario.cs;../../tools/Bd2Vacuum.Replay/OpeningReader.cs" Link="Replay/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Resources/Tactics/*.json" LogicalName="Tactics.%(Filename).json" />
     <InternalsVisibleTo Include="Bd2Vacuum.Tests" />
     <Using Include="System" />
@@ -48,6 +51,8 @@
     </PropertyGroup>
     <WriteLinesToFile File="$(_Info)" Overwrite="true" WriteOnlyWhenDifferent="true"
       Lines="namespace Bd2Vacuum%3B internal static class PluginInfo { public const string Version = &quot;$(Version)&quot;%3B public const string GameMvid = &quot;$(GameMvid)&quot;%3B }" />
+    <WriteLinesToFile Condition="'$(BattleProbeDirectory)' != ''" File="$(_Info)"
+      Lines="internal static class ProbePaths { public const string Directory = @&quot;$(BattleProbeDirectory)&quot;%3B public const string GameVersion = &quot;$(GameVersion)&quot;%3B }" />
     <ItemGroup><Compile Include="$(_Info)" /></ItemGroup>
   </Target>
 </Project>

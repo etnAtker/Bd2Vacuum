@@ -6,7 +6,7 @@ internal sealed class PointerGate
     private bool captured;
     public bool Block(bool overPanel, bool pressed, bool held, bool released)
     {
-        if (pressed) captured = overPanel;
+        if (pressed && overPanel) captured = true;
         var block = captured || overPanel && !held && !released;
         if (!held) captured = false;
         return block;

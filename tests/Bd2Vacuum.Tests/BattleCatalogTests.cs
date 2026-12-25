@@ -1,0 +1,215 @@
+using Bd2Vacuum.Replay;
+using Newtonsoft.Json.Linq;
+
+internal static class BattleCatalogTests
+{
+    internal static void Run(Action<string, Action> check)
+    {
+        check("战斗表扫描按组号和等级去重，保留备用服装、效果顺序和未引用记录", () =>
+        {
+            var t = Tables();
+            var skill = (JObject)t["skills"]![0]!.DeepClone();
+            skill["Id"] = 1;
+            ((JArray)t["skills"]!).Add(skill);
+            var report = Scan(t);
+            var counts = report["totals"]!;
+            Assert((int)counts["reachableSkills"]! == 2 && (int)counts["reachableEffects"]! == 2);
+            Assert((int)counts["wholeParsed"]! == 4 && report["combinations"]!.Count() == 1);
+            Assert((int)report["sources"]![0]!["Alternate"]! == 12 && report["unreferencedSkills"]!.Count() == 1);
+            Assert(report["unreferencedEffects"]!.Values<int>().SequenceEqual([3]));
+            Assert(report["variants"]![0]!["Effects"]!.Select(e => (int)e["Id"]!).SequenceEqual([1, 2]));
+        });
+        check("普通沉默和目标连锁不要求替换条件，缺少条件引用时报告阻塞", () =>
+        {
+            var t = Tables();
+            var second = t["effects"]![1]!;
+            Assert((bool)Scan(t)["decks"]!.Single()["StaticPass"]!);
+            second["ClassType"] = "ChainBuff";
+            second["SubType"] = 1;
+            second["BuffValue"] = 1;
+            Assert((bool)Scan(t)["decks"]!.Single()["StaticPass"]!);
+            second["ClassType"] = "BuffParent";
+            second["SubType"] = 5;
+            second["BuffTurn"] = 0;
+            second["ConditionAddBuffId"] = 3;
+            second["BuffConditionId"] = 88;
+            var deck = Scan(t)["decks"]!.Single();
+            Assert(!(bool)deck["StaticPass"]! && deck["SkillIssues"]!.Any(v => v.ToString().Contains("缺少条件 88")));
+        });
+        check("战斗表扫描保留同一技能的多项阻塞，按去重服装统计共同缺口", () =>
+        {
+            var t = Tables();
+            t["effects"]![0]!["ClassType"] = "BuffGroupCancel";
+            t["effects"]![0]!["SubType"] = 6;
+            t["effects"]![1]!["ClassType"] = "Aura";
+            var report = Scan(t);
+            var reasons = report["variants"]![0]!["Whole"]!.Values<string>().ToArray();
+            Assert(reasons.Any(r => r!.Contains("BuffGroupCancel")) && reasons.Any(r => r!.Contains("Aura")));
+            Assert((int)report["jointBlockers"]!.Single()["costumes"]! == 2);
+            Assert(report["priorities"]!.All(r => (int)r["soleBlockerCostumes"]! == 0));
+        });
+        check("条件和附加效果沿路径检查缺项与循环，共享节点不误判为环", () =>
+        {
+            var t = Tables();
+            t["effects"]![1]!["AddBuffId"] = 3;
+            t["effects"]![1]!["ConditionAddBuffId"] = 3;
+            t["effects"]![1]!["BuffConditionId"] = 41;
+            t["effects"]![2]!["AddBuffId"] = 2;
+            t["effects"]![2]!["ConditionAddBuffId"] = 99;
+            var r = Scan(t);
+            var issues = r["variants"]![0]!["Issues"]!.Values<string>().ToArray();
+            Assert(issues.Count(i => i!.Contains("循环引用")) == 2 && issues.Any(i => i!.Contains("缺少条件 41")));
+            Assert(issues.Any(i => i!.Contains("缺少效果")) && (int)r["totals"]!["classifiedComplete"]! == 0);
+            Assert(r["priorities"]!.Count() == 0 && !r["unreferencedEffects"]!.Any());
+        });
+        check("爆发逐级累积，前置效果进入组合，倍率不同的同类效果归入一组", () =>
+        {
+            var t = Tables();
+            t["characters"]![0]!["Type"] = 0;
+            t["decks"] = new JArray();
+            t["bursts"] = JArray.FromObject(new[] { 1, 2 }.Select(i => new
+            {
+                GroupId = 11, Id = i, ModifyAttackRange = 0, ModifyAttackRangeCount = 0, ModifyAttackType = 0,
+                SpReqCount = 0, ModifyRepeatCount = 0, CooldownDecreaseValue = 0, ModifyValue = Array.Empty<int>(),
+                BurstBuff = new[] { 3 }, BuffPriority = new[] { i - 1 }
+            }));
+            var r = Scan(t);
+            Assert(r["mechanisms"]!.Count() == 2 && r["combinations"]!.Count() == 3);
+            var last = r["variants"]![2]!;
+            Assert(last["Effects"]!.Count() == 4 && last["Opening"]!.Any(v => v.ToString().Contains("爆发附加")));
+            string signature = (string)r["combinations"]!.Single(c => (string)c["example"]! == (string)last["Key"]!)["signature"]!;
+            Assert(signature.IndexOf("前置爆发2", StringComparison.Ordinal) >= 0 &&
+                signature.IndexOf("前置爆发2", StringComparison.Ordinal) < signature.IndexOf("基础", StringComparison.Ordinal) &&
+                signature.IndexOf("基础", StringComparison.Ordinal) < signature.IndexOf("后置爆发1", StringComparison.Ordinal));
+        });
+        check("空技能单列，双方直接驱散通过解析，未支持的吸收减益保留效果号", () =>
+        {
+            var t = Tables();
+            t["characters"]![0]!["Type"] = 0;
+            t["effects"]![1]!["ClassType"] = "BuffGroupCancel";
+            t["effects"]![1]!["SubType"] = 1;
+            t["effects"]![1]!["BuffTurn"] = 0;
+            t["effects"]![1]!["MagicValue"] = 9000;
+            var report = Scan(t);
+            var ally = report["variants"]![0]!;
+            Assert(!ally["Opening"]!.Any() && !ally["Review"]!.Any() && !report["variants"]![1]!["Whole"]!.Any());
+            t["effects"]![1]!["SubType"] = 6;
+            report = Scan(t);
+            var enemy = report["variants"]![1]!;
+            Assert((int)enemy["Diagnostics"]!.Single()["Effect"]! == 2);
+            Assert((int)report["priorities"]!.Single(p => (string?)p["side"] == "敌方")["soleBlockerCostumes"]! == 2);
+            t["skills"]![0]!["BuffId"] = new JArray();
+            var empty = Scan(t);
+            Assert((int)empty["totals"]!["noEffects"]! == 4 && !empty["priorities"]!.Any());
+        });
+        check("场地和召唤物回到相同效果时保留两条独立路径", () =>
+        {
+            var t = Tables();
+            t["effects"]![0]!["ClassType"] = "Summon";
+            t["effects"]![0]!["BuffValue"] = 5;
+            t["effects"]![1]!["ClassType"] = "BattleAreaBuff";
+            t["effects"]![1]!["BuffValue"] = 6;
+            t["fields"] = JArray.FromObject(new[] { new { Id = 6, TeamType = 1, BuffID = 3 } });
+            var row = Scan(t)["variants"]![0]!;
+            Assert(row["Issues"]!.Single().ToString().Contains("循环引用"));
+            Assert(row["Effects"]!.Count(e => (int)e["Id"]! == 3) == 2);
+        });
+        check("按编队区分备用服装缺失、技能已解析和可破坏物限制", () =>
+        {
+            var t = Tables();
+            Assert((int)Scan(t)["totals"]!["deckStaticPass"]! == 1);
+            t["characters"]![0]!["Type"] = 3;
+            var deck = Scan(t)["decks"]!.Single();
+            Assert((bool)deck["SkillsParsed"]! && !(bool)deck["StaticPass"]!);
+            t["decks"]![0]!["CostumeId2"]![0] = 99;
+            deck = Scan(t)["decks"]!.Single();
+            Assert(!(bool)deck["SkillsParsed"]! && deck["SkillIssues"]!.Single().ToString().Contains("99"));
+        });
+        check("逐击差分标出反击位置、实测 HP 和暴击分支", () =>
+        {
+            var hit = new Bd2Vacuum.Battle.Hit(2, 7, 4, 51, 3, false, 80, 100, 20, true);
+            Assert(BattleDiff.Position(hit).Contains("效果 51 · 段号 3 · 反击"));
+            var actual = JObject.FromObject(new { action = 2, actor = 7, target = 4, value = 80, before = 100, after = 20, critical = false });
+            BattleDiff.CheckDamage(hit, actual);
+            actual["after"] = 0;
+            actual["critical"] = true;
+            try { BattleDiff.CheckDamage(hit, actual); }
+            catch (InvalidDataException e) when (e.Message.Contains("100 → 0") && e.Message.Contains("暴击")) { return; }
+            throw new Exception("未报告逐击差异");
+        });
+        check("跨章节编队按章节和编队号隔离，同一阻塞按编队计数，缺失章节不计入分母", () =>
+        {
+            var t = Tables();
+            t["schema"] = 2;
+            t.Remove("pack");
+            t["packs"] = JArray.FromObject(new[]
+            {
+                new { Id = 2, kind = "PackStory", status = "ok", count = 1 },
+                new { Id = 3, kind = "PackChar", status = "ok", count = 1 },
+                new { Id = 4, kind = "PackStory", status = "missing", count = 0 }
+            });
+            var decks = (JArray)t["decks"]!;
+            decks[0]!["Pack"] = 2;
+            var second = decks[0]!.DeepClone();
+            second["Pack"] = 3;
+            second["CostumeId2"]![0] = 99;
+            decks.Add(second);
+            var report = Scan(t);
+            Assert(report["sources"]!.Count() == 2 && report["packs"]!.Count() == 3);
+            Assert((int)report["totals"]!["decks"]! == 2 && (int)report["totals"]!["deckStaticPass"]! == 1);
+            Assert((int)report["packCoverage"]![0]!["staticPass"]! == 1 &&
+                (int)report["packCoverage"]![1]!["staticPass"]! == 0);
+            var only = report["deckPriorities"]!.Single();
+            Assert((int)only["soleBlockerDecks"]! == 1 && (string?)only["example"] == "3/1");
+            Assert(!report["kindCoverage"]![0]!["priorities"]!.Any() && report["kindCoverage"]![1]!["priorities"]!.Any());
+            t["packs"]![1]!["count"] = 0;
+            try { Scan(t); }
+            catch (InvalidDataException) { return; }
+            throw new Exception("章节数量与编队数不符时应拒绝统计");
+        });
+        check("战斗表扫描拒绝其他程序集的采样", () =>
+        {
+            var t = Tables();
+            t["gameMvid"] = "other";
+            try { Scan(t); }
+            catch (InvalidDataException) { return; }
+            throw new Exception("未拒绝错误版本");
+        });
+    }
+
+    private static JObject Scan(JObject tables) => JObject.FromObject(new BattleCatalog(tables).Report());
+
+    private static JObject Tables()
+    {
+        // 使用野外样本的逐击伤害和沉默字段，以下主键与关联关系只用于测试。
+        using var file = typeof(BattleCatalogTests).Assembly.GetManifestResourceStream("Battle.Support.json");
+        using var reader = new StreamReader(file!);
+        var actor = JObject.Parse(reader.ReadToEnd())["board"]!["red"]!["units"]![0]!;
+        var skill = actor["skill"]!;
+        skill["GroupId"] = 7;
+        skill["BuffId"] = new JArray(1, 2);
+        var effects = (JArray)actor["rules"]!["effects"]!;
+        effects.Add(effects[0].DeepClone());
+        for (int i = 0; i < effects.Count; i++)
+        {
+            effects[i]["Id"] = i + 1;
+            effects[i]["BuffConditionId"] = effects[i]["BuffType"] = effects[i]["BuffMakerType"] = 0;
+        }
+        effects[2]["BuffValue"] = 5;
+        return JObject.FromObject(new
+        {
+            schema = 1, gameVersion = "1218", gameMvid = Bd2Vacuum.Replay.Scenario.Mvid, pack = 1, missing = new JArray(),
+            characters = new[] { new { Id = 5, Type = 2, UniqueCharId = 5, DefaultCostumeId = 11, Element = 1 } },
+            costumes = new[] { 11, 12 }.Select(id => new { Id = id, UseUniqueCharId = 5, SkillGroupId = 7,
+                AttackType = 1, AttackRange = 0, AttackRangeCount = 1, TargetType = 0, SpAttackAddCount = 1, NorSubAttackBuffId = 0 }),
+            skills = new JArray(skill, new JObject { ["Id"] = 0, ["GroupId"] = 8 }),
+            effects, fields = new JArray(), conditions = new JArray(), bursts = new JArray(),
+            decks = new[] { new { Id = 1, CharId = new[] { 5 }, CostumeId = new[] { 11 }, CostumeId2 = new[] { 12 }, CostumeUseType = 0 } }
+        });
+    }
+
+    private static void Assert(bool valid)
+    {
+        if (!valid) throw new Exception("战斗表统计不符");
+    }
+}

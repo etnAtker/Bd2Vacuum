@@ -11,7 +11,7 @@ public sealed class GameInputBridge : BaseInput
     private int gateFrame = -1;
     private bool blocked;
     private readonly PointerGate gate = new();
-    private bool Blocked
+    internal bool Blocked
     {
         get
         {
@@ -31,7 +31,8 @@ public sealed class GameInputBridge : BaseInput
     public override bool mousePresent => Owner.VirtualPointer || (Original != null ? Original.mousePresent : base.mousePresent);
     public override Vector2 mousePosition => Owner.VirtualPointer ? Owner.VirtualMouse.position.ReadValue() :
         Blocked ? new Vector2(-100, -100) : Original != null ? Original.mousePosition : base.mousePosition;
-    public override Vector2 mouseScrollDelta => Owner.VirtualPointer || Blocked ? Vector2.zero :
+    internal bool WheelBlocked => Owner.VirtualPointer || Blocked || Owner.OverPanel(Input.mousePosition);
+    public override Vector2 mouseScrollDelta => WheelBlocked ? Vector2.zero :
         Original != null ? Original.mouseScrollDelta : base.mouseScrollDelta;
     public override float GetAxisRaw(string name) => Owner.KeyboardBlocked ? 0 :
         Original != null ? Original.GetAxisRaw(name) : base.GetAxisRaw(name);

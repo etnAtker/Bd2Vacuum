@@ -28,16 +28,19 @@ internal sealed partial class GameReader
                 .Select(ui => ui.GetType().Name).Distinct().ToArray()
         };
         frame.Locate = id => Inspect(id, Resolve(id), frame.Loading);
-        if (routine is MainStoryRoutine or MapResourceRoutine or TacticsRoutine)
+        if (routine is MainStoryRoutine or MapResourceRoutine or TacticsRoutine or BattleSolverRoutine)
             frame.Battle = ReadBattle(Visible<BattleResultUI>());
-        if (routine is MainStoryRoutine)
+        if (routine is MainStoryRoutine story)
         {
             frame.Quest = ReadQuest();
             frame.QuicklyQuest = ReadQuicklyQuest(Visible<QuicklyQuestUI>());
+            if (story.UseBattleSolver && frame.Battle?.Playing == true && !frame.Loading && AccountDataReady())
+                frame.Tactics = ReadSolverBattle(frame.Battle, allowTactics: false);
         }
         else if (!frame.Loading && AccountDataReady())
         {
             if (routine is TacticsRoutine tactics) frame.Tactics = ReadTactics(frame.Battle, tactics.UseOnlyCostume);
+            if (routine is BattleSolverRoutine) frame.Tactics = ReadSolverBattle(frame.Battle, allowTactics: true);
             if (routine is FishingRoutine) frame.Fishing = ReadFishing();
             if (routine is EquipmentCollectionRoutine)
             {
@@ -73,7 +76,7 @@ internal sealed partial class GameReader
         {
             FishingRoutine => ["fishing.cast", "fishing.hook", "fishing.fight", "fishing.result", "fishing.level", "fishing.stamina"],
             EquipmentCollectionRoutine => ["craft.list", "craft.back", "craft.make", "craft.minimum", "craft.plus", "craft.minus", "craft.ten", "craft.result.close"],
-            TacticsRoutine => [],
+            TacticsRoutine or BattleSolverRoutine => [],
             MapResourceRoutine => ["reward.close"],
             _ => ["field.quicklyQuest", "quicklyQuest.auto", "quicklyQuest.battle", "story.skip", "story.skipConfirm", "reward.close", "battle.auto", "battle.winExit"]
         };

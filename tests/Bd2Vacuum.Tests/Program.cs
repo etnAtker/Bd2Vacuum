@@ -1,5 +1,16 @@
 using Bd2Vacuum;
 
+if (args is ["--battle-trace", var file])
+{
+    try { BattleTrace.Check(file); }
+    catch (Exception e)
+    {
+        Console.Error.WriteLine("采样核对失败 · " + e.Message);
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 var routine = new MainStoryRoutine(new());
 var definition = routine.CreateDefinition();
 var passed = 0;
@@ -97,6 +108,14 @@ Check("可选战前剧情正常跳过和确认", () =>
     s.Show("story.skip"); s.ExpectAction("story.skip"); s.Complete();
     s.Show("story.skipConfirm"); s.ExpectAction("story.skipConfirm"); s.Complete();
     s.Show(); s.State.Battle.Started = true; s.State.Battle.Auto = true; s.WaitState("battle");
+});
+Check("快速探索点战斗后对话先于战斗标记出现，先跳过再切自动战斗", () =>
+{
+    var s = BattleButton(); s.ExpectAction("quicklyQuest.battle"); s.Complete();
+    s.Show("story.skip"); s.ExpectAction("story.skip"); s.Complete();
+    s.State.Battle!.Playing = true;
+    s.Show("story.skipConfirm", "battle.auto"); s.ExpectAction("story.skipConfirm"); s.Complete();
+    s.Show("battle.auto"); s.ExpectAction("battle.auto");
 });
 Check("直接开战前也能先开启游戏自动战斗", () =>
 {
@@ -214,6 +233,9 @@ EquipmentRoutineTests.Run(Check);
 MapResourceTests.Run(Check);
 FishingTests.Run(Check);
 TacticsTests.Run(Check);
+FieldTests.Run(Check);
+BattleCatalogTests.Run(Check);
+BattleTests.Run(Check);
 if (args is ["--measure"]) Performance.Measure();
 Console.WriteLine($"通过 {passed} 项测试。未连接或操作真实游戏。");
 

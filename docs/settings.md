@@ -22,13 +22,13 @@
 
 以下使用 [AppSettings](../src/Bd2Vacuum/Tasks/AppSettings.cs) 的 JSON 键名。带点的路径表示嵌套对象。配置变化时统一校验并静默保存。输入无效或写入失败时，控制台下方显示原因，界面恢复原值。
 
-[通用配置](#通用配置) · [地图资源](#地图资源) · [自动钓鱼](#自动钓鱼) · [战术教材](#战术教材) · [主线探索](#主线探索) · [装备补缺](#装备补缺)
+[通用配置](#通用配置) · [地图资源](#地图资源) · [自动钓鱼](#自动钓鱼) · [战术教材](#战术教材) · [战斗求解](#战斗求解) · [主线探索](#主线探索) · [装备补缺](#装备补缺)
 
 ### 通用配置
 
 | 字段 | 含义 | 默认值与范围 |
 |---|---|---|
-| `taskOrder` | 左栏任务顺序，启动游戏时选中首项 | 默认依次为 `MapResource`、`Fishing`、`Tactics`、`MainStory`、`EquipmentCollection`，各出现一次 |
+| `taskOrder` | 左栏任务顺序，启动游戏时选中首项 | 默认依次为 `MapResource`、`Fishing`、`Tactics`、`BattleSolver`、`MainStory`、`EquipmentCollection`，各出现一次 |
 | `windowOpacity` | 主窗口和状态条的不透明度，单位为百分比 | 100，范围 30–100，直接输入后确认生效，点击加减按钮立即生效 |
 | `windowZoom` | 主窗口和状态条的缩放百分比 | 100，范围 70–200。画面较小时自动缩小以容纳主窗口 |
 | `panelPosition`、`barPosition` | 主窗口和状态条左上角相对画面左上角的坐标，按缩放前的单位记录 | 主窗口默认居中，状态条默认 `{"x":18,"y":18}`。`x`、`y` 均为非负有限数 |
@@ -44,7 +44,7 @@
 
 快捷键支持单个字母、数字、功能键、方向键等。纯修饰键和鼠标按键不参与录入。键名以[快捷键解析逻辑](../src/Bd2Vacuum/UI/Shortcuts.cs)为准，数字行的 1 对应 `Alpha1`，小键盘的 1 对应 `Keypad1`。
 
-已有完整的 `taskOrder` 时沿用保存的顺序。仅缺少 `Tactics` 时，将它插入第三位，其余任务保持相对顺序。
+已有完整的 `taskOrder` 时沿用保存的顺序。四任务配置先把 `Tactics` 插入第三位。五任务配置缺少 `BattleSolver` 时，把它插在 `Tactics` 之后，其余任务保持相对顺序。
 
 ### 地图资源
 
@@ -89,20 +89,39 @@
 
 [挑战范围](usage.md#战术教材)由本组攻略和游戏通关记录决定。个人配置不保存关号或进度。
 
+### 战斗求解
+
+“允许减员”和“考虑暴击”在“任务看板”中调整，其余持久选项在“任务设置”中调整。下表列出 `solver` 下的配置键。修改后请重新求解。预览方案只保留在内存中。
+
+| 界面选项 | 配置键 | 默认值 | 对搜索的影响 |
+|---|---|---|---|
+| 搜索时限（秒） | `solver.seconds` | 30 | 每次搜索限 1–300 秒，暂停时间不计入。普通加减步长为 5 秒 |
+| 允许调整站位 | `solver.reposition` | 开启 | 关闭时保留我方当前格号 |
+| 允许调整出手顺序 | `solver.reorder` | 开启 | 关闭时按当前队列出手 |
+| 允许使用爆发 | `solver.burst` | 开启 | 关闭时只考虑零爆发。开启后仍受技能配置、SP 和搜索策略限制 |
+| 允许减员 | `solver.allowCasualties` | 开启 | 允许多回合路线中我方新增阵亡，阵亡角色继续占格 |
+| 考虑暴击 | `solver.allowCritical` | 开启 | 允许依赖我方随机暴击。关闭时仍计算必定暴击，仍复测敌方暴击与概率预约 |
+| 重新挑战次数（0 关闭） | `solver.retryLimit` | 5 | 每场允许 0–99 次，0 关闭。仅在自动提交过回合且续算无解时触发。优先上一回合，不可用时回到最初 |
+
+- “仅执行此回合”默认关闭，只在当前业务模块运行期间保留。勾选后仍可搜索多回合方案。点击“求解并执行”只布置当前回合，等待手动提交。该选项不影响[主线探索](#主线探索)。
+- 关闭“允许调整站位”或“允许调整出手顺序”会将搜索范围限制为本回合击杀。有持续效果或我方召唤物时，续算需要同时开启这两项。详见[战斗求解排查](usage.md#战斗求解排查)。
+
 ### 主线探索
 
-配置保存在 `mainStory`，以下时间单位均为秒，取正整数。
+“使用战斗求解”对应 `mainStory.useBattleSolver`，默认关闭（`false`），使用游戏自动战斗。开启时沿用[战斗求解](#战斗求解)的持久选项，自动提交整场。详见[主线探索操作](usage.md#主线探索)。
+
+下表字段均位于 `mainStory`，单位为秒，须为正整数。搜索时限按单次求解计算，战斗阶段上限包含求解、执行和重新挑战。
 
 | 字段 | 阶段 | 默认值 |
 |---|---|---|
-| `locateTimeoutSeconds` | 定位 | 30 |
-| `explorationTimeoutSeconds` | 探索 | 60 |
-| `storyTimeoutSeconds` | 自动剧情 | 180 |
-| `battleEntryTimeoutSeconds` | 战前准备 | 60 |
-| `battleTimeoutSeconds` | 战斗 | 600 |
-| `settlementTimeoutSeconds` | 结算 | 30 |
-| `returnTimeoutSeconds` | 返回 | 30 |
-| `rewardTimeoutSeconds` | 领奖 | 30 |
+| `locateTimeoutSeconds` | 阶段定位 | 30 |
+| `explorationTimeoutSeconds` | 快速探索 | 60 |
+| `storyTimeoutSeconds` | 剧情推进 | 180 |
+| `battleEntryTimeoutSeconds` | 进入战斗 | 60 |
+| `battleTimeoutSeconds` | 自动战斗或整场战斗 | 600 |
+| `settlementTimeoutSeconds` | 战斗结算 | 30 |
+| `returnTimeoutSeconds` | 返回探索 | 30 |
+| `rewardTimeoutSeconds` | 领取奖励 | 30 |
 
 ### 装备补缺
 

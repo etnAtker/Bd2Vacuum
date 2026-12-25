@@ -16,6 +16,7 @@ public sealed partial class Plugin
         TaskKind.MapResource => "地图资源",
         TaskKind.Fishing => "自动钓鱼",
         TaskKind.Tactics => "战术教材",
+        TaskKind.BattleSolver => "战斗求解",
         TaskKind.MainStory => "主线探索",
         TaskKind.EquipmentCollection => "装备补缺",
         _ => throw new ArgumentOutOfRangeException(nameof(task))
@@ -31,7 +32,7 @@ public sealed partial class Plugin
     private Rect panel = new(0, 0, Width, Height), bar = new(18, 18, BarWidth, 40);
     private float scale = 1, contentHeight;
     private Vector2 scroll, taskScroll, offset;
-    private const int TaskStep = 46, TaskView = TaskStep * 5;
+    private const int TaskStep = 41, TaskView = TaskStep * 6;
     private string feedback = "", mapBarText = "";
     private float feedbackUntil;
 
@@ -102,6 +103,9 @@ public sealed partial class Plugin
     public void Draw()
     {
         if (input == null || !OverlayVisible) return;
+#if BATTLE_PROBE
+        long drawStart = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
         var matrix = GUI.matrix;
         var color = GUI.color;
         var depth = GUI.depth;
@@ -155,7 +159,15 @@ public sealed partial class Plugin
             request = () => Stop("控制台绘制失败 · " + error.Message);
             host.Error(error);
         }
-        finally { GUI.matrix = matrix; GUI.color = color; GUI.depth = depth; }
+        finally
+        {
+            GUI.matrix = matrix; GUI.color = color; GUI.depth = depth;
+            var e = Event.current;
+            if ((e.isMouse || e.type == EventType.ScrollWheel) && OverPanel(Input.mousePosition)) e.Use();
+#if BATTLE_PROBE
+            drawTicks += System.Diagnostics.Stopwatch.GetTimestamp() - drawStart;
+#endif
+        }
     }
 
     private string StateLabel => testing ? "测试中" : pausing ? "正在暂停" : runner.Paused ? "已暂停" :
@@ -197,8 +209,8 @@ public sealed partial class Plugin
         for (int i = 0; i < order.Length; i++)
         {
             var task = order[i];
-            int y = 4 + TaskStep * i;
-            var handle = new Rect(0, y, 30, 38);
+            int y = 2 + TaskStep * i;
+            var handle = new Rect(0, y, 30, 37);
             bool hover = inside && handle.Contains(e.mousePosition);
             if (hover && e.type == EventType.MouseDown && e.button == 0)
             {
@@ -207,7 +219,7 @@ public sealed partial class Plugin
             }
             Fill(handle, taskDrag == i ? Accent : Raised);
             Text(handle.x, y + 4, handle.width, "≡", taskDrag == i ? Background : hover ? Ink : Muted, 20, true);
-            if (Button(32, y, width - 32, TaskName(task), selected == task, !runner.Running && !testing && taskDrag < 0, 38))
+            if (Button(32, y, width - 32, TaskName(task), selected == task, !runner.Running && !testing && taskDrag < 0, 37))
                 request = () => { SelectTask(task); tab = 0; };
         }
         if (taskDrag < 0) return;
@@ -246,9 +258,12 @@ public sealed partial class Plugin
         Fill(new(12, 314, 152, 1), Raised);
         Text(22, 332, 140, StateLabel, runner.Status?.Phase == "faulted" ? Alert : Accent, 18);
         Text(22, 365, 140, $"用时  {runner.Elapsed:hh\\:mm\\:ss}", Muted);
-        if (Button(12, 408, 152, runner.Running ? runner.Paused ? "继续执行" : "暂停" : "开始执行",
+        if ((runner.Running || selected != TaskKind.BattleSolver) &&
+            Button(12, 408, 152, runner.Running ? runner.Paused ? "继续执行" : "暂停" : "开始执行",
             true, !testing && !pausing, 44)) request = runner.Running ? Pause : StartTask;
-        if (Button(12, 464, 152, "停止", false, runner.Running || testing, 42)) request = () => Stop();
+        if ((selected != TaskKind.BattleSolver || runner.Running || testing) &&
+            Button(12, 464, 152, runner.Running && runner.Status?.State == "solver" ? "取消" : "停止",
+            false, runner.Running || testing, 42)) request = () => Stop();
         for (int i = 0; i < Tabs.Length; i++)
         {
             if (!Button(196 + i * 126, 64, 120, Tabs[i], tab == i, true, 36)) continue;
@@ -283,8 +298,10 @@ public sealed partial class Plugin
             if (Button(704, 462, 110, "清空列表")) history.Clear();
         }
         Fill(new(176, 502, Width - 176, 46), Surface);
-        var status = runner.Status?.Message ?? (tab == 0 ? startHint : "");
-        Text(198, 510, 628, Time.realtimeSinceStartup < feedbackUntil ? feedback : status, Ink, 14);
+        var status = runner.Status?.Message;
+        if (status == null && tab == 0 && selected != TaskKind.BattleSolver && latest is { Loading: false, Blocked: false })
+            status = startHint.Length == 0 ? "准备就绪" : startHint;
+        Text(198, 510, 628, Time.realtimeSinceStartup < feedbackUntil ? feedback : status ?? "", Ink, 14);
     }
 
     private static void Fill(Rect rect, Color color)

@@ -1,0 +1,1072 @@
+{
+  "gameMvid": "d4989ecc-d47f-415e-9a28-7a60b1293532",
+  "group": 11,
+  "stage": 4,
+  "rules": {
+    "width": 3,
+    "cells": 12,
+    "maxSp": 20,
+    "minDamage": 1,
+    "chainRate": 0.1,
+    "hpLimit": 50000.0,
+    "maxDefense": 0.9
+  },
+  "blue": {
+    "sp": 12,
+    "units": [
+      {
+        "rules": {
+          "bursts": [
+            {
+              "Id": 1,
+              "SpReqCount": 1,
+              "ModifyAttackRange": 0,
+              "ModifyAttackRangeCount": 0,
+              "ModifyRepeatCount": 0,
+              "CooldownDecreaseValue": 0,
+              "ModifyAttackType": 0,
+              "ModifyValue": [
+                0.1,
+                0.0,
+                0.0
+              ],
+              "ValueType": [
+                10,
+                0,
+                0
+              ],
+              "BuffOrder": [
+                1,
+                0,
+                0
+              ],
+              "BuffPriority": [],
+              "effects": []
+            },
+            {
+              "Id": 2,
+              "SpReqCount": 1,
+              "ModifyAttackRange": 0,
+              "ModifyAttackRangeCount": 0,
+              "ModifyRepeatCount": 0,
+              "CooldownDecreaseValue": 0,
+              "ModifyAttackType": 0,
+              "ModifyValue": [
+                0.1,
+                0.0,
+                0.0
+              ],
+              "ValueType": [
+                10,
+                0,
+                0
+              ],
+              "BuffOrder": [
+                1,
+                0,
+                0
+              ],
+              "BuffPriority": [],
+              "effects": []
+            },
+            {
+              "Id": 3,
+              "SpReqCount": 1,
+              "ModifyAttackRange": 0,
+              "ModifyAttackRangeCount": 0,
+              "ModifyRepeatCount": 0,
+              "CooldownDecreaseValue": 0,
+              "ModifyAttackType": 0,
+              "ModifyValue": [
+                1.5,
+                0.0,
+                0.0
+              ],
+              "ValueType": [
+                10,
+                0,
+                0
+              ],
+              "BuffOrder": [
+                0,
+                0,
+                0
+              ],
+              "BuffPriority": [],
+              "effects": []
+            }
+          ],
+          "targetType": 0,
+          "spGain": 1,
+          "attackType": 0,
+          "rangeCount": 1,
+          "element": 3,
+          "knockback": {
+            "Id": 2001,
+            "ClassType": "KnockBack",
+            "SubType": 4,
+            "BuffTurn": 1,
+            "StatType": 3,
+            "BuffCountType": 0,
+            "OverLapCount": 0,
+            "OverLapMax": 0,
+            "OverLapRedeucePerTurn": 0,
+            "BuffValue": 0.0,
+            "MagicValue": 0.25,
+            "OwnerType": 0,
+            "AddBuffId": 9002,
+            "BuffApplyType": 0,
+            "ConditionAddBuffId": 0,
+            "groups": [
+              101,
+              200,
+              300,
+              1005,
+              100503
+            ]
+          },
+          "effects": [
+            {
+              "Id": 303500201,
+              "ClassType": "DotDamage",
+              "SubType": 0,
+              "BuffTurn": 0,
+              "StatType": 3,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": 5.5,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 0,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                101,
+                200,
+                300,
+                0
+              ]
+            },
+            {
+              "Id": 303500202,
+              "ClassType": "StatBuff",
+              "SubType": 10,
+              "BuffTurn": 6,
+              "StatType": 3,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": 0.4,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 2,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                100,
+                200,
+                300,
+                2001,
+                200100
+              ]
+            },
+            {
+              "Id": 303500203,
+              "ClassType": "SpReduction",
+              "SubType": 10,
+              "BuffTurn": 6,
+              "StatType": 0,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": -1.0,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 2,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                100,
+                200,
+                300,
+                2015
+              ]
+            }
+          ]
+        },
+        "id": 7,
+        "character": 30352,
+        "hp": 2121,
+        "maxHp": 2121,
+        "chain": 0,
+        "costume": 303520,
+        "level": 0,
+        "stats": {
+          "CST_HEALTH": 2121.0,
+          "CST_PHYSICALDAMAGE": 352.0,
+          "CST_MAGICDAMAGE": 0.0,
+          "CST_PHYSICALDEFENSE": 0.0,
+          "CST_MAGICDEFENSE": 0.0,
+          "CST_CRITICALCHANCE": 0.0,
+          "CST_CRITICALDAMAGERATE": 0.0,
+          "CST_ELEMENT_DAMAGE": 0.5,
+          "CST_ELEMENT_RESISTANCE": 0.0
+        },
+        "skill": {
+          "Id": 0,
+          "GroupId": 303520,
+          "Cooldown": 5,
+          "SpReqCount": 5,
+          "AttackType": 1,
+          "AttackRange": 29,
+          "AttackRangeCount": 1,
+          "AttackMoveType": 0,
+          "TargetType": 0,
+          "MainTargetType": 0,
+          "MainTargetValue": 0,
+          "RepeatCount": 1
+        },
+        "skillTurns": {},
+        "buffs": []
+      },
+      {
+        "rules": {
+          "bursts": [
+            {
+              "Id": 1,
+              "SpReqCount": 2,
+              "ModifyAttackRange": 0,
+              "ModifyAttackRangeCount": 0,
+              "ModifyRepeatCount": 2,
+              "CooldownDecreaseValue": 0,
+              "ModifyAttackType": 0,
+              "ModifyValue": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "ValueType": [
+                0,
+                0,
+                0
+              ],
+              "BuffOrder": [
+                0,
+                0,
+                0
+              ],
+              "BuffPriority": [],
+              "effects": []
+            },
+            {
+              "Id": 2,
+              "SpReqCount": 1,
+              "ModifyAttackRange": 0,
+              "ModifyAttackRangeCount": 0,
+              "ModifyRepeatCount": 0,
+              "CooldownDecreaseValue": 0,
+              "ModifyAttackType": 0,
+              "ModifyValue": [
+                0.04,
+                0.0,
+                0.0
+              ],
+              "ValueType": [
+                10,
+                0,
+                0
+              ],
+              "BuffOrder": [
+                0,
+                0,
+                0
+              ],
+              "BuffPriority": [],
+              "effects": []
+            },
+            {
+              "Id": 3,
+              "SpReqCount": 1,
+              "ModifyAttackRange": 0,
+              "ModifyAttackRangeCount": 0,
+              "ModifyRepeatCount": 0,
+              "CooldownDecreaseValue": 0,
+              "ModifyAttackType": 0,
+              "ModifyValue": [
+                0.04,
+                0.0,
+                0.0
+              ],
+              "ValueType": [
+                10,
+                0,
+                0
+              ],
+              "BuffOrder": [
+                0,
+                0,
+                0
+              ],
+              "BuffPriority": [],
+              "effects": []
+            }
+          ],
+          "targetType": 0,
+          "spGain": 1,
+          "attackType": 1,
+          "rangeCount": 1,
+          "element": 0,
+          "knockback": {
+            "Id": 2102,
+            "ClassType": "KnockBack",
+            "SubType": 2,
+            "BuffTurn": 1,
+            "StatType": 4,
+            "BuffCountType": 0,
+            "OverLapCount": 0,
+            "OverLapMax": 0,
+            "OverLapRedeucePerTurn": 0,
+            "BuffValue": 0.0,
+            "MagicValue": 0.25,
+            "OwnerType": 0,
+            "AddBuffId": 9002,
+            "BuffApplyType": 0,
+            "ConditionAddBuffId": 0,
+            "groups": [
+              101,
+              200,
+              300,
+              1005,
+              100501
+            ]
+          },
+          "effects": [
+            {
+              "Id": 367800401,
+              "ClassType": "DotDamage",
+              "SubType": 0,
+              "BuffTurn": 0,
+              "StatType": 1,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": 0.16,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 0,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                101,
+                200,
+                300,
+                0
+              ]
+            },
+            {
+              "Id": 367800402,
+              "ClassType": "Revival",
+              "SubType": 0,
+              "BuffTurn": 4,
+              "StatType": 0,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": 0.5,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 367800406,
+              "BuffApplyType": 2,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                100,
+                200,
+                300,
+                2005
+              ],
+              "revival": {
+                "Id": 367800406,
+                "ClassType": "Barrier",
+                "SubType": 0,
+                "BuffTurn": 2,
+                "StatType": 0,
+                "BuffCountType": 0,
+                "OverLapCount": 0,
+                "OverLapMax": 0,
+                "OverLapRedeucePerTurn": 0,
+                "BuffValue": 0.5,
+                "MagicValue": 0.0,
+                "OwnerType": 0,
+                "AddBuffId": 0,
+                "BuffApplyType": 2,
+                "ConditionAddBuffId": 0,
+                "groups": [
+                  100,
+                  200,
+                  300,
+                  2006,
+                  200600,
+                  2006000
+                ]
+              }
+            }
+          ]
+        },
+        "id": 8,
+        "character": 36784,
+        "hp": 5145,
+        "maxHp": 5145,
+        "chain": 0,
+        "costume": 367840,
+        "level": 0,
+        "stats": {
+          "CST_HEALTH": 5145.0,
+          "CST_PHYSICALDAMAGE": 0.0,
+          "CST_MAGICDAMAGE": 99.0,
+          "CST_PHYSICALDEFENSE": 0.0,
+          "CST_MAGICDEFENSE": 0.0,
+          "CST_CRITICALCHANCE": 0.0,
+          "CST_CRITICALDAMAGERATE": 0.0,
+          "CST_ELEMENT_DAMAGE": 0.5,
+          "CST_ELEMENT_RESISTANCE": 0.5
+        },
+        "skill": {
+          "Id": 0,
+          "GroupId": 367840,
+          "Cooldown": 7,
+          "SpReqCount": 4,
+          "AttackType": 1,
+          "AttackRange": 13,
+          "AttackRangeCount": 2,
+          "AttackMoveType": 1,
+          "TargetType": 0,
+          "MainTargetType": 0,
+          "MainTargetValue": 0,
+          "RepeatCount": 8
+        },
+        "skillTurns": {},
+        "buffs": []
+      }
+    ]
+  },
+  "red": {
+    "sp": 15,
+    "units": [
+      {
+        "rules": {
+          "reservations": [
+            {
+              "costume": 718130,
+              "SpReqCount": 1,
+              "Cooldown": 3
+            }
+          ],
+          "targetType": 0,
+          "spGain": 1,
+          "attackType": 0,
+          "rangeCount": 1,
+          "element": 3,
+          "effects": [
+            {
+              "Id": 718100301,
+              "ClassType": "DotDamage",
+              "SubType": 0,
+              "BuffTurn": 0,
+              "StatType": 3,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": 2.0,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 0,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                101,
+                200,
+                300,
+                0
+              ]
+            },
+            {
+              "Id": 718100302,
+              "ClassType": "CoolTimeChange",
+              "SubType": 10,
+              "BuffTurn": 0,
+              "StatType": 0,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": -2.0,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 0,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                100,
+                200,
+                300,
+                0
+              ]
+            }
+          ]
+        },
+        "id": 1,
+        "character": 71813,
+        "cell": 3,
+        "hp": 23500,
+        "maxHp": 23500,
+        "chain": 0,
+        "costume": 718130,
+        "level": 0,
+        "action": 718130,
+        "burst": 0,
+        "stats": {
+          "CST_HEALTH": 23500.0,
+          "CST_PHYSICALDAMAGE": 150.0,
+          "CST_MAGICDAMAGE": 0.0,
+          "CST_PHYSICALDEFENSE": 0.2,
+          "CST_MAGICDEFENSE": 0.2,
+          "CST_CRITICALCHANCE": 0.0,
+          "CST_CRITICALDAMAGERATE": 0.0,
+          "CST_ELEMENT_DAMAGE": 0.5,
+          "CST_ELEMENT_RESISTANCE": 0.0
+        },
+        "skill": {
+          "Id": 0,
+          "GroupId": 718130,
+          "Cooldown": 3,
+          "SpReqCount": 1,
+          "AttackType": 1,
+          "AttackRange": 25,
+          "AttackRangeCount": 1,
+          "AttackMoveType": 0,
+          "TargetType": 0,
+          "MainTargetType": 0,
+          "MainTargetValue": 0,
+          "RepeatCount": 1
+        },
+        "skillTurns": {},
+        "buffs": []
+      },
+      {
+        "rules": {
+          "reservations": [
+            {
+              "costume": 718130,
+              "SpReqCount": 1,
+              "Cooldown": 3
+            }
+          ],
+          "targetType": 0,
+          "spGain": 1,
+          "attackType": 0,
+          "rangeCount": 1,
+          "element": 3,
+          "effects": [
+            {
+              "Id": 718100301,
+              "ClassType": "DotDamage",
+              "SubType": 0,
+              "BuffTurn": 0,
+              "StatType": 3,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": 2.0,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 0,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                101,
+                200,
+                300,
+                0
+              ]
+            },
+            {
+              "Id": 718100302,
+              "ClassType": "CoolTimeChange",
+              "SubType": 10,
+              "BuffTurn": 0,
+              "StatType": 0,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": -2.0,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 0,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                100,
+                200,
+                300,
+                0
+              ]
+            }
+          ]
+        },
+        "id": 2,
+        "character": 71813,
+        "cell": 1,
+        "hp": 23500,
+        "maxHp": 23500,
+        "chain": 0,
+        "costume": 718130,
+        "level": 0,
+        "action": 718130,
+        "burst": 0,
+        "stats": {
+          "CST_HEALTH": 23500.0,
+          "CST_PHYSICALDAMAGE": 150.0,
+          "CST_MAGICDAMAGE": 0.0,
+          "CST_PHYSICALDEFENSE": 0.2,
+          "CST_MAGICDEFENSE": 0.2,
+          "CST_CRITICALCHANCE": 0.0,
+          "CST_CRITICALDAMAGERATE": 0.0,
+          "CST_ELEMENT_DAMAGE": 0.5,
+          "CST_ELEMENT_RESISTANCE": 0.0
+        },
+        "skill": {
+          "Id": 0,
+          "GroupId": 718130,
+          "Cooldown": 3,
+          "SpReqCount": 1,
+          "AttackType": 1,
+          "AttackRange": 25,
+          "AttackRangeCount": 1,
+          "AttackMoveType": 0,
+          "TargetType": 0,
+          "MainTargetType": 0,
+          "MainTargetValue": 0,
+          "RepeatCount": 1
+        },
+        "skillTurns": {},
+        "buffs": []
+      },
+      {
+        "rules": {
+          "reservations": [
+            {
+              "costume": 718130,
+              "SpReqCount": 1,
+              "Cooldown": 3
+            }
+          ],
+          "targetType": 0,
+          "spGain": 1,
+          "attackType": 0,
+          "rangeCount": 1,
+          "element": 3,
+          "effects": [
+            {
+              "Id": 718100301,
+              "ClassType": "DotDamage",
+              "SubType": 0,
+              "BuffTurn": 0,
+              "StatType": 3,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": 2.0,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 0,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                101,
+                200,
+                300,
+                0
+              ]
+            },
+            {
+              "Id": 718100302,
+              "ClassType": "CoolTimeChange",
+              "SubType": 10,
+              "BuffTurn": 0,
+              "StatType": 0,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": -2.0,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 0,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                100,
+                200,
+                300,
+                0
+              ]
+            }
+          ]
+        },
+        "id": 3,
+        "character": 71813,
+        "cell": 5,
+        "hp": 23500,
+        "maxHp": 23500,
+        "chain": 0,
+        "costume": 718130,
+        "level": 0,
+        "action": 718130,
+        "burst": 0,
+        "stats": {
+          "CST_HEALTH": 23500.0,
+          "CST_PHYSICALDAMAGE": 150.0,
+          "CST_MAGICDAMAGE": 0.0,
+          "CST_PHYSICALDEFENSE": 0.2,
+          "CST_MAGICDEFENSE": 0.2,
+          "CST_CRITICALCHANCE": 0.0,
+          "CST_CRITICALDAMAGERATE": 0.0,
+          "CST_ELEMENT_DAMAGE": 0.5,
+          "CST_ELEMENT_RESISTANCE": 0.0
+        },
+        "skill": {
+          "Id": 0,
+          "GroupId": 718130,
+          "Cooldown": 3,
+          "SpReqCount": 1,
+          "AttackType": 1,
+          "AttackRange": 25,
+          "AttackRangeCount": 1,
+          "AttackMoveType": 0,
+          "TargetType": 0,
+          "MainTargetType": 0,
+          "MainTargetValue": 0,
+          "RepeatCount": 1
+        },
+        "skillTurns": {},
+        "buffs": []
+      },
+      {
+        "rules": {
+          "reservations": [
+            {
+              "costume": 718230,
+              "SpReqCount": 1,
+              "Cooldown": 1
+            }
+          ],
+          "targetType": 1,
+          "spGain": 1,
+          "attackType": 0,
+          "rangeCount": 1,
+          "element": 3,
+          "effects": [
+            {
+              "Id": 718200301,
+              "ClassType": "DotDamage",
+              "SubType": 0,
+              "BuffTurn": 0,
+              "StatType": 3,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": 4.0,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 0,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                101,
+                200,
+                300,
+                0
+              ]
+            },
+            {
+              "Id": 718200302,
+              "ClassType": "Vulnerable",
+              "SubType": 0,
+              "BuffTurn": 4,
+              "StatType": 0,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": 1.0,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 0,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                101,
+                200,
+                300,
+                1007,
+                100700
+              ]
+            }
+          ]
+        },
+        "id": 4,
+        "character": 71823,
+        "cell": 6,
+        "hp": 29400,
+        "maxHp": 29400,
+        "chain": 0,
+        "costume": 718230,
+        "level": 0,
+        "action": 718230,
+        "burst": 0,
+        "stats": {
+          "CST_HEALTH": 29400.0,
+          "CST_PHYSICALDAMAGE": 240.0,
+          "CST_MAGICDAMAGE": 0.0,
+          "CST_PHYSICALDEFENSE": 0.0,
+          "CST_MAGICDEFENSE": 0.0,
+          "CST_CRITICALCHANCE": 0.0,
+          "CST_CRITICALDAMAGERATE": 0.0,
+          "CST_ELEMENT_DAMAGE": 0.5,
+          "CST_ELEMENT_RESISTANCE": 0.0
+        },
+        "skill": {
+          "Id": 0,
+          "GroupId": 718230,
+          "Cooldown": 1,
+          "SpReqCount": 1,
+          "AttackType": 1,
+          "AttackRange": 1,
+          "AttackRangeCount": 2,
+          "AttackMoveType": 1,
+          "TargetType": 1,
+          "MainTargetType": 0,
+          "MainTargetValue": 0,
+          "RepeatCount": 1
+        },
+        "skillTurns": {},
+        "buffs": []
+      },
+      {
+        "rules": {
+          "reservations": [
+            {
+              "costume": 718230,
+              "SpReqCount": 1,
+              "Cooldown": 1
+            }
+          ],
+          "targetType": 1,
+          "spGain": 1,
+          "attackType": 0,
+          "rangeCount": 1,
+          "element": 3,
+          "effects": [
+            {
+              "Id": 718200301,
+              "ClassType": "DotDamage",
+              "SubType": 0,
+              "BuffTurn": 0,
+              "StatType": 3,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": 4.0,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 0,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                101,
+                200,
+                300,
+                0
+              ]
+            },
+            {
+              "Id": 718200302,
+              "ClassType": "Vulnerable",
+              "SubType": 0,
+              "BuffTurn": 4,
+              "StatType": 0,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": 1.0,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 0,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                101,
+                200,
+                300,
+                1007,
+                100700
+              ]
+            }
+          ]
+        },
+        "id": 5,
+        "character": 71823,
+        "cell": 10,
+        "hp": 29400,
+        "maxHp": 29400,
+        "chain": 0,
+        "costume": 718230,
+        "level": 0,
+        "action": 718230,
+        "burst": 0,
+        "stats": {
+          "CST_HEALTH": 29400.0,
+          "CST_PHYSICALDAMAGE": 240.0,
+          "CST_MAGICDAMAGE": 0.0,
+          "CST_PHYSICALDEFENSE": 0.0,
+          "CST_MAGICDEFENSE": 0.0,
+          "CST_CRITICALCHANCE": 0.0,
+          "CST_CRITICALDAMAGERATE": 0.0,
+          "CST_ELEMENT_DAMAGE": 0.5,
+          "CST_ELEMENT_RESISTANCE": 0.0
+        },
+        "skill": {
+          "Id": 0,
+          "GroupId": 718230,
+          "Cooldown": 1,
+          "SpReqCount": 1,
+          "AttackType": 1,
+          "AttackRange": 1,
+          "AttackRangeCount": 2,
+          "AttackMoveType": 1,
+          "TargetType": 1,
+          "MainTargetType": 0,
+          "MainTargetValue": 0,
+          "RepeatCount": 1
+        },
+        "skillTurns": {},
+        "buffs": []
+      },
+      {
+        "rules": {
+          "reservations": [
+            {
+              "costume": 718230,
+              "SpReqCount": 1,
+              "Cooldown": 1
+            }
+          ],
+          "targetType": 1,
+          "spGain": 1,
+          "attackType": 0,
+          "rangeCount": 1,
+          "element": 3,
+          "effects": [
+            {
+              "Id": 718200301,
+              "ClassType": "DotDamage",
+              "SubType": 0,
+              "BuffTurn": 0,
+              "StatType": 3,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": 4.0,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 0,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                101,
+                200,
+                300,
+                0
+              ]
+            },
+            {
+              "Id": 718200302,
+              "ClassType": "Vulnerable",
+              "SubType": 0,
+              "BuffTurn": 4,
+              "StatType": 0,
+              "BuffCountType": 0,
+              "OverLapCount": 0,
+              "OverLapMax": 0,
+              "OverLapRedeucePerTurn": 0,
+              "BuffValue": 1.0,
+              "MagicValue": 0.0,
+              "OwnerType": 0,
+              "AddBuffId": 0,
+              "BuffApplyType": 0,
+              "ConditionAddBuffId": 0,
+              "groups": [
+                101,
+                200,
+                300,
+                1007,
+                100700
+              ]
+            }
+          ]
+        },
+        "id": 6,
+        "character": 71823,
+        "cell": 8,
+        "hp": 29400,
+        "maxHp": 29400,
+        "chain": 0,
+        "costume": 718230,
+        "level": 0,
+        "action": 718230,
+        "burst": 0,
+        "stats": {
+          "CST_HEALTH": 29400.0,
+          "CST_PHYSICALDAMAGE": 240.0,
+          "CST_MAGICDAMAGE": 0.0,
+          "CST_PHYSICALDEFENSE": 0.0,
+          "CST_MAGICDEFENSE": 0.0,
+          "CST_CRITICALCHANCE": 0.0,
+          "CST_CRITICALDAMAGERATE": 0.0,
+          "CST_ELEMENT_DAMAGE": 0.5,
+          "CST_ELEMENT_RESISTANCE": 0.0
+        },
+        "skill": {
+          "Id": 0,
+          "GroupId": 718230,
+          "Cooldown": 1,
+          "SpReqCount": 1,
+          "AttackType": 1,
+          "AttackRange": 1,
+          "AttackRangeCount": 2,
+          "AttackMoveType": 1,
+          "TargetType": 1,
+          "MainTargetType": 0,
+          "MainTargetValue": 0,
+          "RepeatCount": 1
+        },
+        "skillTurns": {},
+        "buffs": []
+      }
+    ]
+  }
+}

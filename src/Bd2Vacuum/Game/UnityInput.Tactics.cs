@@ -5,28 +5,25 @@ namespace Bd2Vacuum.Game;
 
 internal sealed partial class UnityInput
 {
-    private bool gridBound, sequenceBound;
+    private bool sequenceBound;
     private int pressFrame;
     private static readonly string[] AutoKeys = ["is_auto_battle", "is_auto_skill_battle", "is_auto_burst_battle"];
     private int?[]? autoSettings;
 
+    internal void RememberAutoSettings() =>
+        autoSettings ??= AutoKeys.Select(key => PlayerPrefs.HasKey(key) ? (int?)PlayerPrefs.GetInt(key) : null).ToArray();
+
     internal void ManualBattle()
     {
         // 客户端进入准备阶段时就会读取偏好并启动自动倒计时。跨关保留首次快照。
-        autoSettings ??= AutoKeys.Select(key => PlayerPrefs.HasKey(key) ? (int?)PlayerPrefs.GetInt(key) : null).ToArray();
+        RememberAutoSettings();
         foreach (var key in AutoKeys) PlayerPrefs.SetInt(key, 0);
     }
 
     private void PrepareTactics(GameAction command)
     {
         if (command.Target == "tactics.enter") ManualBattle();
-        if (GameReader.IsCell(command.Target!) && !gridBound)
-        {
-            var method = AccessTools.DeclaredMethod(typeof(BattleGridTouchManager), "Update")
-                ?? throw new MissingMethodException("未找到战场指针读取点");
-            harmony.Patch(method, transpiler: new HarmonyMethod(typeof(UnityInput), nameof(BindGrid)));
-            gridBound = true;
-        }
+        if (command.Target is "tactics.auto" or "tactics.skill" or "tactics.burst") RememberAutoSettings();
         if (command.Target!.StartsWith("tactics.slot:", StringComparison.Ordinal) && !sequenceBound)
         {
             var method = AccessTools.DeclaredMethod(typeof(BattleUISequenceChange), "ὡὢὤὨὩὣὨὬὬὢὠ")
@@ -75,12 +72,12 @@ internal sealed partial class UnityInput
     private static bool GridDown(int button)
     {
         var bridge = GridBridge;
-        bool down = bridge?.GetMouseButtonDown(button) ?? Input.GetMouseButtonDown(button);
+        bool down = bridge?.GetMouseButtonDown(button) ?? PhysicalDown(button);
         Grid.Sample(bridge?.Owner.pending, down, bridge?.GetMouseButtonUp(button) == true);
         return !Grid.Cancelled && down;
     }
-    private static bool GridUp(int button) => Grid.Cancelled || (GridBridge?.GetMouseButtonUp(button) ?? Input.GetMouseButtonUp(button));
-    private static bool GridHold(int button) => !Grid.Cancelled && (GridBridge?.GetMouseButton(button) ?? Input.GetMouseButton(button));
+    private static bool GridUp(int button) => Grid.Cancelled || (GridBridge?.GetMouseButtonUp(button) ?? PhysicalUp(button));
+    private static bool GridHold(int button) => !Grid.Cancelled && (GridBridge?.GetMouseButton(button) ?? PhysicalHold(button));
     private static Vector3 GridMouse() => Grid.Cancelled ? new Vector3(-100, -100) :
         GridBridge is { } bridge ? (Vector3)bridge.mousePosition : Input.mousePosition;
     private static Vector3 OrderMouse() => Module?.inputOverride is GameInputBridge bridge &&

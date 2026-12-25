@@ -1,6 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup>
+    <ProjectReference Condition="'$(PluginAssembly)' == ''" Include="../../src/Bd2Vacuum.Battle/Bd2Vacuum.Battle.csproj" />
+    <Compile Include="../../tools/Bd2Vacuum.Replay/BattleCatalog.cs" Link="Replay/BattleCatalog.cs" />
+    <Compile Include="../../tools/Bd2Vacuum.Replay/BattleDiff.cs" Link="Replay/BattleDiff.cs" />
+    <Compile Condition="'$(PluginAssembly)' == ''" Include="../../tools/Bd2Vacuum.Replay/Scenario.cs;../../tools/Bd2Vacuum.Replay/OpeningReader.cs" Link="Replay/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Cases/Tactics/11/*.json" LogicalName="Battle.11.%(Filename).json" />
+    <EmbeddedResource Include="Cases/Field/Opening.json" LogicalName="Battle.Field.json" />
+    <EmbeddedResource Include="Cases/Field/Destructible.json" LogicalName="Battle.Destructible.json" />
+    <EmbeddedResource Include="Cases/Field/Support.json" LogicalName="Battle.Support.json" />
+    <EmbeddedResource Include="Cases/Field/Dispel.json" LogicalName="Battle.Dispel.json" />
+    <EmbeddedResource Include="Cases/Field/Attrition.json" LogicalName="Battle.Attrition.json" />
+    <EmbeddedResource Include="Cases/Field/Vampire.json" LogicalName="Battle.Vampire.json" />
+    <EmbeddedResource Include="Cases/Field/EnemyCritical.json" LogicalName="Battle.EnemyCritical.json" />
+    <EmbeddedResource Include="Cases/Field/Dodge.json" LogicalName="Battle.Dodge.json" />
     <Reference Include="Bd2Vacuum.Runtime" Condition="'$(PluginAssembly)' != ''" HintPath="$(PluginAssembly)" />
     <Reference Include="Bd2Vacuum" Condition="'$(PluginAssembly)' != ''" HintPath="$(LoaderAssembly)" />
     <Reference Include="Mono.Cecil" Condition="'$(PluginAssembly)' != ''" HintPath="$(BepInExDirectory)/BepInEx/core/Mono.Cecil.dll" />
@@ -11,6 +24,9 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
   <PropertyGroup Condition="'$(PluginAssembly)' != ''">
+    <!-- 验包引用业务程序集，不能复用离线测试生成的依赖清单。 -->
+    <OutputPath>bin/$(Configuration)/package/</OutputPath>
+    <IntermediateOutputPath>obj/$(Configuration)/package/</IntermediateOutputPath>
     <DefineConstants>$(DefineConstants);TEST_PACKAGE</DefineConstants>
   </PropertyGroup>
 </Project>

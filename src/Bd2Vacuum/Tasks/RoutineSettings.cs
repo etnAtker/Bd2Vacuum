@@ -47,6 +47,7 @@ public sealed record FishingSettings
 
 public sealed record MainStorySettings
 {
+    public bool UseBattleSolver { get; set; }
     public int LocateTimeoutSeconds { get; set; } = 30;
     public int ExplorationTimeoutSeconds { get; set; } = 60;
     public int StoryTimeoutSeconds { get; set; } = 180;

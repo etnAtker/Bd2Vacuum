@@ -12,6 +12,7 @@ public sealed partial class Plugin : IRuntime
     private readonly FocusAudio audio = new();
     private readonly TaskRunner runner = new();
     private readonly BackgroundWork<MapLeg[]> search = new();
+    private readonly BackgroundWork<FieldPlan> solving = new();
     private readonly BackgroundWork<EquipmentCostEstimate> estimate = new();
     private readonly Queue<string> history = new();
     private AppSettings settings = new(), draft = new(), applied = new();
@@ -49,6 +50,9 @@ public sealed partial class Plugin : IRuntime
         input = new UnityInput(reader, Complete, Log, OverPanel, () => number != null);
         input.Bind(OverlayVisible);
         CounselingHint.Bind(settings.CounselingHint, host.Error);
+#if BATTLE_PROBE
+        BattleProbe.Bind(host.Error);
+#endif
         if (state.TaskName != null) Log("已加载 " + host.VersionLabel);
         Application.focusChanged += FocusChanged;
         UpdateAudio(Application.isFocused);
@@ -97,13 +101,17 @@ public sealed partial class Plugin : IRuntime
         feedbackUntil = 0;
     }
 
+    private BattleSolverRoutine CreateSolver() => new(solving, GameReader.CharacterName, GameReader.CostumeName,
+        GameReader.GuideCell, applied.Solver);
+
     private void RefreshSettings()
     {
         applied = settings;
         routine = selected switch
         {
             TaskKind.Tactics => new TacticsRoutine(applied.TacticsUseOnlyCostume),
-            TaskKind.MainStory => new MainStoryRoutine(applied.MainStory),
+            TaskKind.BattleSolver => CreateSolver(),
+            TaskKind.MainStory => new MainStoryRoutine(applied.MainStory) { CreateSolver = CreateSolver },
             TaskKind.EquipmentCollection => new EquipmentCollectionRoutine(applied.EquipmentCollection),
             TaskKind.MapResource => new MapResourceRoutine(applied.MapResource) { Search = search },
             TaskKind.Fishing => new FishingRoutine(applied.Fishing),
@@ -152,6 +160,9 @@ public sealed partial class Plugin : IRuntime
     public void Tick()
     {
         if (input == null) return;
+#if BATTLE_PROBE
+        long tickStart = BeginFrame();
+#endif
         try
         {
             float now = Time.realtimeSinceStartup;
@@ -178,11 +189,20 @@ public sealed partial class Plugin : IRuntime
             action?.Invoke();
             input.Update();
             if (pausing && !input.Pending) Pause();
+#if BATTLE_PROBE
+            PollBattleProbe(now);
+#endif
             if (testing || input.Pending || now < nextRead) return;
             bool active = runner.Running && !runner.Paused;
             if (!active && !expanded) return;
             nextRead = now + (active ? routine is FishingRoutine ? 0.04f : 0.1f : 0.35f);
+#if BATTLE_PROBE
+            long readStart = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
             latest = reader.Read(routine, active && selected == TaskKind.MapResource && input.DirectionKeys);
+#if BATTLE_PROBE
+            readTicks = System.Diagnostics.Stopwatch.GetTimestamp() - readStart;
+#endif
             if (runner.Running && latest.MapResource is { Skills.Length: > 0 } map)
                 mapBarText = map.StatusBarText();
             if (expanded) RefreshPanel(latest);
@@ -198,17 +218,30 @@ public sealed partial class Plugin : IRuntime
             host.Error(error);
             nextRead = Time.realtimeSinceStartup + 2;
         }
+#if BATTLE_PROBE
+        finally { updateTicks = System.Diagnostics.Stopwatch.GetTimestamp() - tickStart; }
+#endif
     }
 
     private void StartTask()
     {
         if (runner.Running || testing || input == null) return;
         latest = reader.Read(routine, false);
-        if (routine.CheckStart(latest) is { } error) { Notify(error); return; }
+        if (routine.CheckStart(latest) is { } error)
+        {
+            if (routine is BattleSolverRoutine solver) solver.Mode = SolverMode.Search;
+            Notify(error);
+            return;
+        }
         mapBarText = latest.MapResource?.StatusBarText() ?? "";
         runner.Start(routine, latest, applied.Execution);
         input.Begin();
-        if (latest.Tactics?.Ready == true) input.ManualBattle();
+        if (routine is TacticsRoutine && latest.Tactics?.Ready == true) input.ManualBattle();
+        if (routine is MainStoryRoutine { UseBattleSolver: true })
+        {
+            if (latest.Battle?.Playing == true) input.RememberAutoSettings();
+            else input.ManualBattle();
+        }
         nextRead = 0;
         lastStatus = "";
         feedbackUntil = 0;
@@ -254,12 +287,14 @@ public sealed partial class Plugin : IRuntime
             runner.Pause(true);
             input.Release();
             search.Dispose();
+            solving.Dispose();
             Notify("已暂停");
         }
         else
         {
             input.Begin();
-            if (routine is TacticsRoutine) input.ManualBattle();
+            if (routine is TacticsRoutine or MainStoryRoutine { UseBattleSolver: true } or BattleSolverRoutine { Executing: true })
+                input.ManualBattle();
             runner.Pause(false);
             nextRead = 0;
             feedbackUntil = 0;
@@ -271,6 +306,7 @@ public sealed partial class Plugin : IRuntime
     {
         pausing = testing = false;
         search.Dispose();
+        solving.Dispose();
         input?.Release();
         if (!ReferenceEquals(settings, applied)) RefreshSettings();
     }
@@ -328,11 +364,15 @@ public sealed partial class Plugin : IRuntime
         UpdateAudio(true);
         request = null;
         runner.Stop();
-        var jobs = Task.WhenAll(search.Drain(), estimate.Drain());
+        var jobs = Task.WhenAll(search.Drain(), estimate.Drain(), solving.Drain());
         if (font != null) UnityEngine.Object.Destroy(font);
         font = null;
         if (input != null)
         {
+#if BATTLE_PROBE
+            try { BattleProbe.Unbind(); }
+            catch (Exception error) { host.Error(error); }
+#endif
             try { CounselingHint.Unbind(); }
             finally { input.Dispose(); }
             input = null;

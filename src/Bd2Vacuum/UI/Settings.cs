@@ -31,6 +31,17 @@ public sealed partial class Plugin
 
     private void TaskSettings(ref float y)
     {
+        if (selected == TaskKind.BattleSolver)
+        {
+            var options = draft.Solver;
+            Number(ref y, "搜索时限（秒）", options.Seconds, static (a, n) => a.Solver.Seconds = n, 1, 300, 5);
+            options.Reposition = Switch(ref y, "允许调整站位", options.Reposition);
+            options.Reorder = Switch(ref y, "允许调整出手顺序", options.Reorder);
+            options.Burst = Switch(ref y, "允许使用爆发", options.Burst);
+            Number(ref y, "重新挑战次数（0 关闭）", options.RetryLimit, static (a, n) => a.Solver.RetryLimit = n, 0, 99, 1);
+            if (!options.Reposition || !options.Reorder) Line(ref y, "仅搜索本回合击杀", Muted);
+            return;
+        }
         if (selected == TaskKind.EquipmentCollection) { EquipmentOptions(ref y); return; }
         if (selected == TaskKind.MapResource) { MapOptions(ref y); return; }
         if (selected == TaskKind.Fishing)
@@ -52,12 +63,13 @@ public sealed partial class Plugin
             return;
         }
         var s = draft.MainStory;
-        Line(ref y, "各阶段等待上限（秒）", Accent, 18);
+        s.UseBattleSolver = Switch(ref y, "使用战斗求解", s.UseBattleSolver);
+        Line(ref y, "各阶段等待上限（秒）", Accent, 15);
         Number(ref y, "阶段定位", s.LocateTimeoutSeconds, static (a, n) => a.MainStory.LocateTimeoutSeconds = n, 1);
         Number(ref y, "快速探索", s.ExplorationTimeoutSeconds, static (a, n) => a.MainStory.ExplorationTimeoutSeconds = n, 1);
         Number(ref y, "剧情推进", s.StoryTimeoutSeconds, static (a, n) => a.MainStory.StoryTimeoutSeconds = n, 1);
         Number(ref y, "进入战斗", s.BattleEntryTimeoutSeconds, static (a, n) => a.MainStory.BattleEntryTimeoutSeconds = n, 1);
-        Number(ref y, "自动战斗", s.BattleTimeoutSeconds, static (a, n) => a.MainStory.BattleTimeoutSeconds = n, 1);
+        Number(ref y, s.UseBattleSolver ? "整场战斗" : "自动战斗", s.BattleTimeoutSeconds, static (a, n) => a.MainStory.BattleTimeoutSeconds = n, 1);
         Number(ref y, "战斗结算", s.SettlementTimeoutSeconds, static (a, n) => a.MainStory.SettlementTimeoutSeconds = n, 1);
         Number(ref y, "返回探索", s.ReturnTimeoutSeconds, static (a, n) => a.MainStory.ReturnTimeoutSeconds = n, 1);
         Number(ref y, "领取奖励", s.RewardTimeoutSeconds, static (a, n) => a.MainStory.RewardTimeoutSeconds = n, 1);

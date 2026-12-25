@@ -46,12 +46,15 @@ internal static class RunnerTests
             var gate = new PointerGate();
             Assert(gate.Block(true, false, false, false));
             Assert(gate.Block(true, true, true, false));
+            Assert(gate.Block(false, true, true, false));
             Assert(gate.Block(false, false, true, false));
             Assert(gate.Block(false, false, false, true));
             Assert(!gate.Block(false, false, false, false));
             Assert(!gate.Block(false, true, true, false));
             Assert(!gate.Block(true, false, true, false));
             Assert(!gate.Block(true, false, false, true));
+            Assert(gate.Block(true, true, false, true));
+            Assert(!gate.Block(false, false, false, false));
         });
         check("配方可点击时仍须确认接收者才能开始拖动", () =>
         {
@@ -124,9 +127,9 @@ internal static class RunnerTests
             Assert(ListReorder.Locate(3, count, count * step, step) == (-1, -1));
             Assert(ListReorder.Locate(-1, count, step, step) == (-1, -1));
         });
-        check("左栏拖动只在边缘滚动，超出五行后仍能移到首尾", () =>
+        check("左栏拖动只在边缘滚动，超出六行后仍能移到首尾", () =>
         {
-            const int step = 46, view = step * 5, count = 12, height = step * count;
+            const int step = 41, view = step * 6, count = 12, height = step * count;
             Assert(ListReorder.DragScroll(0, view - 1, view, view) == 0);
             Assert(ListReorder.DragScroll(0, 1, view, height) == 0);
             float offset = ListReorder.DragScroll(0, view - 1, view, height);
@@ -137,7 +140,7 @@ internal static class RunnerTests
             for (int i = 0; i < 100; i++) offset = ListReorder.DragScroll(offset, 0, view, height);
             Assert(offset == 0 && ListReorder.Locate(count - 1, count, offset, step) == (0, 0));
         });
-        check("任务以地图、钓鱼、教材、主线、装备为默认顺序，拖动只保存任务顺序", () =>
+        check("任务以地图、钓鱼、教材、战斗求解、主线、装备为默认顺序，拖动只保存任务顺序", () =>
         {
             var directory = TestFiles.CreateDirectory("task-order");
             try
@@ -145,14 +148,14 @@ internal static class RunnerTests
                 string path = Path.Combine(directory, "settings.json");
                 var settings = AppSettings.Parse("{\"windowOpacity\":75}");
                 Assert(settings.TaskOrder.SequenceEqual(
-                    [TaskKind.MapResource, TaskKind.Fishing, TaskKind.Tactics, TaskKind.MainStory, TaskKind.EquipmentCollection]));
+                    [TaskKind.MapResource, TaskKind.Fishing, TaskKind.Tactics, TaskKind.BattleSolver, TaskKind.MainStory, TaskKind.EquipmentCollection]));
                 var selected = settings.TaskOrder[1];
-                settings.MoveTask(3, 0, path);
+                settings.MoveTask(4, 0, path);
                 var saved = AppSettings.Load(path);
                 Assert(saved.WindowOpacity == 75 && saved.TaskOrder.SequenceEqual(
-                    [TaskKind.MainStory, TaskKind.MapResource, TaskKind.Fishing, TaskKind.Tactics, TaskKind.EquipmentCollection]));
+                    [TaskKind.MainStory, TaskKind.MapResource, TaskKind.Fishing, TaskKind.Tactics, TaskKind.BattleSolver, TaskKind.EquipmentCollection]));
                 Assert(saved.TaskOrder[2] == selected && saved.TaskOrder.SequenceEqual(settings.TaskOrder));
-                settings.MoveTask(0, 3, path);
+                settings.MoveTask(0, 4, path);
                 Assert(AppSettings.Load(path).TaskOrder.SequenceEqual(new AppSettings().TaskOrder));
                 Assert(settings.Serialize().Contains("MapResource", StringComparison.Ordinal));
             }

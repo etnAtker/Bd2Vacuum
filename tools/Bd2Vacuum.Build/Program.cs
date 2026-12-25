@@ -16,6 +16,9 @@ try
     if (deploy && !release && !args.Contains("--dev"))
         throw new ArgumentException("本地部署请指定 --dev --deploy 或 --release --deploy");
     var agentBuild = args.Contains("--agent");
+    var probe = args.Contains("--battle-probe");
+    if (probe && (release || !agentBuild || !args.Contains("--dev")))
+        throw new ArgumentException("--battle-probe 仅供 --agent --dev 采样");
     var outputArgument = Array.IndexOf(args, "--output-directory");
     if (outputArgument >= 0 && outputArgument + 1 >= args.Length) throw new ArgumentException("--output-directory 缺少路径");
     if (agentBuild && outputArgument >= 0) throw new ArgumentException("--agent 使用固定构建目录，不能与 --output-directory 同用");
@@ -70,7 +73,8 @@ try
         Path.Combine(root, "artifacts/publish", pluginVersion + "-" + target, kind);
     Console.WriteLine("构建输出：" + publish);
     Run(["build", project, "-c", "Release", "--verbosity", "quiet", "-p:GameDirectory=" + game,
-        "-p:BepInExDirectory=" + unpacked, "-p:GameMvid=" + mvid]);
+        "-p:BepInExDirectory=" + unpacked, "-p:GameMvid=" + mvid,
+        "-p:BattleProbeDirectory=" + (probe ? Path.Combine(root, "artifacts/agent/battle") : "")]);
     var runtime = Path.Combine(root, "src/Bd2Vacuum/bin/Release/netstandard2.1", Package.Dll);
     var loader = Path.Combine(root, "src/Bd2Vacuum.Loader/bin/Release/netstandard2.1/Bd2Vacuum.dll");
     var bundledLoader = ReadLoaderVersion(loader);

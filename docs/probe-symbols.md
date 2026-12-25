@@ -2,16 +2,16 @@
 
 [游戏版本适配 SOP](probe-adaptation.md) · [游戏状态与输入](game-state.md) · [开发指南](development.md)
 
-适用客户端为 **1218**，业务模块 **0.8.4**，`Assembly-CSharp.dll` 的 MVID 为 `d4989ecc-d47f-415e-9a28-7a60b1293532`。本文覆盖插件源码直接使用的 **247 个不同混淆名称**，其中 31 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调，3 个方法名用于定位收线按键、战斗调序和谈心选项刷新。
+适用客户端为 **1218**，业务模块 **0.8.4**，`Assembly-CSharp.dll` 的 MVID 为 `d4989ecc-d47f-415e-9a28-7a60b1293532`。本文覆盖插件源码直接使用的 **326 个不同混淆名称**，其中 31 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调，4 个方法名用于定位收线按键、战斗调序、谈心选项刷新和采样版的 V2 行动结算。
 
 ## 查阅与维护
 
 - 从异常或源码复制完整名称，在本文精确搜索。先看声明类型，再看插件读取方法。同名成员按声明类型分行，基类成员按实际声明位置登记。表中列出有代表性的读取入口。
-- “反射字段”由 `GameReader.Field` 沿继承链查找。“反射静态字段”由 `OverwhelmPending` 读取。“反射方法”由 `UnityInput.BindFishingSpace`、`UnityInput.PrepareTactics` 和 `CounselingHint.Bind` 定位补丁目标。“回调类型”按 `Action.Target.GetType().Name` 匹配。其余成员由编译器绑定。
+- “反射字段”由 `GameReader.Field` 沿继承链查找。“反射静态字段”由 `OverwhelmPending` 读取。“反射方法”由 `UnityInput.BindFishingSpace`、`UnityInput.PrepareTactics`、`CounselingHint.Bind` 和 `BattleProbe.Start` 定位补丁目标。“回调类型”按 `Action.Target.GetType().Name` 匹配。其余成员由编译器绑定。
 - 类型行标出外层类型或全局命名空间。混淆的数据类型可通过表中标注的返回值、集合元素或访问路径定位。中文含义描述插件使用的条件，不能据此推断游戏内所有用途。
 - 首次使用、替换或移除混淆名称时，同步维护对应行。客户端更新时复核所属类型、赋值分支、取值单位及枚举含义，核对版本和 MVID。
 
-[主线与战斗](#主线与战斗) · [战术教材](#战术教材) · [装备制造与收藏](#装备制造与收藏) · [章节与奖励汇总](#章节与奖励汇总) · [地图布置与场景对象](#地图布置与场景对象) · [怪物与制伏结算](#怪物与制伏结算) · [出口与移动路径](#出口与移动路径) · [自用天赋与技能次数](#自用天赋与技能次数) · [地图预览与固定传送阵](#地图预览与固定传送阵) · [寻路目标与确认回调](#寻路目标与确认回调) · [列表与拖动](#列表与拖动) · [自动钓鱼](#自动钓鱼) · [谈心答案提示](#谈心答案提示)
+[主线与战斗](#主线与战斗) · [战术教材](#战术教材) · [战斗采样](#战斗采样) · [装备制造与收藏](#装备制造与收藏) · [章节与奖励汇总](#章节与奖励汇总) · [地图布置与场景对象](#地图布置与场景对象) · [怪物与制伏结算](#怪物与制伏结算) · [出口与移动路径](#出口与移动路径) · [自用天赋与技能次数](#自用天赋与技能次数) · [地图预览与固定传送阵](#地图预览与固定传送阵) · [寻路目标与确认回调](#寻路目标与确认回调) · [列表与拖动](#列表与拖动) · [自动钓鱼](#自动钓鱼) · [谈心答案提示](#谈心答案提示)
 
 ## 主线与战斗
 
@@ -44,37 +44,188 @@
 | `ὭὪὤὫὤὢὤὢὪὩὡ` | `ὠὣὣὬὬὯὯὮὧὨὣ` | 静态属性 | 本期通关记录列表，取已通关的关号 | `ReadTactics` |
 | `ὨὫὣὦὫὬὬὤὯὣὢ` | `TarosTacticsBingoBattleInfoPopupUI` | 反射字段 | 详情页绑定的关卡表，确认待进入的组号和关号 | `ReadTactics` |
 | `ὤὠὡὭὢὧὡὧὩὨὩ` | `TacticsBingoGridItem` | 反射字段 | 关卡列表条目绑定的关卡表，按关号定位按钮 | `ReadTactics` |
-| `ὥὥὮὧὪὤὫὫὥὬὪ` | `BattlePlayManager` | 属性 | 战斗绑定的关卡表，读取 `GroupId` 和 `Id` | `ReadTactics` |
-| `ὥὣὦὩὥὤὫὪὤὯὡ` | `BattlePlayManager` | 属性 | 战斗处于准备或回合阶段，须另核对我方回合和界面可操作性 | `ReadTactics` |
-| `ὤὨὡὠὮὣὦὩὮὤὮ` | 全局 | 枚举 | 传入 `TT_BLUE` 查询我方战斗信息和战场格 | `ReadTactics` |
-| `ὧὭὭὠὩὪὢὨὥὤὩ` | `BattlePlayManager.GetPlayData(TT_BLUE)` 返回值 | 属性 | 我方当前 SP | `ReadTactics` |
-| `ὡὣὥὬὨὬὤὧὠὪὫ` | `BattleUIBase` | 属性 | 回合已经提交或正在执行，为真时不编排行动 | `ReadTactics` |
-| `ὬὡὤὫὡὭὤὠὮὩὤ` | `BattleUIBase` | 属性 | 是否已打开出手顺序调整 | `ReadTactics` |
-| `ὦὡὣὭὣὪὣὧὩὨὥ` | `BattleUIBase` | 属性 | 定位自动战斗、自动技能和自动爆发按钮的 `BattleUIHUD` | `ResolveTactics` |
+| `ὥὥὮὧὪὤὫὫὥὬὪ` | `BattlePlayManager` | 属性 | 战斗绑定的关卡表，读取 `GroupId` 和 `Id` | `ReadTactics`、`ReadSolverBattle` |
+| `ὥὣὦὩὥὤὫὪὤὯὡ` | `BattlePlayManager` | 属性 | 战斗处于准备或回合阶段，须另核对我方回合和界面可操作性 | `ReadFormation` |
+| `ὤὨὡὠὮὣὦὩὮὤὮ` | 全局 | 枚举 | 传入 `TT_BLUE` 查询我方，传入 `TT_RED` 查询敌方 | `ReadFormation` |
+| `ὧὭὭὠὩὪὢὨὥὤὩ` | `BattlePlayManager.GetPlayData(side)` 返回值 | 属性 | 双方当前 SP | `ReadFormation`、`ReadSolverBattle` |
+| `ὡὣὥὬὨὬὤὧὠὪὫ` | `BattleUIBase` | 属性 | 回合已经提交或正在执行，为真时不编排行动 | `ReadFormation` |
+| `ὬὡὤὫὡὭὤὠὮὩὤ` | `BattleUIBase` | 属性 | 是否已打开出手顺序调整 | `ReadFormation` |
+| `ὦὡὣὭὣὪὣὧὩὨὥ` | `BattleUIBase` | 属性 | 定位暂停、自动战斗、自动技能和自动爆发按钮的 `BattleUIHUD` | `ResolveTactics` |
+| `_objPauseBtn` | `BattleUIHUD` | 反射字段 | 战斗暂停按钮，读取点击区域 | `ResolveTactics` |
+| `_RetryButton` | `BattlePauseUI` | 反射字段 | 暂停页的重新挑战按钮 | `ResolveTactics` |
+| `ὥὣὠὡὩὦὤὮὮὮὯ` | `BattlePopupUI` | 反射字段 | 仅在弹窗类型为 `BPT_RETRY` 时定位回退按钮 | `ResolveTactics` |
+| `_objRetryPreviousButton` | `BattlePopupUI` | 反射字段 | 上一回合，核对可见和可交互状态 | `ResolveTactics` |
+| `_objRetryButton` | `BattlePopupUI` | 反射字段 | 从最初重新挑战 | `ResolveTactics` |
+| `Update` | `BattleGridTouchManager` | 方法 | 格子按键与位置轮询，模拟拖动期间传入虚拟指针 | `BindGrid` |
+| `ὩὠὨὨὫὠὨὤὢὡὨ` | `BattleGridTouchManager` | 方法 | 战斗镜头的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὫὯὫὣὯὦὨὢὤὧὭ` | `BattlePlayManager` | 方法 | 战斗等待点击协程的 MoveNext的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `Update` | `BattleUIComponent_CharInfoList` | 方法 | 战斗角色信息列表的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὤὯὫὢὪὢὤὩὠὯὣ` | `FieldSelector` | 方法 | 地图目标选择的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὠὥὢὪὭὯὨὤὬὯὦ` | `FieldSelector` | 方法 | 地图目标选择的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὠὬὤὫὭὧὫὣὩὠὮ` | `FieldSelector` | 方法 | 地图目标选择的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὨὧὡὤὡὣὣὡὪὥὠ` | `WorldMapUI` | 方法 | 世界地图拖动的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `Update` | `PinchableScrollRect` | 方法 | 可缩放列表的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `Update` | `FishingCameraController` | 方法 | 钓鱼镜头的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὪὮὬὡὡὡὩὮὢὣὤ` | `FishingCameraController` | 方法 | 钓鱼镜头的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὦὬὧὧὢὨὮὩὦὤὢ` | `gamfs.Fishing.Aquarium.AquariumFieldVirtualCameraController` | 方法 | 水族箱镜头的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὦὢὡὧὠὥὭὮὫὩὬ` | `AvatarLifeEstateEditUI` | 方法 | 庄园编辑的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὮὨὨὨὤὭὩὪὯὮὤ` | `AvatarLifeEstateEditUI` | 方法 | 庄园编辑的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὦὢὡὧὠὥὭὮὫὩὬ` | `AvatarLifeHousingEditUI` | 方法 | 住房编辑的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὩὩὪὪὢὡὠὥὡὣὬ` | `AvatarLifeHousingEditUI` | 方法 | 住房编辑的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὮὨὨὨὤὭὩὪὯὮὤ` | `AvatarLifeHousingEditUI` | 方法 | 住房编辑的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `Update` | `AvatarZoomMode` | 方法 | 角色缩放的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὥὫὦὦὣὦὩὠὬὠὠ` | `CafeteriaManager` | 方法 | 餐厅视角的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὡὦὣὨὬὮὡὪὤὨὮ` | `CafeteriaManager` | 方法 | 餐厅视角的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὬὠὥὡὬὦὥὬὫὣὡ` | `MyRoomRenderCamera` | 方法 | 个人房间镜头的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `Update` | `IBDragManager` | 方法 | 物件拖动与旋转的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὩὫὣὫὧὠὦὯὬὡὫ` | `IBDragManager` | 方法 | 物件拖动与旋转的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὯὮὩὬὨὣὧὡὧὢὧ` | `IBDragManager` | 方法 | 物件拖动与旋转的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὥὯὡὫὨὬὨὦὪὢὦ` | `IBDragManager` | 方法 | 物件拖动与旋转的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὪὢὠὤὯὮὩὦὮὠὩ` | `IBDeckAreaInputHandler` | 方法 | 牌组拖动的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὪὢὠὤὯὮὩὦὮὠὩ` | `IBStorageAreaInputHandler` | 方法 | 仓库拖动的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὥὫὦὦὣὦὩὠὬὠὠ` | `MiniGameDefenseManager` | 方法 | 防守小游戏镜头的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὣὤὠὦὯὩὯὡὨὪὣ` | `DropZoneTouchRouter` | 方法 | 拖放区域的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
+| `ὡὤὫὠὧὯὮὫὭὡὧ` | `OverheadManageUI` | 方法 | 俯视管理界面的鼠标轮询，替换按键或滚轮读取 | `BindPointerReaders` |
 | `ὫὪὣὦὩὠὡὧὡὤὥ` | `BattleUIBase` | 属性 | 定位调序按钮的 `BattleUIHide` | `ResolveTactics` |
+| `ὫὬὠὬὥὣὪὮὩὩὥ` | `BattleUI_FieldBattle` | 反射字段 | 野外战斗的出手顺序面板，按角色定位条目 | `ResolveTactics` |
 | `ὫὬὠὬὥὣὪὮὩὩὥ` | `BattleUI_TarosTactics` | 反射字段 | 出手顺序面板，按角色定位条目 | `ResolveTactics` |
 | `ὩὡὥὨὥὥὤὣὣὮὨ` | `BattleUIButton` | 属性 | 按钮在当前层级中可见 | `ResolveTactics` |
 | `ὬὪὭὠὫὡὩὭὨὤὢ` | `BattleUIButton` | 属性 | 按钮为开启或可交互状态，调序开关只校验可见性与命中 | `ResolveTactics` |
 | `ὩὥὢὣὯὣὧὫὠὫὭ` | `BattleUICharInfoItem` | 属性 | 调序条目绑定的战斗角色 | `ResolveTactics` |
-| `ὩὥὢὣὯὣὧὫὠὫὭ` | 全局 | 类 | 我方出手队列中的战斗角色对象 | `ReadTactics` |
-| `ὢὧὥὬὤὦὡὪὨὮὡ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 角色 ID，零值条目不参与编排 | `ReadTactics` |
-| `ὮὪὭὫὦὥὫὯὯὨὥ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 当前游戏格号，转换为攻略格号 | `ReadTactics` |
-| `ὦὫὢὧὯὣὠὧὢὨὣ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 是否为召唤物 | `ReadTactics` |
-| `ὫὮὠὦὢὥὢὧὢὨὦ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 方法 | 判断角色是否死亡，排除死亡单位 | `ReadTactics` |
-| `ὪὯὨὬὢὡὭὩὥὮὭ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 战斗角色的完整行动列表。启用唯一服装兼容时筛选 `BCA_SKILL`，按服装号去重 | `ReadTactics` |
-| `ὡὡὣὥὡὥὧὧὫὤὫ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 是否已预约击退，优先于技能服装号判断 | `ReadTactics` |
-| `ὫὥὮὨὢὭὬὦὮὢὡ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 预约技能的服装号，非击退且为零时表示普攻 | `ReadTactics` |
-| `ὧὥὯὠὭὫὢὯὯὨὪ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 方法 | 按预约服装号读取爆发等级 | `ReadTactics` |
-| `ὫὫὦὥὡὫὣὩὩὫὠ` | `ὠὤὫὠὪὢὭὢὯὫὬ` | 方法 | 按战斗角色号查 `CharTable.CharNameTextId` | `ReadTactics` |
+| `ὩὥὢὣὯὣὧὫὠὫὭ` | 全局 | 类 | 我方出手队列中的战斗角色对象 | `ReadFormation` |
+| `ὢὧὥὬὤὦὡὪὨὮὡ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 角色 ID，零值条目不参与编排 | `ReadFormation` |
+| `ὮὪὭὫὦὥὫὯὯὨὥ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 当前游戏格号，转换为攻略格号 | `ReadFormation` |
+| `ὦὫὢὧὯὣὠὧὢὨὣ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 是否为召唤物 | `ReadFormation`、`BattleSnapshot.Character` |
+| `ὫὮὠὦὢὥὢὧὢὨὦ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 方法 | 判断角色是否死亡，排除死亡单位 | `ReadFormation` |
+| `ὪὯὨὬὢὡὭὩὥὮὭ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 战斗角色的完整行动列表。启用唯一服装兼容时筛选 `BCA_SKILL`，按服装号去重 | `ReadFormation` |
+| `ὡὡὣὥὡὥὧὧὫὤὫ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 是否已预约击退，优先于技能服装号判断 | `ReadFormation`、`BattleSnapshot.Reservation` |
+| `ὫὥὮὨὢὭὬὦὮὢὡ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 预约技能的服装号，非击退且为零时表示普攻 | `ReadFormation`、`BattleSnapshot.Reservation` |
+| `ὧὥὯὠὭὫὢὯὯὨὪ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 方法 | 按预约服装号读取爆发等级 | `ReadFormation` |
+| `ὫὫὦὥὡὫὣὩὩὫὠ` | `ὠὤὫὠὪὢὭὢὯὫὬ` | 方法 | 按角色号查名称文本号，采样时查召唤物的默认服装与属性 | `GameReader.CharacterName`、`BattleSnapshot.RulesFor` |
 | `ὥὩὭὯὯὠὤὦὩὣὯ` | 全局 | 类 | 服装表查询 | `CostumeName` |
 | `ὫὥὫὭὭὭὤὬὫὠὨ` | `ὥὩὭὯὯὠὤὦὩὣὯ` | 方法 | 按服装号查 `CostumeNameTextId` | `CostumeName` |
 | `ὡὮὢὯὩὦὬὢὢὡὠ` | `BattleUIComponent_CharActionSelectItem` | 属性 | 动作卡绑定数据 | `ResolveTactics` |
-| `ὭὤὡὫὧὯὪὢὧὩὤ` | 动作卡数据结构体 | 字段 | 动作类别，区分普攻、击退和技能 | `ReadTactics`、`ResolveTactics` |
-| `ὣὨὬὭὢὣὥὤὤὥὠ` | 动作卡数据结构体 | 字段 | 技能卡的服装号，用于定位技能和爆发按钮 | `ReadTactics`、`ResolveTactics` |
+| `ὭὤὡὫὧὯὪὢὧὩὤ` | 动作卡数据结构体 | 字段 | 动作类别，区分普攻、击退和技能 | `ReadFormation`、`ResolveTactics` |
+| `ὣὨὬὭὢὣὥὤὤὥὠ` | 动作卡数据结构体 | 字段 | 技能卡的服装号，用于定位技能和爆发按钮 | `ReadFormation`、`ResolveTactics` |
 | `ὣὬὭὫὬὬὣὩὮὮὡ` | 全局 | 枚举 | 匹配 `BCA_ATTACK`、`BCA_KNOCKBACK`、`BCA_SKILL` | `ResolveTactics` |
 | `ὯὥὣὭὮὡὯὠὨὭὦ` | `GameCameraManager` | 静态属性 | 当前相机管理器实例 | `GridCamera` |
 | `ὮὪὡὠὪὦὭὯὣὭὩ` | `GameCameraManager` | 属性 | 主相机，用于战场格投影与射线校验 | `GridCamera` |
 | `ὡὢὤὨὩὣὨὬὬὢὠ` | `BattleUISequenceChange` | 反射方法 | 调序拖动时读取鼠标位置的入口 | `UnityInput.PrepareTactics` |
+
+## 战斗采样
+
+[战斗求解](usage.md#战斗求解)通过 `BattleSnapshot` 读取准备界面与战斗常量。[开发采样包](development.md#战斗采样)另用 `BattleProbe` 观察结算。队伍枚举、SP、角色号、格号、预约动作与爆发读取见[战术教材](#战术教材)。`TT_RED` 查询敌方，`TT_BLUE` 查询我方。逻辑盘面从处理器读取，表现盘面从战斗管理器读取。
+
+| 名称 | 声明类型或定位入口 | 种类 | 含义 | 读取方法 |
+| --- | --- | --- | --- | --- |
+| `ὦὫὨὡὢὦὫὢὩὭὤ` | `全局` | 枚举 | 有效属性种类，逐项读取双方战斗面板 | `BattleSnapshot.Character` |
+| `ὠὧὬὬὭὡὯὧὣὪὯ` | `全局` | 类 | 活动护盾效果 EnergyGuard，按实例类型读取护盾状态 | `BattleSnapshot.Character` |
+| `ὯὢὬὪὢὣὧὫὫὬὫ` | `ὠὧὬὬὭὡὯὧὣὪὯ` | 属性 | 逐击吸收后的剩余护盾量 | `BattleSnapshot.Character` |
+| `ὭὫὭὬὯὩὩὬὪὮὣ` | `ὠὧὬὬὭὡὯὧὣὪὯ` | 属性 | 恢复护盾时使用的护盾上限 | `BattleSnapshot.Character` |
+| `ὭὡὢὮὪὪὦὪὢὠὨ` | `全局` | 类 | 活动闪避效果 Dodge，按实例类型读取闪避状态 | `BattleSnapshot.Character` |
+| `ὦὠὢὯὯὩὧὧὠὨὡ` | `ὭὡὢὮὪὪὦὪὢὠὨ` | 方法 | 调用无参方法读取成功闪避次数，用于计算衰减后的概率 | `BattleSnapshot.Character` |
+| `ὣὠὮὢὢὠὦὥὫὬὮ` | `BDNetwork.NetworkManager` | 枚举 | `GetGameDataMode(true)` 返回的游戏数据模式，章节批量读取使用 `ServerGameData` 的本地数据目录 | `GameReader.ExportAllBattleTables` |
+| `ὡὫὣὫὢὥὦὡὯὥὧ` | `RawDataManager` | 结构体 | `GetDBName` 返回的数据库选项，按指定章节号加载本地库 | `GameReader.ReadPack` |
+| `ὪὫὡὭὣὡὭὭὧὠὦ` | `RawDataManager.ὡὫὣὫὢὥὦὡὯὥὧ` | 字段 | 数据库名，核对当前章节和查询连接 | `GameReader.ExportAllBattleTables`、`GameReader.ReadPack` |
+| `ὪὯὥὤὭὧὭὢὦὭὥ` | 全局 | 静态类 | 客户端数据库文件名查询入口 | `GameReader.ReadPack` |
+| `ὤὧὧὤὤὪὤὪὥὣὬ` | `ὪὯὥὤὭὧὭὢὦὭὥ` | 静态方法 | 按库名取得本地文件名，检查章节文件是否存在 | `GameReader.ReadPack` |
+| `ὦὮὪὡὢὥὬὥὬὥὢ` | 全局 | 类 | `RawDataManager.GetSQLite` 取得的数据库连接 | `GameReader.ReadPack` |
+| `ὫὯὭὬὮὡὠὯὩὩὮ` | `ὦὮὪὡὢὥὬὥὬὥὢ` | 属性 | 连接状态，已打开的连接只复用 | `GameReader.ReadPack` |
+| `ὢὬὦὫὬὪὢὮὧὠὪ` | `全局` | 类 | 战斗逻辑处理器，定位单次行动和单方回合 | `BattleProbe.Start` |
+| `ὢὬὦὫὬὪὢὮὧὠὪ` | `BattlePlayManager` | 属性 | 当前战斗逻辑处理器实例，核对回调归属 | `BattleProbe.Calculated` |
+| `ὫὭὯὫὭὥὠὡὬὭὢ` | `ὢὬὦὫὬὪὢὮὧὠὪ` | 方法 | 同步计算一个单方回合，返回后复制事件与逻辑盘面 | `BattleProbe.Start` |
+| `ὢὦὮὦὭὯὢὮὧὮὡ` | `ὢὬὦὫὬὪὢὮὧὠὪ` | 反射方法 | 首次进入时记录输入，返回后记录每次行动的结果 | `BattleProbe.Start` |
+| `ὥὩὡὣὡὩὬὣὣὨὪ` | `ὢὬὦὫὬὪὢὮὧὠὪ` | 属性 | 战斗模式 | `BattleProbe.Ready` |
+| `ὥὬὥὧὫὦὮὦὣὪὠ` | `ὢὬὦὫὬὪὢὮὧὠὪ` | 属性 | 读取当前战斗的编队表 `Proto.Design.pack1.BattleDeckTable`，取编队号及 `DeathTimeStartTurnPvE`，-1 表示关闭。`DamageRate` 和 `HealthRate` 分别提供敌方召唤物攻魔和生命倍率 | `BattleSnapshot.DeathTime`、`BattleSnapshot`、`BattleProbe.Ready` |
+| `ὬὡὥὥὢὣὣὧὤὬὠ` | `ὫὠὠὯὥὡὦὤὫὮὠ` | 静态属性 | 战斗常量 `DeathTimeBuffId`，按该编号查效果表，校验类型、持续和计数方式并读取攻防及承伤倍率 | `BattleSnapshot.DeathTime` |
+| `ὧὦὫὪὤὩὪὥὠὥὧ` | `ὢὬὦὫὬὪὢὮὧὠὪ` | 方法 | 当前模式的 SP 上限 | `BattleProbe.Ready` |
+| `ὪὮὫὥὢὯὯὧὨὥὩ` | `全局` | 静态类 | 战场尺寸入口 | `BattleProbe.Ready` |
+| `ὪὤὯὣὦὫὦὣὨὪὨ` | `ὪὮὫὥὢὯὯὧὨὥὩ` | 静态方法 | 单方盘面列数 | `BattleProbe.Ready` |
+| `ὮὮὠὨὪὠὫὪὬὡὢ` | `ὪὮὫὥὢὯὯὧὨὥὩ` | 静态方法 | 单方总格数 | `BattleProbe.Ready` |
+| `ὣὬὧὥὧὬὨὯὡὡὯ` | `ὫὠὠὯὥὡὦὤὫὮὠ` | 静态属性 | 野外普通战斗和战术教材的 SP 上限 | `BattleSnapshot.Read` |
+| `ὫὠὠὯὥὡὦὤὫὮὠ` | `全局` | 静态类 | 战斗常量入口 | `BattleProbe.Ready`、`BattleSnapshot.Read` |
+| `ὢὪὦὤὥὡὤὩὯὩὥ` | `ὫὠὠὯὥὡὦὤὫὮὠ` | 静态属性 | 最低伤害 | `BattleProbe.Ready`、`BattleSnapshot.Read` |
+| `ὠὮὥὣὣὢὫὮὧὧὨ` | `ὫὠὠὯὥὡὦὤὫὮὠ` | 静态属性 | 每层连锁的增伤系数 | `BattleProbe.Ready`、`BattleSnapshot.Read` |
+| `ὢὣὫὧὥὥὯὯὮὮὨ` | `ὫὠὠὯὥὡὦὤὫὮὠ` | 静态属性 | 生命值参与倍率计算的上限 | `BattleProbe.Ready`、`BattleSnapshot.Read` |
+| `ὩὪὨὡὭὤὨὤὧὬὤ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 当前服装的普通行动配置 | `BattleSnapshot.RulesFor` |
+| `ὠὪὭὪὨὥὬὮὥὤὧ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 角色所属队伍，仅对我方读取爆发配置 | `BattleSnapshot.RulesFor` |
+| `ὥὮὢὠὫὯὨὪὥὤὢ` | `ὥὩὭὯὯὠὤὦὩὣὯ` | 静态方法 | 按当前服装号读取各级爆发表，按等级提取 SP 消耗、段数与效果修正 | `BattleSnapshot.RulesFor` |
+| `ὪὭὣὬὨὤὦὭὫὫὦ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 敌方角色预约技能时依次尝试的服装号列表 | `BattleSnapshot.RulesFor` |
+| `ὦὤὥὦὦὬὣὬὣὮὥ` | `ὥὩὭὯὯὠὤὦὩὣὯ` | 静态方法 | 按服装号取得敌方或召唤物的服装配置 | `BattleSnapshot.RulesFor` |
+| `ὪὡὭὥὨὯὥὨὡὥὥ` | `ὩὣὤὭὭὨὮὢὪὫὣ` | 字段 | 服装对应的技能组号 | `BattleSnapshot.RulesFor` |
+| `ὣὠὯὫὯὡὯὥὢὩὭ` | `ὥὩὭὯὯὠὤὦὩὣὯ` | 静态只读字段 | 敌方预约技能查询使用的基础等级 | `BattleSnapshot.RulesFor` |
+| `ὤὧὨὩὬὣὠὧὦὩὣ` | `ὬὫὭὮὢὩὯὯὡὭὣ` | 静态方法 | 按技能组号和等级查 SkillTable，提取 SP 消耗、冷却和技能使用率 `SkillUseRate` | `BattleSnapshot.RulesFor` |
+| `ὡὬὤὣὡὠὣὩὯὡὥ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 角色表，读取属性克制类型 `Element`、可破坏物标记 `Type == 3` 和敌方召唤物标记 `Type == 5` | `BattleSnapshot.RulesFor`、`BattleSnapshot.IsDestructible`、`BattleSnapshot.Character` |
+| `ὨὮὬὤὥὩὯὮὧὩὨ` | `ὩὣὤὭὭὨὮὢὪὫὣ` | 字段 | 普通行动的选敌方式 | `BattleSnapshot.RulesFor` |
+| `ὦὯὭὯὡὫὣὩὯὮὫ` | `ὩὣὤὭὭὨὮὢὪὫὣ` | 字段 | 普通行动恢复的 SP | `BattleSnapshot.RulesFor` |
+| `ὥὯὭὨὡὦὦὬὥὭὥ` | `ὩὣὤὭὭὨὮὢὪὫὣ` | 字段 | 物理或魔法攻击类型 | `BattleSnapshot.RulesFor` |
+| `ὥὯὫὮὧὣὦὠὦὯὤ` | `ὩὣὤὭὭὨὮὢὪὫὣ` | 字段 | 普通攻击范围计数 | `BattleSnapshot.RulesFor` |
+| `ὤὣὤὣὨὣὬὤὭὩὪ` | `ὩὣὤὭὭὨὮὢὪὫὣ` | 字段 | 普通攻击范围类型，配合范围计数还原普攻击中格 | `BattleSnapshot.RulesFor` |
+| `ὠὣὦὪὦὨὧὠὪὨὪ` | `ὩὣὤὭὭὨὮὢὪὫὣ` | 字段 | 击退效果表号 | `BattleSnapshot.RulesFor` |
+| `ὬὫὭὮὢὩὯὯὡὭὣ` | `全局` | 静态类 | 技能效果与条件表入口 | `BattleSnapshot.RulesFor` |
+| `ὦὢὤὭὯὬὭὢὥὢὮ` | `ὬὫὭὮὢὩὯὯὡὭὣ` | 静态方法 | 按效果号读取 BuffTable | `BattleSnapshot.RulesFor`、`BattleSnapshot.DeathTime` |
+| `ὤὪὩὢὧὡὬὯὧὪὮ` | `ὬὫὭὮὢὩὯὯὡὭὣ` | 静态方法 | 按 Immune 效果的 BuffValue 读取 BuffImmuneGroupTable，取得免疫的效果类型、子类和状态组 | `BattleSnapshot.Immunity` |
+| `ὡὭὢὥὫὦὣὭὥὣὨ` | `ὬὫὭὮὢὩὯὯὡὭὣ` | 静态方法 | 按条件号读取 BuffConditionTable | `BattleSnapshot.RulesFor` |
+| `ὩὡὣὦὭὡὮὢὤὠὫ` | `ὫὠὠὯὥὡὦὤὫὮὠ` | 静态属性 | 有效物防和魔防上限 | `BattleProbe.Ready`、`BattleSnapshot.Read` |
+| `ὯὮὧὡὪὥὯὨὨὡὥ` | `ὫὠὠὯὥὡὦὤὫὮὠ` | 静态属性 | 同一角色的技能 SP 消耗修正总量下限 | `BattleProbe.Ready`、`BattleSnapshot.Read` |
+| `ὯὫὭὣὡὯὢὨὠὢὨ` | `ὫὠὠὯὥὡὦὤὫὮὠ` | 静态属性 | 同一角色的技能 SP 消耗修正总量上限 | `BattleProbe.Ready`、`BattleSnapshot.Read` |
+| `ὩὪὡὠὥὨὩὨὩὡὤ` | `全局` | 静态类 | 场地效果表入口 | `BattleSnapshot.RulesFor` |
+| `ὭὥὯὫὯὯὦὮὠὮὨ` | `ὩὪὡὠὥὨὩὨὩὡὤ` | 静态方法 | 按场地号读取作用队伍和效果号，关联 BuffTable | `BattleSnapshot.RulesFor` |
+| `ὥὬὤὣὫὧὠὡὤὮὭ` | `ὢὬὦὫὬὪὢὮὧὠὪ` | 属性 | 当前行动上下文 | `BattleProbe.ActionDone` |
+| `ὠὨὫὩὩὤὭὧὧὣὬ` | `ὥὬὤὣὫὧὠὡὤὮὭ` | 属性 | 本次行动角色 | `BattleProbe.ActionDone` |
+| `ὧὧὡὡὪὠὮὬὬὯὮ` | `ὥὬὤὣὫὧὠὡὤὮὭ` | 属性 | 本次行动上下文的目标列表 | `BattleProbe.ActionDone` |
+| `ὥὡὨὤὯὣὮὣὥὥὡ` | `ὢὬὦὫὬὪὢὮὧὠὪ` | 属性 | 逻辑回合信息 | `BattleProbe.ActionDone` |
+| `ὨὩὧὫὮὣὢὢὫὩὩ` | `ὥὡὨὤὯὣὮὣὥὥὡ` | 属性 | 当前行动序号 | `BattleProbe.ActionDone` |
+| `ὣὦὠὨὬὧὮὬὨὢὣ` | `ὥὡὨὤὯὣὮὣὥὥὡ` | 属性 | 逻辑层胜负结果 | `BattleSnapshot.Board` |
+| `ὭὧὤὢὬὬὯὯὦὠὩ` | `ὢὬὦὫὬὪὢὮὧὠὪ` | 方法 | 按队伍查询逻辑侧队伍数据及 SP | `BattleSnapshot.Board` |
+| `ὮὦὢὥὭὯὠὨὪὧὮ` | `ὢὬὦὫὬὪὢὮὧὠὪ` | 方法 | 按队伍读取逻辑侧出手队列 | `BattleSnapshot.Board` |
+| `ὫὤὧὮὤὫὨὧὣὡὬ` | `ὢὬὦὫὬὪὢὮὧὠὪ` | 方法 | 按队伍读取逻辑侧格子列表 | `BattleSnapshot.Board` |
+| `ὥὥὢὡὡὢὩὦὧὨὥ` | `ὢὬὦὫὬὪὢὮὧὠὪ` | 字段 | V2 行动事件字典，只枚举已写入条目 | `BattleProbe.Events` |
+| `ὠὢὧὨὢὨὭὥὫὭὩ` | `ὪὪὠὮὯὩὭὯὯὮὢ` | 字段 | 行动序号 | `BattleProbe.Events` |
+| `ὩὡὬὯὦὠὭὨὪὣὩ` | `ὪὪὠὮὯὩὭὯὯὮὢ` | 字段 | 事件种类 | `BattleProbe.Events` |
+| `ὢὨὠὯὨὡὧὬὤὭὮ` | `ὪὪὠὮὯὩὭὯὯὮὢ` | 字段 | 行动者战斗唯一号 | `BattleProbe.Events` |
+| `ὡὮὤὡὮὫὥὪὮὪὡ` | `ὪὪὠὮὯὩὭὯὯὮὢ` | 字段 | 目标战斗唯一号 | `BattleProbe.Events` |
+| `ὯὡὬὡὠὪὣὮὭὥὥ` | `ὪὪὠὮὯὩὭὯὯὮὢ` | 字段 | 行动者格号 | `BattleProbe.Events` |
+| `ὩὠὡὠὧὥὪὠὯὬὧ` | `ὪὪὠὮὯὩὭὯὯὮὢ` | 字段 | 目标格号 | `BattleProbe.Events` |
+| `ὥὭὯὬὢὨὪὨὫὤὯ` | `ὪὪὠὮὯὩὭὯὯὮὢ` | 字段 | 关联攻击者战斗唯一号 | `BattleProbe.Events` |
+| `ὫὢὤὨὬὤὧὪὦὥὭ` | `ὪὪὠὮὯὩὭὯὯὮὢ` | 字段 | 关联效果 ID | `BattleProbe.Events` |
+| `ὥὬὨὥὪὠὡὣὧὩὧ` | `ὪὪὠὮὯὩὭὯὯὮὢ` | 字段 | 重复攻击序号 | `BattleProbe.Events` |
+| `ὭὠὤὥὧὫὦὣὩὬὫ` | `ὤὯὬὬὬὭὮὮὯὥὯ` | 字段 | 事件数值，伤害事件为伤害量 | `BattleProbe.Events` |
+| `ὮὡὪὭὯὨὢὥὫὤὪ` | `ὤὯὬὬὬὭὮὮὯὥὯ` | 字段 | 暴击标记 | `BattleProbe.Events` |
+| `ὠὩὯὤὮὬὩὮὦὬὫ` | `ὤὯὬὬὬὭὮὮὯὥὯ` | 字段 | 治疗事件首个数值 | `BattleProbe.Events` |
+| `ὡὫὤὬὡὬὫὣὯὫὯ` | `ὤὯὬὬὬὭὮὮὯὥὯ` | 字段 | 治疗事件第二个数值 | `BattleProbe.Events` |
+| `ὣὪὬὡὥὤὧὮὤὡὫ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 方法 | 角色受伤处理，在入口与返回时分别读取 HP | `BattleProbe.Start` |
+| `ὣὫὬὥὥὢὡὩὫὨὮ` | `全局` | 结构体 | 角色受伤方法的攻击数据参数 | `BattleProbe.AfterDamage` |
+| `ὨὫὭὭὥὪὫὯὬὧὠ` | `ὣὫὬὥὥὢὡὩὫὨὮ` | 字段 | 攻击来源角色 | `BattleProbe.AfterDamage` |
+| `ὥὠὮὫὤὫὧὪὮὥὫ` | `ὣὫὬὥὥὢὡὩὫὨὮ` | 字段 | 传入的伤害量 | `BattleProbe.AfterDamage` |
+| `ὤὩὬὨὧὮὠὪὢὬὧ` | `ὣὫὬὥὥὢὡὩὫὨὮ` | 字段 | 本次攻击暴击标记 | `BattleProbe.AfterDamage` |
+| `ὨὭὮὧὯὢὯὧὭὨὯ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 战斗内唯一号，关联队列、事件和状态，区分同号召唤物 | `BattleSnapshot.Character`、`GameReader.ReadFormation`、`GameReader.TacticsKey` |
+| `ὭὮὬὯὯὢὪὣὥὠὭ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 方法 | 当前 HP | `BattleSnapshot.Character` |
+| `ὡὯὮὮὫὢὧὮὫὦὦ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 方法 | 当前最大 HP | `BattleSnapshot.Character` |
+| `ὢὯὪὬὦὬὪὧὬὯὧ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 角色当前连锁计数 | `BattleSnapshot.Character` |
+| `ὥὤὩὢὩὯὢὧὮὢὬ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 当前服装 ID | `BattleSnapshot.Character` |
+| `ὤὢὡὤὤὨὬὤὭὩὢ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 当前服装强化等级 | `BattleSnapshot.Character` |
+| `ὧὭὣὣὪὦὠὨὧὫὡ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 当前服装的技能表行，读取基础范围、目标、连击、消耗与冷却 | `BattleSnapshot.Character` |
+| `ὫὤὣὩὢὮὪὢὭὭὫ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 方法 | 按属性枚举读取有效面板 | `BattleSnapshot.Character` |
+| `ὧὩὤὯὬὣὪὨὩὨὨ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 求解输入中的基础面板，保留攻击与魔法力的小数，供效果生效和到期重算 | `BattleSnapshot.Character` |
+| `ὪὮὢὬὤὧὩὦὮὢὯ` | `ὧὩὤὯὬὣὪὨὩὨὨ` | 类型 | 战斗角色基础属性 | `BattleSnapshot.Character` |
+| `ὯὮὤὫὨὢὩὬὠὨὫ` | `ὪὮὢὬὤὧὩὦὮὢὯ` | 属性 | 基础物理攻击 | `BattleSnapshot.Character` |
+| `ὯὫὢὫὩὬὬὤὮὡὭ` | `ὪὮὢὬὤὧὩὦὮὢὯ` | 属性 | 基础魔法攻击 | `BattleSnapshot.Character` |
+| `ὥὢὨὪὤὫὥὣὬὪὢ` | `ὪὮὢὬὤὧὩὦὮὢὯ` | 属性 | 基础物理防御 | `BattleSnapshot.Character` |
+| `ὦὢὪὮὡὢὤὭὬὡὮ` | `ὪὮὢὬὤὧὩὦὮὢὯ` | 属性 | 基础魔法防御 | `BattleSnapshot.Character` |
+| `ὠὭὮὪὭὬὮὥὠὠὩ` | `ὪὮὢὬὤὧὩὦὮὢὯ` | 属性 | 基础暴击率 | `BattleSnapshot.Character` |
+| `ὦὠὠὫὩὦὧὥὮὤὫ` | `ὪὮὢὬὤὧὩὦὮὢὯ` | 属性 | 基础暴击伤害 | `BattleSnapshot.Character` |
+| `ὯὯὡὪὣὮὪὨὮὮὣ` | `ὪὮὢὬὤὧὩὦὮὢὯ` | 属性 | 基础属性伤害 | `BattleSnapshot.Character` |
+| `ὨὡὭὯὦὮὬὫὡὤὨ` | `ὪὮὢὬὤὧὩὦὮὢὯ` | 属性 | 基础属性抗性 | `BattleSnapshot.Character` |
+| `ὤὦὦὬὤὤὧὣὮὭὠ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 字段 | 当前技能效果 ID 列表 | `BattleSnapshot.Character` |
+| `ὭὤὧὩὥὢὡὥὧὭὫ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 按服装号记录的技能使用回合 | `BattleSnapshot.Character` |
+| `ὣὧὧὯὪὠὯὧὦὨὯ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 常规效果实例列表 | `BattleSnapshot.Character` |
+| `ὧὬὨὫὨὧὪὤὦὮὮ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 效果表行，读取 ID 与类别 | `BattleSnapshot.Character` |
+| `ὫὢὯὭὯὣὪὬὣὣὫ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 效果创建角色 | `BattleSnapshot.Character` |
+| `ὯὩὠὬὡὪὦὦὦὡὬ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 效果持续计数上限 | `BattleSnapshot.Character` |
+| `ὧὭὦὡὣὯὯὨὠὡὧ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 已累计的效果计数 | `BattleSnapshot.Character` |
+| `ὬὮὥὩὫὬὫὤὫὦὢ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 方法 | 叠加层数 | `BattleSnapshot.Character` |
+| `ὢὣὯὦὤὦὨὥὥὩὤ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 当前效果倍率 | `BattleSnapshot.Character` |
 
 ## 装备制造与收藏
 

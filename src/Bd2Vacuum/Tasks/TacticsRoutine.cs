@@ -1,24 +1,50 @@
 namespace Bd2Vacuum;
 
-internal sealed class TacticsRoutine(bool useOnlyCostume = true) : IRoutine
+internal sealed class TacticsRoutine(bool useOnlyCostume = true, int? singleStage = null) : IRoutine
 {
     public string Name => "战术教材";
     internal bool UseOnlyCostume { get; } = useOnlyCostume;
     public string? CheckStart(GameFrame frame)
     {
+#if BATTLE_PROBE
+        if (ProbeMoves != null && !frame.Loading && !frame.Blocked &&
+            frame.Tactics is { Board: true, Popup: true, Guide: { } current } popup &&
+            singleStage == popup.Stage && current.StageNumbers.Contains(popup.Stage)) return null;
+#endif
         if (frame.Loading || frame.Blocked || frame.Tactics is not { Popup: false } state ||
             !state.Board && !(frame.Battle?.WinVisible == true || state.Ready && state.Turn % 2 == 1))
             return "请打开战术教材关卡列表";
         if (state.Guide is not { } guide) return $"没有第 {state.Group} 组的战术攻略";
+        if (singleStage is int target)
+        {
+            if (!guide.StageNumbers.Contains(target)) return $"没有第 {target} 关的攻略";
+            return state.Board || state.Ready && state.Stage == target ? null : "请返回教材列表或指定关卡的准备回合";
+        }
         if (!state.Board && !guide.StageNumbers.Contains(state.Stage)) return $"没有第 {state.Stage} 关的攻略";
         if (state.Ready && state.Cleared.Contains(state.Stage)) return "当前关卡已通关";
         return state.Board && guide.StageNumbers.All(state.Cleared.Contains) ? "本期关卡均已通关" : null;
     }
 
-    public IRoutineSession CreateSession(GameFrame initial, ExecutionSettings settings) =>
-        new Session(initial.Tactics!.Guide!, UseOnlyCostume, settings with { }, initial.Tactics);
+#if BATTLE_PROBE
+    internal TacticsMove[][]? ProbeMoves { get; init; }
+#endif
 
-    private sealed class Session(TacticsGuide guide, bool useOnlyCostume, ExecutionSettings settings, TacticsState initial) : IRoutineSession
+    public IRoutineSession CreateSession(GameFrame initial, ExecutionSettings settings)
+    {
+        var guide = initial.Tactics!.Guide!;
+#if BATTLE_PROBE
+        if (ProbeMoves != null && singleStage is int stage)
+        {
+            var stages = guide.Stages.ToArray();
+            stages[stage - 1] = ProbeMoves;
+            guide = guide with { Stages = stages };
+        }
+#endif
+        return new Session(guide, UseOnlyCostume, settings with { }, initial.Tactics, singleStage);
+    }
+
+    private sealed class Session(TacticsGuide guide, bool useOnlyCostume, ExecutionSettings settings, TacticsState initial,
+        int? singleStage) : IRoutineSession
     {
         public RoutineStatus Status { get; private set; } = new("board", "running", "核对教材进度");
         public bool Finished => Status.Phase is "completed" or "faulted" or "stopped";
@@ -46,15 +72,19 @@ internal sealed class TacticsRoutine(bool useOnlyCostume = true) : IRoutine
                 if (!pending.Confirm(state) && !(pending.Target == "start" && frame.Battle?.WinVisible == true)) return null;
                 if (pending.Target == "start" && state.Turn > turn) turn += 2;
                 if (pending.Target == "enter") entered = true;
-                if (pending.Target == "exit") { stage = 0; turn = 1; entered = exiting = false; }
+                if (pending.Target == "exit")
+                {
+                    if (singleStage != null) { Status = new("done", "completed", $"第 {stage} 关已结束"); return null; }
+                    stage = 0; turn = 1; entered = exiting = false;
+                }
                 pending = null;
                 since = now;
                 ResetObservations();
             }
-            TacticsStep step;
+            TacticsStep? step;
             if (state.Board && !state.Popup && !entered)
             {
-                stage = guide.StageNumbers.FirstOrDefault(i => !state.Cleared.Contains(i));
+                stage = singleStage ?? guide.StageNumbers.FirstOrDefault(i => !state.Cleared.Contains(i));
                 if (stage == 0) { Status = new("done", "completed", "本期战术教材均已通关"); return null; }
                 step = new("stage:" + stage, "打开关卡", s => s.Popup && s.Stage == stage);
             }
@@ -64,10 +94,8 @@ internal sealed class TacticsRoutine(bool useOnlyCostume = true) : IRoutine
                 step = new("exit", "确认通关", s => s.Board && !s.Popup && s.Cleared.Contains(stage));
             else if (entered && !exiting && state.Stage == stage)
             {
-                if (state.Auto) step = new("auto", "关闭自动战斗", s => !s.Auto);
-                else if (state.AutoSkill) step = new("skill", "关闭自动技能", s => !s.AutoSkill);
-                else if (state.AutoBurst) step = new("burst", "关闭自动爆发", s => !s.AutoBurst);
-                else
+                step = TacticsPlanner.DisableAuto(state);
+                if (step == null)
                 {
                     if (!state.Ready) { ResetObservations(); return null; }
                     if (state.Turn != turn || turn / 2 >= guide.Stages[stage - 1].Length)

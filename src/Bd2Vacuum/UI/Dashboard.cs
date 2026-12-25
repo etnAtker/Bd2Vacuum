@@ -18,7 +18,8 @@ public sealed partial class Plugin
 
     private void RefreshPanel(GameFrame frame)
     {
-        startHint = runner.Running || frame.Loading || frame.Blocked ? "" : routine.CheckStart(frame) ?? "准备就绪";
+        startHint = runner.Running || frame.Loading || frame.Blocked || selected == TaskKind.BattleSolver
+            ? "" : routine.CheckStart(frame) ?? "";
         if (tab == 4) reader.InspectControls(routine, frame);
         if (tab != 0 || selected != TaskKind.EquipmentCollection) return;
         if (frame.EquipmentCollection is not { } collection || frame.EquipmentCrafting is not { } crafting)
@@ -52,18 +53,16 @@ public sealed partial class Plugin
 
     private void Dashboard(ref float y)
     {
-        Line(ref y, routine.Name, Accent, 20);
+        Text(2, y, 116, TaskName(selected), Accent, 20);
+        if (routine is BattleSolverRoutine solver && latest != null) { SolverPanel(ref y, solver, latest); return; }
+        y += 32;
         if (latest == null) return;
         if (latest.Loading || latest.Blocked) Line(ref y, latest.Loading ? "游戏加载中" : "游戏界面暂不可操作", Alert);
+        else if (runner.Status is { } last && startHint.Length > 0 && startHint != last.Message)
+            Line(ref y, startHint, Muted, 15);
         if (selected == TaskKind.Tactics)
         {
-            var state = latest.Tactics;
-            if (state == null)
-            {
-                Line(ref y, "请打开战术教材关卡列表", Muted);
-                return;
-            }
-            if (state.Guide is not { } guide) { Line(ref y, $"没有第 {state.Group} 组的攻略", Alert); return; }
+            if (latest.Tactics is not { Guide: { } guide } state) return;
             int count = guide.Stages.Length;
             int cleared = guide.StageNumbers.Count(state.Cleared.Contains);
             Line(ref y, $"第 {guide.Group} 组 · 攻略 {guide.Date} · 已通关 {cleared}/{count}", Ink);
@@ -79,9 +78,18 @@ public sealed partial class Plugin
             if (state.Turn > 0)
             {
                 var detail = state.Ready ? $"SP {state.Sp}" : "战斗中";
-                Line(ref y, $"第 {state.Stage} 关 · 回合 {state.Turn} · {detail}", Ink);
-                foreach (var u in state.Units)
-                    Line(ref y, $"格 {u.Cell + 1} · {u.Name} · {(u.Action == -1 ? "击退" : u.Action == 0 ? "普攻" : u.Costume ?? "召唤物技能")} · 爆发 {u.Burst}", Ink);
+                Line(ref y, $"第 {state.Stage} 关 · 第 {state.Turn} 回合 · {detail}", Ink);
+                if (state.Units.Length > 0)
+                {
+                    Header(ref y, TurnColumns);
+                    for (int i = 0; i < state.Units.Length; i++)
+                    {
+                        var u = state.Units[i];
+                        string action = u.Action switch { -1 => "击退", 0 => "普攻", _ => u.Costume ?? "召唤物技能" };
+                        TurnRow(ref y, i, u.Name, u.Cell, action, u.Burst);
+                    }
+                    y += 8;
+                }
             }
             if (Button(0, y, Body, $"攻略出处 · {guide.Source.Title} ↗")) Application.OpenURL(guide.Source.Url);
             y += 42;
@@ -109,9 +117,13 @@ public sealed partial class Plugin
             }
             y += 60;
             var b = latest.Battle;
+            bool solving = applied.MainStory.UseBattleSolver;
+            string mode = solving ? "战斗求解 · 自动提交" : "自动战斗";
+            string status = b?.Playing != true ? "未在战斗" :
+                b.Auto ? "战斗中" : !solving ? "自动战斗已关" :
+                latest.Tactics is { Turn: > 0 } turn ? $"第 {turn.Turn} 回合" : "战斗中";
             Header(ref y, BattleColumns);
-            Row(ref y, BattleColumns, Ink, b?.Playing == true ? "战斗中" : "未在战斗",
-                b?.Playing == true ? b.Auto ? "已开启" : "未开启" : null, b?.Result);
+            Row(ref y, BattleColumns, Ink, status, mode, b?.Result);
         }
         if (selected == TaskKind.EquipmentCollection)
         {

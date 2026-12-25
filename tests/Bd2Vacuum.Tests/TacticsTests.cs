@@ -222,12 +222,35 @@ internal static class TacticsTests
             frame.Tactics = new() { Board = true, Group = guide.Group, Cleared = guide.StageNumbers.ToArray() };
             Assert(session.Advance(2, frame) == null && session.Status.Phase == "completed");
         });
+        check("教材单关采样可重打指定关，退出后不接续未通关关卡", () =>
+        {
+            var sample = new TacticsRoutine(singleStage: 2);
+            var board = new TacticsState { Board = true, Group = guide.Group, Cleared = [2] };
+            var frame = new GameFrame { Tactics = board };
+            Assert(sample.CheckStart(frame) == null && new TacticsRoutine(singleStage: 10).CheckStart(frame) != null);
+            frame.Ui["tactics.stage:2"] = frame.Ui["tactics.enter"] = frame.Ui["tactics.exit"] = new() { Clickable = true };
+            var session = sample.CreateSession(frame, new() { StableFrames = 1 });
+            void Step(string id)
+            {
+                Assert(session.Advance(frame.Sequence + 1, frame)?.Target == "tactics." + id);
+                session.ActionCompleted(frame.Sequence++, false);
+            }
+            Step("stage:2");
+            frame.Tactics = new() { Group = guide.Group, Stage = 2, Popup = true };
+            Step("enter");
+            frame.Tactics = new() { Group = guide.Group, Stage = 2, Turn = 1 };
+            frame.Battle = new() { WinVisible = true };
+            Step("exit");
+            frame.Tactics = board;
+            frame.Battle = null;
+            Assert(session.Advance(5, frame) == null && session.Status.Phase == "completed");
+        });
         check("四任务配置将教材插入第三位，默认开启唯一服装兼容", () =>
         {
             var settings = AppSettings.Parse("""{"taskOrder":["MainStory","Fishing","EquipmentCollection","MapResource"]}""");
             settings.Validate();
             Assert(settings.TaskOrder.SequenceEqual(
-                [TaskKind.MainStory, TaskKind.Fishing, TaskKind.Tactics, TaskKind.EquipmentCollection, TaskKind.MapResource]));
+                [TaskKind.MainStory, TaskKind.Fishing, TaskKind.Tactics, TaskKind.BattleSolver, TaskKind.EquipmentCollection, TaskKind.MapResource]));
             Assert(settings.TacticsUseOnlyCostume && new AppSettings().TacticsUseOnlyCostume);
         });
         check("教材配置保留任务顺序和兼容开关，不保存选关列表", () =>
@@ -237,7 +260,7 @@ internal static class TacticsTests
                 """);
             settings.Validate();
             Assert(settings.TaskOrder.SequenceEqual(
-                [TaskKind.Fishing, TaskKind.MainStory, TaskKind.EquipmentCollection, TaskKind.MapResource, TaskKind.Tactics]));
+                [TaskKind.Fishing, TaskKind.MainStory, TaskKind.EquipmentCollection, TaskKind.MapResource, TaskKind.Tactics, TaskKind.BattleSolver]));
             Assert(settings.TacticsUseOnlyCostume && !settings.Serialize().Contains("tacticsStages"));
             settings.TacticsUseOnlyCostume = false;
             Assert(!AppSettings.Parse(settings.Serialize()).TacticsUseOnlyCostume);

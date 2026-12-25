@@ -5,7 +5,7 @@ using Newtonsoft.Json.Serialization;
 namespace Bd2Vacuum;
 
 [JsonConverter(typeof(StringEnumConverter))]
-public enum TaskKind { MapResource, Fishing, MainStory, EquipmentCollection, Tactics }
+public enum TaskKind { MapResource, Fishing, MainStory, EquipmentCollection, Tactics, BattleSolver }
 
 public sealed record WindowPosition(float X, float Y)
 {
@@ -19,12 +19,23 @@ public sealed record WindowPosition(float X, float Y)
     }
 }
 
+public sealed class SolverSettings
+{
+    public int Seconds { get; set; } = 30;
+    public bool Reposition { get; set; } = true;
+    public bool Reorder { get; set; } = true;
+    public bool Burst { get; set; } = true;
+    public bool AllowCasualties { get; set; } = true;
+    public bool AllowCritical { get; set; } = true;
+    public int RetryLimit { get; set; } = 5;
+}
+
 public sealed class AppSettings
 {
     public const int MinOpacity = 30;
     public const int MinZoom = 70, MaxZoom = 200;
     public TaskKind[] TaskOrder { get; set; } =
-        [TaskKind.MapResource, TaskKind.Fishing, TaskKind.Tactics, TaskKind.MainStory, TaskKind.EquipmentCollection];
+        [TaskKind.MapResource, TaskKind.Fishing, TaskKind.Tactics, TaskKind.BattleSolver, TaskKind.MainStory, TaskKind.EquipmentCollection];
     public int WindowOpacity { get; set; } = 100;
     public int WindowZoom { get; set; } = 100;
     public WindowPosition? PanelPosition { get; set; }
@@ -42,6 +53,7 @@ public sealed class AppSettings
     public EquipmentCollectionSettings EquipmentCollection { get; set; } = new();
     public MapResourceSettings MapResource { get; set; } = new();
     public bool TacticsUseOnlyCostume { get; set; } = true;
+    public SolverSettings Solver { get; set; } = new();
     public FishingSettings Fishing { get; set; } = new();
 
     private static readonly JsonSerializerSettings Json = new()
@@ -67,6 +79,8 @@ public sealed class AppSettings
         if (keys.Any(string.IsNullOrWhiteSpace) || keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != keys.Length)
             throw new InvalidDataException("面板、暂停和停止快捷键不能为空或重复");
         Execution.Validate();
+        if (Solver.RetryLimit is < 0 or > 99) throw new InvalidDataException("重新挑战次数须为 0 至 99 次");
+        if (Solver.Seconds is < 1 or > 300) throw new InvalidDataException("求解时限须为 1 至 300 秒");
         MainStory.Validate();
         EquipmentCollection.Validate();
         MapResource.Validate();
@@ -90,6 +104,11 @@ public sealed class AppSettings
         var value = JsonConvert.DeserializeObject<AppSettings>(text, Json) ?? throw new InvalidDataException("配置不能为空");
         if (value.TaskOrder.Length == 4 && !value.TaskOrder.Contains(TaskKind.Tactics))
             value.TaskOrder = [.. value.TaskOrder.Take(2), TaskKind.Tactics, .. value.TaskOrder.Skip(2)];
+        if (value.TaskOrder.Length == 5 && !value.TaskOrder.Contains(TaskKind.BattleSolver))
+        {
+            int index = Array.IndexOf(value.TaskOrder, TaskKind.Tactics) + 1;
+            value.TaskOrder = [.. value.TaskOrder.Take(index), TaskKind.BattleSolver, .. value.TaskOrder.Skip(index)];
+        }
         return value;
     }
     public static AppSettings Load(string? file = null)

@@ -1,17 +1,19 @@
 using Proto.Design.common;
 using UnityEngine;
 using gamfs;
+using Side = ὤὨὡὠὮὣὦὩὮὤὮ;
 
 namespace Bd2Vacuum.Game;
 
 internal sealed partial class GameReader
 {
     private static string TacticsText(int id) => ὢὦὢὥὣὭὤὩὯὬὨ.ὣὪὡὢὥὭὨὥὪὭὩ(id);
-    private static string CostumeName(int id) =>
+    internal static string CostumeName(int id) =>
         TacticsText(ὥὩὭὯὯὠὤὦὩὣὯ.ὫὥὫὭὭὭὤὬὫὠὨ(id).CostumeNameTextId);
 
     // 攻略按上、中、下三行从后向前排格。客户端按前排到后排，每排三格。
     internal static int GuideCell(int index) => index % 3 * 4 + 3 - index / 3;
+    internal static string CharacterName(int id) => TacticsText(ὠὤὫὠὪὢὭὢὯὫὬ.ὫὫὦὥὡὫὣὩὩὫὠ(id).CharNameTextId);
     internal static int GridIndex(int cell) => (3 - cell % 4) * 3 + cell / 4;
 
     private TacticsState? ReadTactics(BattleState? battle, bool useOnlyCostume)
@@ -34,6 +36,50 @@ internal sealed partial class GameReader
             Cleared = ὠὣὣὬὬὯὯὮὧὨὣ.ὭὪὤὫὤὢὤὢὪὩὡ.ToArray()
         };
         if (!fighting || battle!.Ended || bpm == null || Field(bpm, "_battleUI") is not BattleUI_TarosTactics ui || ui == null) return state;
+        return ReadFormation(state, battle, bpm, ui, useOnlyCostume);
+    }
+
+    private TacticsState? ReadSolverBattle(BattleState? battle, bool allowTactics)
+    {
+        var bpm = BattlePlayManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+        if (battle is not { Playing: true, Ended: false } || bpm == null ||
+            Field(bpm, "_battleUI") is not BattleUIBase ui || ui == null) return null;
+        var state = new TacticsState { FieldId = ui.GetInstanceID() };
+        if (ui is BattleUI_TarosTactics)
+        {
+            if (!allowTactics || !bpm.IsTarosTactics() || bpm.ὥὥὮὧὪὤὫὫὥὬὪ is not { GroupId: > 0, Id: > 0 } table)
+                return null;
+            state.Group = table.GroupId;
+            state.Stage = table.Id;
+        }
+        else if (ui is not BattleUI_FieldBattle) return null;
+        ReadFormation(state, battle, bpm, ui, false);
+        if (!state.Ready) return state;
+        state.RedSp = bpm.GetPlayData(Side.TT_RED).ὧὭὭὠὩὪὢὨὥὤὩ;
+        state.Fighters = new[] { Side.TT_BLUE, Side.TT_RED }.SelectMany(side =>
+            bpm.GetTeamBattleCharList(side).Where(c => c.ὢὧὥὬὤὦὡὪὨὮὡ != 0 && !c.ὫὮὠὦὢὥὢὧὢὨὦ())
+                .Select(c => new FieldUnit(side == Side.TT_BLUE, c.ὢὧὥὬὤὦὡὪὨὮὡ, c.ὥὤὩὢὩὯὢὧὮὢὬ,
+                    side == Side.TT_BLUE ? -1 : c.ὮὪὭὫὦὥὫὯὯὨὥ, c.ὭὮὬὯὯὢὪὣὥὠὭ(), BattleSnapshot.IsDestructible(c),
+                    side == Side.TT_BLUE ? 0 : BattleSnapshot.Reservation(c)))).ToArray();
+        state.Capture = () =>
+        {
+            var snapshot = BattleSnapshot.Read(bpm);
+            if (state.Group != 0)
+            {
+                snapshot["group"] = state.Group;
+                snapshot["stage"] = state.Stage;
+            }
+            return snapshot;
+        };
+        return state;
+    }
+
+    private static int TacticsKey(ὩὥὢὣὯὣὧὫὠὫὭ? unit) => unit == null ? 0 :
+        unit.ὦὫὢὧὯὣὠὧὢὨὣ && unit.ὨὭὮὧὯὢὯὧὭὨὯ > 0 ? -unit.ὨὭὮὧὯὢὯὧὭὨὯ : unit.ὢὧὥὬὤὦὡὪὨὮὡ;
+
+    private static TacticsState ReadFormation(TacticsState state, BattleState battle, BattlePlayManager bpm,
+        BattleUIBase ui, bool useOnlyCostume)
+    {
         state.Auto = battle.Auto;
         state.AutoSkill = PlayerPrefs.GetInt("is_auto_skill_battle") != 0;
         state.AutoBurst = PlayerPrefs.GetInt("is_auto_burst_battle") != 0;
@@ -41,13 +87,13 @@ internal sealed partial class GameReader
         state.Ready = bpm.ὥὣὦὩὥὤὫὪὤὯὡ && bpm.IsBlueTurn() && !ui.ὡὣὥὬὨὬὤὧὠὪὫ && ui.CanTouchUICondition();
         if (!state.Ready) return state;
         state.Sorting = ui.ὬὡὤὫὡὭὤὠὮὩὤ;
-        state.Selected = ui.GetActionSelectCharData()?.ὢὧὥὬὤὦὡὪὨὮὡ ?? 0;
+        state.Selected = TacticsKey(ui.GetActionSelectCharData());
         state.Sp = bpm.GetPlayData(ὤὨὡὠὮὣὦὩὮὤὮ.TT_BLUE).ὧὭὭὠὩὪὢὨὥὤὩ;
         state.Units = bpm.GetTeamBattleCharSequenceList(ὤὨὡὠὮὣὦὩὮὤὮ.TT_BLUE)
             .Where(c => c.ὢὧὥὬὤὦὡὪὨὮὡ != 0 && !c.ὫὮὠὦὢὥὢὧὢὨὦ()).Select(c =>
             {
                 int id = c.ὢὧὥὬὤὦὡὪὨὮὡ, action = c.ὡὡὣὥὡὥὧὧὫὤὫ ? -1 : c.ὫὥὮὨὢὭὬὦὮὢὡ, index = c.ὮὪὭὫὦὥὫὯὯὨὥ;
-                var name = TacticsText(ὠὤὫὠὪὢὭὢὯὫὬ.ὫὫὦὥὡὫὣὩὩὫὠ(id).CharNameTextId);
+                var name = CharacterName(id);
                 bool pet = c.ὦὫὢὧὯὣὠὧὢὨὣ;
                 // 按完整行动列表判断服装数量，冷却、沉默和滚动裁剪都不能让多套服装变成单套。
                 var only = useOnlyCostume && !pet && c.ὪὯὨὬὢὡὭὩὥὮὭ is { } actions
@@ -55,7 +101,7 @@ internal sealed partial class GameReader
                         .Select(a => a.ὣὨὬὭὢὣὥὤὤὥὠ), CostumeName) : null;
                 string? costume = action <= 0 || pet ? null : only?.Id == action ? only.Name : CostumeName(action);
                 return new TacticsUnit(id, name, GuideCell(index), action, costume,
-                    action > 0 ? c.ὧὥὯὠὭὫὢὯὯὨὪ(action) : 0, pet, only);
+                    action > 0 ? c.ὧὥὯὠὭὫὢὯὯὨὪ(action) : 0, pet, only, pet ? c.ὨὭὮὧὯὢὯὧὭὨὯ : 0);
             }).ToArray();
         return state;
     }
@@ -69,8 +115,11 @@ internal sealed partial class GameReader
 
     private bool TacticsCurrent(TacticsState expected)
     {
-        var state = ReadTactics(ReadBattle(Visible<BattleResultUI>()), expected.Units.Any(u => u.OnlyCostume != null));
-        return state != null && state.Group == expected.Group && state.Stage == expected.Stage &&
+        var battle = ReadBattle(Visible<BattleResultUI>());
+        var state = expected.FieldId != 0 ? ReadSolverBattle(battle, allowTactics: expected.Group != 0) :
+            ReadTactics(battle, expected.Units.Any(u => u.OnlyCostume != null));
+        return state != null && state.BattleKey == expected.BattleKey && state.Fighters.SequenceEqual(expected.Fighters) &&
+            state.RedSp == expected.RedSp &&
             state.Turn == expected.Turn && state.Ready == expected.Ready && state.Popup == expected.Popup &&
             state.Board == expected.Board && state.Selected == expected.Selected && state.Sorting == expected.Sorting &&
             state.Auto == expected.Auto && state.AutoSkill == expected.AutoSkill && state.AutoBurst == expected.AutoBurst &&
@@ -97,18 +146,31 @@ internal sealed partial class GameReader
             return result == null ? null : Field(result, "_goWinSafeArea") as GameObject;
         }
         var bpm = BattlePlayManager.ὯὥὣὭὮὡὯὠὨὭὦ;
-        if (bpm == null || !bpm.IsTarosTactics() || Field(bpm, "_battleUI") is not BattleUI_TarosTactics ui || ui == null) return null;
+        if (bpm == null || Field(bpm, "_battleUI") is not BattleUIBase ui || ui == null ||
+            ui is not (BattleUI_TarosTactics or BattleUI_FieldBattle)) return null;
+        if (key == "retry")
+        {
+            var pause = Visible<BattlePauseUI>();
+            return pause == null ? null : GameObjectOf(Field(pause, "_RetryButton") as Component);
+        }
+        if (key is "previous" or "restart")
+        {
+            var popup = Visible<BattlePopupUI>();
+            if (popup == null || Field(popup, "ὥὣὠὡὩὦὤὮὮὮὯ")?.ToString() != "BPT_RETRY") return null;
+            return Field(popup, key == "previous" ? "_objRetryPreviousButton" : "_objRetryButton") as GameObject;
+        }
         if (key == "cell") return GameObjectOf(bpm.GetGridItemTransform(ὤὨὡὠὮὣὦὩὮὤὮ.TT_BLUE, GridIndex(arg)));
         if (key == "slot")
         {
             var sequence = Field(ui, "ὫὬὠὬὥὣὪὮὩὩὥ") as BattleUISequenceChange;
             return sequence == null ? null : GameObjectOf(sequence.GetComponentsInChildren<BattleUICharInfoItem>()
-                .FirstOrDefault(c => c.ὩὥὢὣὯὣὧὫὠὫὭ?.ὢὧὥὬὤὦὡὪὨὮὡ == arg));
+                .FirstOrDefault(c => TacticsKey(c.ὩὥὢὣὯὣὧὫὠὫὭ) == arg));
         }
-        if (key is "auto" or "skill" or "burst" or "order" or "start")
+        if (key is "pause" or "auto" or "skill" or "burst" or "order" or "start")
         {
             var button = key switch
             {
+                "pause" => Field(ui.ὦὡὣὭὣὪὣὧὩὨὥ, "_objPauseBtn"),
                 "auto" => Field(ui.ὦὡὣὭὣὪὣὧὩὨὥ, "_objAutoBattleBtn"),
                 "skill" => Field(ui.ὦὡὣὭὣὪὣὧὩὨὥ, "_objAutoSkillBtn"),
                 "burst" => Field(ui.ὦὡὣὭὣὪὣὧὩὨὥ, "_objAutoBurstBtn"),
@@ -119,7 +181,7 @@ internal sealed partial class GameReader
             return Field(button, "_objClickArea") as GameObject;
         }
         var unit = ui.GetActionSelectCharData();
-        if (unit == null || unit.ὢὧὥὬὤὦὡὪὨὮὡ != arg) return null;
+        if (unit == null || TacticsKey(unit) != arg) return null;
         var select = (BattleUIComponent_CharActionSelect)Field(ui, "_charActionSelect")!;
         foreach (var card in select.GetComponentsInChildren<BattleUIComponent_CharActionSelectItem>())
         {

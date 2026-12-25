@@ -11,7 +11,8 @@ public sealed partial class Plugin
     private static readonly Columns ResourceColumns = [(0, "本章剩余资源"), (244, "普通"), (336, "隐藏"), (428, "制伏"), (520, "召集")];
     private static readonly Columns ChapterColumns = [(0, "章节优先级"), (428, "资源剩余"), (520, "怪物剩余")];
     private static readonly Columns QuestColumns = [(0, "章节 ID"), (110, "难度"), (200, "当前任务"), (332, "任务状态"), (496, "页面选中")];
-    private static readonly Columns BattleColumns = [(0, "战斗状态"), (204, "自动战斗"), (408, "结算结果")];
+    private static readonly Columns BattleColumns = [(0, "战斗状态"), (204, "战斗方式"), (408, "结算结果")];
+    private static readonly Columns TurnColumns = [(0, "出手顺序"), (204, "站位"), (348, "行动")];
     private static readonly Columns CollectionColumns = [(0, "已点亮"), (204, "缺少"), (408, "装备栏")];
     private static readonly Columns EstimateColumns = [(0, "制造预估"), (204, "件数"), (408, "批次")];
     private static readonly Columns MaterialColumns = [(0, "材料名称"), (228, "期望"), (356, "分位"), (484, "持有")];
@@ -30,15 +31,22 @@ public sealed partial class Plugin
             string.IsNullOrEmpty(value) ? "—" : value, color, size, index > 0);
     }
 
-    private void Header(ref float y, Columns columns)
+    private void Header(ref float y, Columns columns, string? firstTitle = null)
     {
         if (RowVisible(y))
         {
             Fill(new(0, y, Body, RowHeight), Raised);
             for (int i = 0; i < columns.Length; i++)
-                Cell(y, columns, i, columns[i].Title, i == 0 ? Accent : Ink, 14);
+                Cell(y, columns, i, i == 0 ? firstTitle ?? columns[i].Title : columns[i].Title, i == 0 ? Accent : Ink, 14);
         }
         y += RowHeight;
+    }
+
+    private void TurnRow(ref float y, int index, string name, int cell, string action, int burst)
+    {
+        if (!RowVisible(y)) { y += RowHeight; return; }
+        if (burst > 0) action += $" · 爆发 {burst}";
+        Row(ref y, TurnColumns, Ink, $"{index + 1}    {name}", $"第 {cell / 4 + 1} 行 {cell % 4 + 1} 列", action);
     }
 
     private void Row(ref float y, Columns columns, Color color, params string?[] values)

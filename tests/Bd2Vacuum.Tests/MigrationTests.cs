@@ -9,7 +9,7 @@ internal static class MigrationTests
             var settings = AppSettings.Parse("{\"gameDirectory\":\"D:/game\"}");
             Assert(settings.AutoCheckUpdates && settings.Execution.StableFrames == 2 &&
                 !settings.MuteOnFocusLoss && !settings.RightClickBack && settings.CounselingHint &&
-                settings.Execution.HoldMs == 150 && settings.MainStory.StoryTimeoutSeconds == 180 && !settings.WriteLog &&
+                settings.Execution.HoldMs == 150 && settings.MainStory.StoryTimeoutSeconds == 180 && !settings.MainStory.UseBattleSolver && !settings.WriteLog &&
                 settings.Fishing is { MaxCasts: 0, AutoSell: true, SellAtPercent: 90 }, "旧配置加载失败");
         });
         check("便利性功能独立保存，谈心答案提示默认开启", () =>
@@ -41,11 +41,11 @@ internal static class MigrationTests
                     ChargeMinPercent = 80, ChargeMaxPercent = 93, WeakMinPercent = 18, WeakMaxPercent = 62 };
                 new AppSettings { WriteLog = true, AutoCheckUpdates = false, MuteOnFocusLoss = true, RightClickBack = true,
                     CounselingHint = false, Execution = new() { HoldMs = 250 },
-                    MainStory = new() { StoryTimeoutSeconds = 240 }, Fishing = fishing }.Save(file);
+                    MainStory = new() { StoryTimeoutSeconds = 240, UseBattleSolver = true }, Fishing = fishing }.Save(file);
                 var saved = AppSettings.Load(file);
                 Assert(!saved.AutoCheckUpdates && saved.WriteLog && saved.Execution.HoldMs == 250 &&
                     saved.MuteOnFocusLoss && saved.RightClickBack && !saved.CounselingHint &&
-                    saved.MainStory.StoryTimeoutSeconds == 240 && saved.Fishing == fishing, "统一配置往返失败");
+                    saved.MainStory.StoryTimeoutSeconds == 240 && saved.MainStory.UseBattleSolver && saved.Fishing == fishing, "统一配置往返失败");
             }
             finally { Directory.Delete(directory, true); }
         });
