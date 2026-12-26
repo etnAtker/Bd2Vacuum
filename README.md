@@ -10,7 +10,7 @@
 
 首次安装或更新稳定壳时，从 [Releases](https://github.com/etnAtker/Bd2Vacuum/releases) 下载并解压完整包 `Bd2Vacuum-版本号.zip`。`Bd2Vacuum.Runtime.zip` 和 `manifest.json` 供插件在线更新使用，无需单独下载。从源码运行请看[本地开发](docs/development.md#本地开发)。
 
-1. 退出游戏，打开游戏根目录（默认路径为安装盘下的 `Neowiz\Browndust2\BrownDust2_10000002`）。若没有安装过 BepInEx，则将发行包内的 `BepInEx_win_x64_5.4.23.6.zip` 解压到这里。
+1. 退出游戏，打开游戏根目录（默认路径为安装盘下的 `Neowiz\Browndust2\BrownDust2_10000002`）。首次安装 BepInEx 时，将发行包内的 `BepInEx_win_x64_5.4.23.6.zip` 解压到这里。压缩包自带 `BepInEx\config\BepInEx.cfg`。已有 BepInEx 5 时保留现有引导文件和配置。
 2. 将发行包内的 `BepInEx` 文件夹合并到游戏根目录。保留 `BepInEx\Bd2Vacuum\current.zip` 的压缩格式。
 
    安装完成后，核对以下关键文件和目录。确认 `winhttp.dll` 与 `BrownDust II.exe` 在同一层，且 `plugins` 下只有一份 `Bd2Vacuum.dll`。
@@ -24,6 +24,8 @@
    └── BepInEx\
        ├── Bd2Vacuum\
        │   └── current.zip
+       ├── config\
+       │   └── BepInEx.cfg
        ├── core\
        │   └── BepInEx.dll
        └── plugins\

@@ -40,7 +40,8 @@ try
         using var http = new HttpClient(); http.DefaultRequestHeaders.UserAgent.ParseAdd("Bd2Vacuum.Build/0.1");
         await File.WriteAllBytesAsync(archive, await http.GetByteArrayAsync($"https://github.com/BepInEx/BepInEx/releases/download/v{version}/BepInEx_win_x64_{version}.zip"));
     }
-    if (!Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(archive))).Equals(hash, StringComparison.OrdinalIgnoreCase))
+    var archiveBytes = File.ReadAllBytes(archive);
+    if (!Convert.ToHexString(SHA256.HashData(archiveBytes)).Equals(hash, StringComparison.OrdinalIgnoreCase))
         throw new InvalidDataException("BepInEx 包的 SHA-256 不符");
     var unpacked = Path.Combine(deps, "unpacked"); ZipFile.ExtractToDirectory(archive, unpacked, true);
     if (args.Contains("--prepare-dependencies"))
@@ -108,7 +109,14 @@ try
             Copy(Path.ChangeExtension(path, ".pdb"), Path.Combine(symbols, Path.GetFileNameWithoutExtension(path) + ".pdb"));
     }
     var bepZip = Path.Combine(publish, Path.GetFileName(archive));
-    Copy(archive, bepZip);
+    using (var output = new MemoryStream())
+    {
+        output.Write(archiveBytes);
+        output.Position = 0;
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Update, leaveOpen: true))
+            zip.CreateEntryFromFile(Path.Combine(root, "tools/Bd2Vacuum.Build/BepInEx.cfg"), "BepInEx/config/BepInEx.cfg");
+        PackageStore.Put(bepZip, output.ToArray());
+    }
     if (release)
     {
         PackageStore.Put(Path.Combine(publish, Package.ManifestFile), manifest.Json());

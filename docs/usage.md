@@ -9,7 +9,7 @@
 使用 Windows x64、Unity Mono 客户端和与该客户端匹配的插件。解压完整包 `Bd2Vacuum-版本号.zip`，对照[安装目录树](../README.md#快速开始)检查文件。源码构建见[本地开发](development.md#本地开发)。
 
 1. 退出游戏，找到 `BrownDust II.exe` 所在目录。
-2. 首次安装 BepInEx 时，将 `BepInEx_win_x64_5.4.23.6.zip` 解压到游戏根目录，确认 `winhttp.dll` 和游戏程序在同一层。已有可用的 BepInEx 5 时保留现有引导文件和配置。
+2. 首次安装 BepInEx 时，将 `BepInEx_win_x64_5.4.23.6.zip` 解压到游戏根目录，确认 `winhttp.dll` 和游戏程序在同一层。随包的 `BepInEx/config/BepInEx.cfg` 在 `[Chainloader]` 段设置 `HideManagerGameObject = true`。已有可用的 BepInEx 5 时保留现有引导文件和配置。
 3. 将完整包内的 `BepInEx` 目录合并到游戏根目录。稳定壳位于 `BepInEx/plugins/Bd2Vacuum/Bd2Vacuum.dll`，业务包位于 `BepInEx/Bd2Vacuum/current.zip`，无需解压业务包。
 4. 确认 `BepInEx/plugins/` 及其子目录中只有一份 `Bd2Vacuum.dll`。启动游戏，窗口获得焦点后按 **F8**。控制台顶部显示业务版本和当前按键。看不到面板时查阅[常见问题](#常见问题)。
 

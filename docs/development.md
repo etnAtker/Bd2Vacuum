@@ -491,7 +491,7 @@ dotnet run --project tools/Bd2Vacuum.Build -- --release
 
 | 附件 | 内容 |
 |---|---|
-| `Bd2Vacuum-{业务版本}.zip` | BepInEx 压缩包、稳定壳与许可证、`BepInEx/Bd2Vacuum/current.zip` |
+| `Bd2Vacuum-{业务版本}.zip` | 含 `BepInEx/config/BepInEx.cfg` 的 BepInEx 压缩包、稳定壳与许可证、`BepInEx/Bd2Vacuum/current.zip` |
 | `Bd2Vacuum.Runtime.zip` | 与初装包内 `current.zip` 一致，内含 `Bd2Vacuum.Runtime.dll` 和清单 |
 | `manifest.json` | 与业务包内清单一致。`channel` 为 `release`，`buildId` 为业务程序集 MVID，`size` 和 `sha256` 对应包内业务 DLL |
 
