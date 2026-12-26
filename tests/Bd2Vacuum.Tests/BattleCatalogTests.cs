@@ -5,6 +5,50 @@ internal static class BattleCatalogTests
 {
     internal static void Run(Action<string, Action> check)
     {
+        check("覆盖统计分开计算解析、获胜重放、效果恢复和实机核对", () =>
+        {
+            var audit = new BattleAudit();
+            var sample = audit.Begin("续算");
+            sample.Active = [1, 2];
+            sample.Prepared = true;
+            sample.Checkpoints = 2;
+            sample.Matched = 1;
+            sample.Settled = true;
+            audit.Begin("无解");
+            var report = JObject.FromObject(audit.Report(new BattleCatalog(Tables()), new()));
+            Assert((int)report["parsing"]!["eligible"]! > 0 && (int)report["settlement"]!["samples"]! == 2 &&
+                (int)report["settlement"]!["verifiedVictories"]! == 1 && (int)report["restoration"]!["snapshots"]! == 1 &&
+                (int)report["restoration"]!["matched"]! == 1 && (int)report["live"]!["supplied"]! == 0);
+        });
+        check("角色章节按任务选择临时队员，等级取整后分别应用敌方生命和攻击倍率", () =>
+        {
+            var data = Tables();
+            data["skills"]![0]!["SkillUseRate"] = 1;
+            var c = data["characters"]![0]!;
+            c["CharGrowthId"] = 7;
+            c["UsePackTemporary"] = 1;
+            c["stats"] = JObject.FromObject(new { HealthValue = 144, PhysicalPowerValue = 0, MagicPowerValue = 26,
+                PhysicalDefenseValue = 0, MagicDefenseValue = 0, CriticalChanceValue = 0,
+                CriticalDamageRateValue = 0, ElementPowerValue = 0.5, ElementDefenseValue = 0 });
+            data["growth"] = JArray.FromObject(new[] { new { Id = 7, CharLevelGroupId = 6 } });
+            data["levels"] = JArray.FromObject(new[] { new { Id = 12, GroupId = 6, Health = 1.2, PhysicalPower = 1.2,
+                MagicPower = 1.2, PhysicalDefense = 0, MagicDefense = 0, CriticalChance = 0, CriticalDamageRate = 0,
+                ElementPowerValue = 0, ElementDefenseValue = 0 } });
+            data["members"] = JArray.FromObject(new[] { new { Id = 1, GroupId = 8, CharId = 5, Level = 12, IsBan = 0 } });
+            var deck = (JObject)data["decks"]![0]!;
+            deck.Merge(JObject.FromObject(new { Pack = 1, DeathTimeStartTurnPvE = -1, DamageRate = 1.15,
+                HealthRate = 1.2, Sequence = new[] { 1 }, Position = new[] { 3 }, Level = new[] { 12 } }));
+            var quest = JObject.FromObject(new { Id = 9, MagicValue = new[] { 1 }, StoryCharGroupId = 0, CharGroupId = 8 });
+            var sample = JObject.FromObject(new { board = new { blue = new { sp = 15 }, red = new { sp = 15 } } });
+            var pack = new CharacterPack(data);
+            var generated = pack.Create(1, quest, sample);
+            Assert(generated.Fighters(true).Single() is { Hp: 316, Magic: 57 });
+            Assert(generated.Fighters(false).Single() is { Hp: 379, Magic: 65, Cell: 3 });
+            quest["StoryCharGroupId"] = 1;
+            try { pack.Create(1, quest, sample); }
+            catch (NotSupportedException) { return; }
+            throw new Exception("错误沿用普通服装");
+        });
         check("战斗表扫描按组号和等级去重，保留备用服装、效果顺序和未引用记录", () =>
         {
             var t = Tables();
@@ -198,7 +242,7 @@ internal static class BattleCatalogTests
         effects[2]["BuffValue"] = 5;
         return JObject.FromObject(new
         {
-            schema = 1, gameVersion = "1218", gameMvid = Bd2Vacuum.Replay.Scenario.Mvid, pack = 1, missing = new JArray(),
+            schema = 1, gameVersion = "1218", gameMvid = Bd2Vacuum.Battle.BattleScenario.Mvid, pack = 1, missing = new JArray(),
             characters = new[] { new { Id = 5, Type = 2, UniqueCharId = 5, DefaultCostumeId = 11, Element = 1 } },
             costumes = new[] { 11, 12 }.Select(id => new { Id = id, UseUniqueCharId = 5, SkillGroupId = 7,
                 AttackType = 1, AttackRange = 0, AttackRangeCount = 1, TargetType = 0, SpAttackAddCount = 1, NorSubAttackBuffId = 0 }),

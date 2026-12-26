@@ -28,6 +28,14 @@ internal sealed class BattleCatalog
     private readonly List<Source> sources = [];
     private readonly List<Variant> variants = [];
     private readonly Dictionary<int, Skill> enemySkills = [];
+    private readonly Dictionary<int, Modifier> persistent = [];
+
+    private void Collect(Skill skill)
+    {
+        foreach (var variant in EffectIndex.Variants(skill))
+            foreach (var effect in EffectIndex.Modifiers(variant))
+                if (effect.Effect.Duration > 0) persistent.TryAdd(effect.Effect.Id, effect);
+    }
     private readonly HashSet<int> objects = [];
     private readonly List<string> issues = [];
     private readonly HashSet<int> reached = [];
@@ -42,7 +50,7 @@ internal sealed class BattleCatalog
 
     internal BattleCatalog(JObject input)
     {
-        if ((int?)input["schema"] is not (1 or 2) || (string?)input["gameMvid"] != Scenario.Mvid ||
+        if ((int?)input["schema"] is not (1 or 2) || (string?)input["gameMvid"] != BattleScenario.Mvid ||
             (string?)input["gameVersion"] != "1218")
             throw new InvalidDataException("仅支持客户端 1218 的版本 1 或 2 战斗表采样");
         data = input;
@@ -143,7 +151,17 @@ internal sealed class BattleCatalog
         ["rangeCount"] = c["AttackRangeCount"], ["spGain"] = c["SpAttackAddCount"]
     };
 
-    private void Scan(JObject costume, JObject skill, string side, JObject[] levels)
+    internal JObject BasicRules(int costumeId) => Rules(costumes[costumeId]);
+
+    internal JObject Template(int costumeId, bool ally)
+    {
+        var costume = costumes[costumeId];
+        var skill = skills[(int)costume["SkillGroupId"]!].SingleOrDefault(s => Id(s) == 0)
+            ?? throw new InvalidDataException($"服装 {costumeId} 缺少 0 级技能");
+        return Scan(costume, skill, ally ? "我方" : "敌方", ally ? bursts[costumeId].ToArray() : [], true);
+    }
+
+    private JObject Scan(JObject costume, JObject skill, string side, JObject[] levels, bool template = false)
     {
         int id = Id(costume);
         used.Add((Group(skill), Id(skill)));
@@ -194,7 +212,7 @@ internal sealed class BattleCatalog
                     "WoundedAddBuff" => "wounded", "Revival" => "revival", "Aura" => "aura", "KnockBack" => "collision",
                     "HitTargetBuffGroupCountAddBuff" or "BuffGroupCheckAddBuff" or "ChainAddBuff" or "BuffGroupCancel" => "counted", _ => null
                 };
-                if (expand && name != null && child != null) e[name] = child;
+                if ((expand || kind == "Aura") && name != null && child != null) e[name] = child;
             }
             if (kind == "BattleAreaBuff")
             {
@@ -220,7 +238,7 @@ internal sealed class BattleCatalog
                     string origin = $"{path}/召唤{actor}/服装{Id(pet)}/技能{Group(action)}.0";
                     var rules = Rules(pet);
                     rules["element"] = character["Element"];
-                    rules["effects"] = Sequence(action, origin, false);
+                    rules["effects"] = Sequence(action, origin, true);
                     if ((int)pet["NorSubAttackBuffId"]! > 0 &&
                         Visit((int)pet["NorSubAttackBuffId"]!, origin + "/击退", false) is { } push)
                         rules["knockback"] = push;
@@ -253,7 +271,7 @@ internal sealed class BattleCatalog
         rules["bursts"] = extras;
         var unit = new JObject { ["id"] = 1, ["costume"] = id, ["skill"] = skill, ["rules"] = rules };
         if (side == "敌方" && objects.Contains(id)) unit["destructible"] = true;
-        Save(0);
+        if (!template) Save(0);
         foreach (var level in levels)
         {
             var burst = (JObject)level.DeepClone();
@@ -267,8 +285,10 @@ internal sealed class BattleCatalog
             }
             burst["effects"] = additional;
             extras.Add(burst);
-            Save(Id(level));
+            if (!template) Save(Id(level));
         }
+        if (template && errors.Count > 0) throw new InvalidDataException(string.Join("、", errors));
+        return unit;
 
         void Save(int burst)
         {
@@ -277,7 +297,8 @@ internal sealed class BattleCatalog
             {
                 if (side == "未归类") return ["阵营未确定"];
                 var blocked = new HashSet<string>();
-                var parsed = Scenario.Inspect(unit, side == "我方", first, (effect, reason) =>
+                var pets = new List<Skill>();
+                var parsed = BattleScenario.Inspect(unit, side == "我方", first, (effect, reason) =>
                 {
                     diagnostics.Add(new(first ? "首轮" : "整场", effect, reason));
                     string text = reason.Replace("角色 1 的", "");
@@ -290,7 +311,12 @@ internal sealed class BattleCatalog
                         text = $"{e["ClassType"]}.{e["SubType"]}{detail} · {text}";
                     }
                     blocked.Add(text);
-                });
+                }, pets.Add);
+                if (!first && blocked.Count == 0 && errors.Count == 0)
+                {
+                    Collect(parsed);
+                    foreach (var pet in pets) Collect(pet);
+                }
                 if (side == "敌方" && Id(skill) == 0 && blocked.Count == 0 && errors.Count == 0)
                     enemySkills.Add(id, parsed);
                 return blocked.Order(StringComparer.Ordinal).ToArray();
@@ -303,7 +329,7 @@ internal sealed class BattleCatalog
                     (reference.Path.Contains("/条件/") || reference.Path.Contains("/附加/")))
                     review.Add($"{reference.Path} 嵌套驱散需核对触发条件");
             }
-            string target = $"{costume["AttackType"]}/{skill["MainTargetType"]}/{skill["TargetType"]}/{skill["AttackRange"]}/{skill["AttackRangeCount"]}/{skill["RepeatCount"]}";
+            string target = $"{costume["AttackType"]}/{skill["MainTargetType"]}/{skill["TargetType"]}/{skill["AttackRange"]}/{skill["AttackRangeCount"]}/{skill["RepeatCount"]}/{skill["MainTargetValue"]}";
             variants.Add(new(id, side, Group(skill), Id(skill), burst, target, refs.ToArray(), Inspect(false),
                 side == "我方" ? Inspect(true) : null, errors.ToArray(), review.ToArray(), diagnostics.ToArray()));
         }
@@ -326,7 +352,7 @@ internal sealed class BattleCatalog
             {
                 if (!characters.TryGetValue(slot.Character, out var character)) constraints.Add($"缺少角色 {slot.Character}");
                 else if ((int)character["Type"]! == 3 && (!enemySkills.TryGetValue(slot.Primary, out var onDeath) ||
-                    !Scenario.ValidDestruction(onDeath))) constraints.Add("未支持的可破坏物退场效果");
+                    !BattleScenario.ValidDestruction(onDeath))) constraints.Add("未支持的可破坏物退场效果");
             }
             foreach (int id in ids)
             {
@@ -355,6 +381,45 @@ internal sealed class BattleCatalog
         }).OrderByDescending(g => g.soleBlockerDecks).ThenByDescending(g => g.decks);
     }
 
+    private static bool Classified(Variant v) => v.Side != "未归类" && v.HasEffects && v.Issues.Length == 0;
+
+    internal int GeneratedFailures { get; private set; }
+
+    internal object ParsingCoverage()
+    {
+        var rows = variants.Where(Classified).ToArray();
+        var extra = effects.Values.Where(e => (int?)e["BuffTurn"] > 0 &&
+            (string?)e["ClassType"] != "KnockBack" && !reached.Contains(Id(e)) && !persistent.ContainsKey(Id(e))).ToArray();
+        var all = persistent.Values.ToList();
+        var unsupported = new Dictionary<int, string>();
+        foreach (var e in extra)
+        {
+            try { all.Add(BattleScenario.IsolatedModifier(e)); }
+            catch (NotSupportedException ex) { unsupported.Add(Id(e), ex.Message); }
+        }
+        var generated = BattleAudit.Generate(all);
+        foreach (var item in unsupported) generated.Errors.Add(item.Key, item.Value);
+        GeneratedFailures = generated.Errors.Count;
+        var candidates = effects.Values.Where(e => (int?)e["BuffTurn"] > 0 || (int?)e["BuffCountType"] == 3);
+        return new
+        {
+            variants = variants.Count, eligible = rows.Length, parsed = rows.Count(v => v.Whole.Length == 0),
+            review = rows.Count(v => v.Whole.Length == 0 && v.Review.Length != 0),
+            bySide = rows.GroupBy(v => v.Side).Select(g => new { side = g.Key,
+                eligible = g.Count(), parsed = g.Count(v => v.Whole.Length == 0) }),
+            effects = effects.Count,
+            stacked = effects.Values.Count(e => (int?)e["OverLapMax"] > 1),
+            generated = new { cases = persistent.Count + extra.Length, unreferenced = extra.Length,
+                passed = persistent.Count + extra.Length - generated.Errors.Count,
+                verifiedIds = generated.Passed.Count, errors = generated.Errors },
+            groups = candidates.GroupBy(e => new { type = (string?)e["ClassType"], sub = (int?)e["SubType"],
+                count = (int?)e["BuffCountType"], stackable = (int?)e["OverLapMax"] > 0 })
+                .Select(g => new { rule = g.Key, rows = g.Count(), example = Id(g.First()),
+                    referenced = g.Count(e => reached.Contains(Id(e))), verified = g.Count(e => generated.Passed.Contains(Id(e))),
+                    untested = g.Select(Id).Where(id => !generated.Passed.Contains(id)).Order() })
+        };
+    }
+
     internal object Report(string? caseDirectory = null)
     {
         var rows = variants.ToArray();
@@ -363,7 +428,7 @@ internal sealed class BattleCatalog
         var kinds = data["packs"]?.ToDictionary(Id, p => (string)p["kind"]!);
         var referenced = rows.SelectMany(v => v.Effects.Select(e => (Row: v, Effect: e))).ToLookup(x => x.Effect.Mechanism);
         var allSkills = skills.SelectMany(g => g).ToArray();
-        var candidates = rows.Where(v => v.Side != "未归类" && v.HasEffects && v.Issues.Length == 0).ToArray();
+        var candidates = rows.Where(Classified).ToArray();
         var blocked = candidates.Where(v => v.Whole.Length > 0).ToArray();
         var samples = new Dictionary<int, HashSet<string>>();
         if (caseDirectory != null)
@@ -371,7 +436,7 @@ internal sealed class BattleCatalog
             foreach (string file in Directory.EnumerateFiles(caseDirectory, "*.json", SearchOption.AllDirectories).Order())
             {
                 var sample = JObject.Parse(File.ReadAllText(file));
-                if (sample["gameMvid"] != null && (string?)sample["gameMvid"] != Scenario.Mvid) continue;
+                if (sample["gameMvid"] != null && (string?)sample["gameMvid"] != BattleScenario.Mvid) continue;
                 foreach (var e in sample.Descendants().OfType<JObject>().Where(e => e["ClassType"] != null && e["Id"] != null))
                 {
                     if (!samples.TryGetValue(Id(e), out var files)) samples[Id(e)] = files = [];
@@ -414,7 +479,7 @@ internal sealed class BattleCatalog
             },
             unreferencedSkills = allSkills.Where(s => !used.Contains((Group(s), Id(s)))).Select(s => new { group = Group(s), level = Id(s) }),
             unreferencedEffects = effects.Keys.Except(reached).Order(),
-            targetFields = "AttackType/MainTargetType/TargetType/AttackRange/AttackRangeCount/RepeatCount",
+            targetFields = "AttackType/MainTargetType/TargetType/AttackRange/AttackRangeCount/RepeatCount/MainTargetValue",
             mechanismFields = "ClassType/SubType/BuffApplyType/OwnerType/StatType/BuffTurn/BuffCountType/OverLapCount/OverLapMax/OverLapRedeucePerTurn/BuffType/BuffMakerType/驱散组/条件",
             mechanisms = mechanisms.GroupBy(p => p.Value).Select(g =>
             {

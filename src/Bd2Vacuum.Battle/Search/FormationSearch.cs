@@ -53,11 +53,22 @@ public static class FormationSearch
 
     internal static Fighter[] Place(Fighter[] units, Placement[] plan, Rules rules)
     {
-        if (plan.Length != units.Length || plan.Select(m => m.Cell).Distinct().Count() != plan.Length ||
-            plan.Any(m => m.Cell < 0 || m.Cell >= rules.Cells) ||
-            !plan.Select(m => m.Actor).OrderBy(i => i).SequenceEqual(units.Select(u => u.Id).OrderBy(i => i)))
-            throw new ArgumentException("出手队列或站位不合法");
-        return plan.Select(m => units.Single(u => u.Id == m.Actor) with { Cell = m.Cell }).ToArray();
+        if (plan.Length != units.Length) throw new ArgumentException("出手队列或站位不合法");
+        var placed = new Fighter[plan.Length];
+        for (int i = 0; i < plan.Length; i++)
+        {
+            var move = plan[i];
+            if ((uint)move.Cell >= (uint)rules.Cells) throw new ArgumentException("出手队列或站位不合法");
+            for (int j = 0; j < i; j++)
+                if (plan[j].Actor == move.Actor || plan[j].Cell == move.Cell)
+                    throw new ArgumentException("出手队列或站位不合法");
+            Fighter? actor = null;
+            foreach (var u in units)
+                if (u.Id == move.Actor) { actor = u; break; }
+            if (actor == null) throw new ArgumentException("出手队列或站位不合法");
+            placed[i] = actor.Cell == move.Cell ? actor : actor with { Cell = move.Cell };
+        }
+        return placed;
     }
 
     // 只搜索几何覆盖。攻击者之前的队员击退，未出手队员不参与。覆盖相同时保留更短的前缀。
@@ -141,30 +152,38 @@ public static class FormationSearch
         }
     }
 
-    public static Solution? Solve(Encounter battle, CancellationToken token = default, bool quickFirst = false)
+    public static Solution? Solve(Encounter battle, CancellationToken token = default, bool quickFirst = false,
+        Func<Placement[], bool>? tried = null)
     {
         // 教材优先搜索无需碰撞的击退路线，避免碰撞伤害改变后续选敌。
-        var plan = SolveCore(battle with { AllowPushCollision = false }, token, quickFirst);
-        if (plan == null) return SolveCore(battle, token, quickFirst);
+        var plan = SolveCore(battle with { AllowPushCollision = false }, token, quickFirst, tried);
+        if (plan == null) return SolveCore(battle, token, quickFirst, tried);
         // 长线反复召唤能避开碰撞，但可能多等几轮冷却。只再检查能提前获胜的轮数。
         if (battle.Pets.Length > 0 && plan.Orders.SelectMany(o => o)
             .Where(m => m.Cast && battle.Summoner(m.Actor)).GroupBy(m => m.Actor).Any(g => g.Count() > 1))
-            return SolveCore(battle, token, quickFirst, plan.Orders.Length - 1) ?? plan;
+            return SolveCore(battle, token, quickFirst, tried, plan.Orders.Length - 1) ?? plan;
         return plan;
     }
 
-    private static Solution? SolveCore(Encounter battle, CancellationToken token, bool quickFirst, int maxRounds = 6)
+    private static Solution? SolveCore(Encounter battle, CancellationToken token, bool quickFirst,
+        Func<Placement[], bool>? tried, int maxRounds = 6)
     {
         token.ThrowIfCancellationRequested();
         // 完整普攻配置可逐轮搜索。只有击退和技能配置的样本使用两轮短程搜索。
         if (battle.Friendly.All(s => s.Basic != null))
         {
-            bool burst = battle.Friendly.Any(s => s.Bursts.Length > 0);
-            bool lethal = battle.Opposing.Any(s => s.InstantDeath || s.Alternatives.Any(a => a.InstantDeath));
-            return RoundSearch.Solve(battle with { AllowDeaths = lethal && battle.AllowDeaths }, width: burst ? 24 : 6, quickFirst, maxRounds, token);
+            var profile = SearchProfile.Read(battle);
+            return RoundSearch.Solve(battle with { AllowDeaths = profile.Lethal && battle.AllowDeaths }, profile, quickFirst, maxRounds, token, tried: tried);
         }
         if (battle.Pets.Length != 0)
             throw new NotSupportedException("多回合搜索缺少可用的普攻配置，需重新采样或适配普攻范围");
+        return SolveShort(battle, token, tried: tried);
+    }
+
+    // 敌方首轮只强化时，可先击退聚怪并留 SP。完整盘面限量试探，未命中仍可逐轮搜索。
+    internal static Solution? SolveShort(Encounter battle, CancellationToken token, int limit = int.MaxValue,
+        Func<Placement[], bool>? tried = null)
+    {
         var openers = battle.Incoming && battle.Allies.Length == 2
             ? battle.Friendly.Where(s => s.CooldownChange < 0 || s.Self.Any(m => m.Kind == ModifierKind.Revival))
                 .Select(s => s.Actor).ToArray() : [];
@@ -177,6 +196,7 @@ public static class FormationSearch
         foreach (var first in Openings(battle, openers))
         {
             token.ThrowIfCancellationRequested();
+            if (tried?.Invoke(first) == true) continue;
             openings++;
             Turn opening;
             try { opening = BattleSequence.Open(battle, first); }
@@ -197,8 +217,8 @@ public static class FormationSearch
                 var casts = second.Where(m => m.Cast);
                 if (casts.Sum(m => BattleSequence.Cost(battle, middle.Final, byActor[m.Actor], m.Burst)) > middle.Final.BlueSp ||
                     casts.Any(m => !BattleSequence.Available(middle.Final, byActor[m.Actor], 3))) continue;
-                finishes++;
-                var end = BattleSequence.Finish(battle, middle.Final, second);
+                if (finishes++ >= limit) return null;
+                var end = BattleSequence.Advance(battle, middle.Final, 3, second, false);
                 if (end.Won) return new Solution([first, second], openings, finishes);
             }
         }
@@ -206,4 +226,4 @@ public static class FormationSearch
     }
 }
 
-internal sealed class CollisionException() : NotSupportedException("当前搜索或单回合校验不接受击退碰撞");
+internal sealed class CollisionException(string message = "当前搜索或单回合校验不接受击退碰撞") : NotSupportedException(message);

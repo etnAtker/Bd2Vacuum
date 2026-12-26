@@ -1,174 +1,7 @@
 using Bd2Vacuum.Battle;
-using BattleScenario = Bd2Vacuum.Replay.Scenario;
 using Newtonsoft.Json.Linq;
 
 namespace Bd2Vacuum;
-
-internal sealed record FieldUnit(bool Ally, int Character, int Costume, int Cell, long Hp, bool Destructible = false,
-    int Reservation = 0);
-internal sealed record FieldMove(int Character, int Cell, int Costume, int Burst, bool Pet, int PetBattleId = 0);
-internal sealed record FieldTurn(int Sp, int RedSp, FieldUnit[] Fighters, FieldMove[] Moves)
-{
-    internal bool Matches(TacticsState state) => Sp == state.Sp && RedSp == state.RedSp &&
-        Fighters.Length == state.Fighters.Length && Fighters.GroupBy(u => u).All(g => state.Fighters.Count(u => u == g.Key) == g.Count()) &&
-        // 后续回合新入场的同号召唤物尚无实机编号，此时重新取盘面绑定，不按队列位置猜测。
-        Moves.Where(m => m.Pet).All(m => state.Units.Count(u => u.Pet && u.Id == m.Character &&
-            (m.PetBattleId == 0 || u.BattleId == m.PetBattleId)) == 1);
-}
-
-internal sealed record FieldPlan(FieldTurn[] Turns, string[] Notices)
-{
-    public bool Critical { get; init; }
-    internal static FieldPlan Solve(JObject snapshot, CancellationToken token, SolverSettings options, int turn,
-        int attempt = 0)
-    {
-        token.ThrowIfCancellationRequested();
-        var blue = snapshot["board"]!["blue"]!;
-        var cells = blue["units"]!.ToDictionary(u => (int)u["id"]!, u => (int)u["cell"]!);
-        int[] orderIds = blue["order"]!.Values<int>().ToArray();
-        var scenario = BattleScenario.Extract(new JObject(), snapshot, snapshot);
-        if (scenario.Rules is not { Width: 3, Cells: 12 })
-            throw new NotSupportedException("仅支持每方 3 × 4 格的战场");
-        var data = scenario.Data;
-        var roster = data["blue"]!["units"]!.Concat(data["red"]!["units"]!).ToDictionary(u => (int)u["id"]!);
-        var history = new Dictionary<(int Actor, int Costume), int>();
-        var active = new List<Buff>();
-        if (turn > 1 || roster.Values.Any(u => u["buffs"]!.Any()))
-        {
-            // 同一角色的备用服装独立冷却。局部编号只在这份快照内有效。
-            var ids = roster.Where(p => (int?)p.Value["battleId"] > 0)
-                .ToDictionary(p => (int)p.Value["battleId"]!, p => p.Key);
-            foreach (var u in roster.Values)
-            {
-                int id = (int)u["id"]!;
-                if (u["buffs"]!.Any())
-                {
-                    if (u["baseStats"] is not JObject basis)
-                        throw new NotSupportedException("盘面仍有持续效果，缺少基础属性");
-                    foreach (var b in u["buffs"]!)
-                    {
-                        if (b["source"] == null || !ids.TryGetValue((int)b["source"]!, out int source))
-                            throw new NotSupportedException("无法确认持续效果来源");
-                        if ((long?)b["maxShield"] > 0 && b["shield"] == null)
-                            throw new NotSupportedException($"角色 {id} 缺少护盾剩余值");
-                        var effect = new Effect((int)b["id"]!, 0, (double)b["value"]!, (int)b["duration"]!);
-                        active.Add(new Buff(effect, source, id, (int)b["elapsed"]!, (int)b["stacks"]!,
-                            (long?)b["shield"] ?? 0, Dodges: (int?)b["dodges"] ?? 0, MaxShield: (long?)b["maxShield"] ?? 0));
-                    }
-                    u["stats"] = basis;
-                    u["buffs"] = new JArray();
-                }
-                if (u["skillTurns"] is not JObject records)
-                    throw new NotSupportedException($"角色 {id} 缺少技能使用记录，无法核对冷却");
-                foreach (var entry in records.Properties())
-                    history.Add((id, int.Parse(entry.Name)), (int)entry.Value);
-                u["skillTurns"] = new JObject();
-            }
-        }
-        if (!options.Burst)
-            foreach (var u in data["blue"]!["units"]!) u["rules"]!["bursts"] = new JArray();
-        var notices = new List<string>();
-        Encounter battle;
-        Solution? solution;
-        int? criticalSeed = null;
-        string? singleTurn = !options.Reposition || !options.Reorder ? "已固定站位或顺序" : null;
-        Encounter? complete = null;
-        var death = scenario.Rules.DeathTime;
-        if (death != null && death.Level(turn) > 0)
-            notices.Add($"双方增伤降防 {death.Level(turn)} 层 · 第 {death.StartTurn} 回合起");
-        bool needsFull = active.Any(b => b.Effect.Id != death?.Id) || blue["units"]!.Any(u => (bool?)u["pet"] == true);
-        if (needsFull && singleTurn != null)
-            throw new NotSupportedException("固定站位或顺序时无法续算持续效果或召唤物");
-        if (singleTurn == null)
-        {
-            try { complete = scenario.Encounter(turn, history, active) with { AllowDeaths = options.AllowCasualties }; }
-            catch (NotSupportedException error) when (!needsFull) { singleTurn = error.Message; }
-        }
-        void CheckStats(Encounter encounter)
-        {
-            if (active.Count > 0)
-            {
-                var restored = BattleSequence.Initial(encounter).Units.ToDictionary(u => u.Id);
-                foreach (var u in snapshot["board"]!.SelectTokens("*.units[*]").Where(u => u["buffs"]!.Any()))
-                {
-                    var unit = restored[(int)u["id"]!];
-                    var stats = u["stats"]!;
-                    bool Diff(string name, double value) => Math.Abs((double)stats[name]! - value) > 0.000001;
-                    if (Diff("CST_PHYSICALDAMAGE", unit.Physical) || Diff("CST_MAGICDAMAGE", unit.Magic) ||
-                        Diff("CST_PHYSICALDEFENSE", unit.Defense) || Diff("CST_MAGICDEFENSE", unit.MagicDefense) ||
-                        Diff("CST_CRITICALCHANCE", unit.CritChance) || Diff("CST_CRITICALDAMAGERATE", unit.CritDamage) ||
-                        Diff("CST_ELEMENT_DAMAGE", unit.ElementDamage) || Diff("CST_ELEMENT_RESISTANCE", unit.Resistance))
-                        throw new NotSupportedException($"角色 {unit.Id} 的持续效果与实战属性不符");
-                }
-            }
-        }
-
-        if (complete != null)
-        {
-            battle = complete with { AllowPlayerCritical = options.AllowCritical };
-            CheckStats(battle);
-            var result = FormationTrials.Solve(battle, token, attempt);
-            solution = result?.Plan;
-            criticalSeed = result?.CriticalSeed;
-            if (result is { CriticalSeed: not null })
-                notices.Add($"模拟获胜 {result.Wins}/{result.Samples} 次");
-        }
-        else
-        {
-            notices.Add("仅搜索本回合击杀 · " + singleTurn);
-            var blocked = new List<int>();
-            var cooling = new HashSet<int>();
-            foreach (var u in data["blue"]!["units"]!.ToArray())
-            {
-                int id = (int)u["id"]!;
-                if ((long)u["hp"]! == 0) { blocked.Add(cells[id]); u.Remove(); continue; }
-                if (u["skill"] != null && history.TryGetValue((id, (int)u["costume"]!), out int used) &&
-                    used + (int)u["skill"]!["Cooldown"]! > turn) cooling.Add(id);
-            }
-            battle = scenario.OpeningOnly(notices, cooling) with { AllowDeaths = options.AllowCasualties, FirstTurn = turn };
-            if (!options.Reposition || !options.Reorder)
-                battle = battle with { Allies = battle.Allies.OrderBy(u => Array.IndexOf(orderIds, u.Id))
-                    .Select(u => u with { Cell = cells[u.Id] }).ToArray() };
-            if (active.Count > 0)
-            {
-                battle = BattleSequence.Resume(battle, active);
-                CheckStats(battle);
-            }
-            solution = OpeningSearch.Solve(battle, token, options.Reposition, options.Reorder, blocked.ToArray());
-        }
-        if (solution == null) return new FieldPlan([], notices.ToArray());
-        BattleSequence.VerifyVictory(battle, solution.Orders, criticalSeed);
-        var critical = criticalSeed is int seed ? new Random(seed) : null;
-        var turns = new List<FieldTurn>();
-        var board = BattleSequence.Initial(battle);
-        int Character(int id) => battle.PetFor(id, board)?.Character ?? (int)roster[id]["character"]!;
-        int Costume(int id) => battle.PetFor(id, board)?.Skill.Costume ?? (int)roster[id]["costume"]!;
-        foreach (var order in solution.Orders)
-        {
-            int number = battle.FirstTurn + turns.Count * 2;
-            var attack = BattleSequence.Advance(battle, board, number, order, critical);
-            var fighters = board.Units.Where(u => u.Hp > 0).Select(u =>
-            {
-                bool ally = battle.Allies.Any(a => a.Id == u.Id) || battle.PetFor(u.Id, board) != null;
-                var spawn = u.Spawned ? board.Spawns.FirstOrDefault(s => s.Unit.Id == u.Id) : null;
-                return new FieldUnit(ally, spawn?.Character ?? Character(u.Id), spawn?.Skill.Costume ?? Costume(u.Id),
-                    ally ? -1 : u.Cell, u.Hp, u.OnDestroyed != null,
-                    ally ? 0 : u.OnDestroyed != null || battle.Opposing.Length == 0 ? (int)roster[u.Id]["action"]! : attack.RedReservations![u.Id]);
-            }).ToArray();
-            var moves = order.Select(m =>
-            {
-                bool pet = battle.PetFor(m.Actor, board) != null;
-                int instance = pet && roster.TryGetValue(m.Actor, out var unit) ? (int?)unit["battleId"] ?? 0 : 0;
-                return new FieldMove(Character(m.Actor), m.Cell, m.Cast ? Costume(m.Actor) : m.Normal ? 0 : -1,
-                    m.Burst, pet, instance);
-            }).ToArray();
-            turns.Add(new FieldTurn(board.BlueSp, board.RedSp, fighters, moves));
-            if (turns.Count == solution.Orders.Length) break;
-            board = BattleSequence.Advance(battle, attack.Final, number + 1, null, critical).Final;
-        }
-        return new FieldPlan(turns.ToArray(), notices.ToArray()) { Critical = criticalSeed.HasValue };
-    }
-}
 
 internal enum SolverMode { Search, Arrange, Execute }
 
@@ -223,18 +56,20 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
         if (mode == SolverMode.Search) return BeginSearch(state);
         if (state.AutoSkill || state.AutoBurst)
             return new Execute(this, state.BattleKey, mode == SolverMode.Arrange, settings, null, state.Turn);
-        var search = Current(state) ? null : BeginSearch(state);
+        var snapshot = state.Capture!();
+        var search = Current(state) && Plan!.Turns[0].Evidence.Matches(TurnEvidence.Capture(snapshot, state.Turn))
+            ? null : BeginSearch(state, snapshot: snapshot);
         return new Execute(this, state.BattleKey, mode == SolverMode.Arrange, settings, search);
     }
 
-    private Search BeginSearch(TacticsState state, int attempt = 0)
+    private Search BeginSearch(TacticsState state, int attempt = 0, FieldMove[][]? tried = null, JObject? snapshot = null)
     {
         Plan = null;
         Moves = [];
         battleKey = state.BattleKey;
         FirstTurn = state.Turn;
         work.Dispose();
-        return new Search(this, state.Capture!(), work, options, state.Turn, attempt);
+        return new Search(this, snapshot ?? state.Capture!(), work, options, state.Turn, attempt, tried);
     }
 
     private void Publish(FieldPlan plan)
@@ -258,7 +93,7 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
     }
 
     private sealed class Search(BattleSolverRoutine owner, JObject snapshot, BackgroundWork<FieldPlan> job,
-        SolverSettings settings, int turn, int attempt)
+        SolverSettings settings, int turn, int attempt, FieldMove[][]? tried)
         : Session("正在搜索胜局")
     {
         internal bool NoSolution { get; private set; }
@@ -270,10 +105,11 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
             { Fail("已离开当前准备界面"); return null; }
             try
             {
-                var result = job.Get("battle", token => FieldPlan.Solve(snapshot, token, settings, turn, attempt));
+                var result = job.Get("battle", token => FieldPlan.Solve(snapshot, token, settings, turn, attempt, tried, now));
                 if (result == null) return null;
-                if (result.Turns.Length > 0 ? !result.Turns[0].Matches(state) :
-                    state.Capture == null || !JToken.DeepEquals(snapshot, state.Capture()))
+                if (state.Capture == null || (result.Turns.Length > 0
+                    ? !result.Turns[0].Matches(state) || !result.Turns[0].Evidence.Matches(TurnEvidence.Capture(state.Capture(), turn))
+                    : !JToken.DeepEquals(snapshot, state.Capture())))
                 { Fail("战斗盘面发生变化，请重新求解"); return null; }
                 owner.Publish(result);
                 if (result.Turns.Length == 0) { NoSolution = true; Fail("搜索范围内未找到胜局"); }
@@ -294,7 +130,9 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
         private TacticsStep? pending;
         private Search? search = initial;
         private bool submittedRound;
+        private FieldTurn? submission;
         private int retries, failedTurn, resumeTurn;
+        private readonly Dictionary<int, List<FieldTurn>> submittedTurns = new();
         private string? menu;
 
         private GameAction? Prepare(long now, GameFrame frame)
@@ -322,11 +160,19 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
             return null;
         }
 
-        private void Replan(long now, TacticsState state)
+        private void Replan(long now, TacticsState state, JObject? snapshot = null)
         {
             since = now;
             round = 0;
-            search = owner.BeginSearch(state, retries);
+            // 只对本场同回合、同盘面已经实际提交过的行动让位。后台任务只拿纯数据。
+            snapshot ??= state.Capture!();
+            FieldMove[][]? tried = null;
+            if (retries > 0 && submittedTurns.TryGetValue(state.Turn, out var history))
+            {
+                var actual = TurnEvidence.Capture(snapshot, state.Turn);
+                tried = history.Where(t => t.Matches(state) && t.Evidence.Matches(actual)).Select(t => t.Moves).ToArray();
+            }
+            search = owner.BeginSearch(state, retries, tried, snapshot);
             Status = new("solver", "running", $"第 {state.Turn} 回合 · 重新求解");
             ResetObservations();
         }
@@ -405,7 +251,15 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
             if (pending != null)
             {
                 if (!pending.Confirm(state)) return null;
-                if (submitted) { round++; submittedRound = true; }
+                if (submitted)
+                {
+                    int turn = owner.FirstTurn + round * 2;
+                    if (!submittedTurns.TryGetValue(turn, out var history)) submittedTurns[turn] = history = [];
+                    history.Add(submission ?? throw new InvalidOperationException("缺少已提交的回合记录"));
+                    submission = null;
+                    round++;
+                    submittedRound = true;
+                }
                 pending = null;
                 since = now;
                 ResetObservations();
@@ -417,6 +271,27 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
                 if (!submitted || owner.CheckStart(frame) != null) { Fail("战斗盘面已变化，请重新求解"); return null; }
                 Replan(now, state);
                 return null;
+            }
+            // 只在进入下一准备回合时核对，布阵期间换位造成的光环变化不使方案失效。
+            if (submitted)
+            {
+                if (state.Capture == null) { Fail("无法核对本回合盘面"); return null; }
+                var snapshot = state.Capture();
+                if (!owner.Plan.Turns[round].Evidence.Matches(TurnEvidence.Capture(snapshot, state.Turn)))
+                {
+                    Replan(now, state, snapshot);
+                    return null;
+                }
+            }
+            // 首次确认唯一新实例后，后续布阵、提交与重试均使用同一战斗编号。
+            var turnPlan = owner.Plan.Turns[round];
+            var bound = turnPlan.BindInstances(state);
+            if (!ReferenceEquals(bound, turnPlan))
+            {
+                owner.Plan.Turns[round] = bound;
+                var moves = owner.Moves[round];
+                for (int i = 0; i < moves.Length; i++)
+                    if (moves[i].Pet) moves[i] = moves[i] with { PetBattleId = bound.Moves[i].PetBattleId };
             }
             var step = TacticsPlanner.Plan(state, owner.Moves[round], false);
             if (arrange && step.Target == "start") { Done("已应用本回合，等待手动提交"); return null; }
@@ -432,6 +307,7 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
             { ResetObservations(); return null; }
             if (candidate != id) { stable = 0; candidate = id; }
             if (++stable < settings.StableFrames) return null;
+            if (step.Target == "start") submission = owner.Plan!.Turns[round];
             pending = step;
             since = now;
             return new GameAction { Kind = destination == null ? "click" : "battleDrag", Target = id,

@@ -116,7 +116,7 @@ internal static class BattleProbe
             spReductionMin = ὫὠὠὯὥὡὦὤὫὮὠ.ὯὮὧὡὪὥὯὨὨὡὥ, spReductionMax = ὫὠὠὯὥὡὦὤὫὮὠ.ὯὫὭὣὡὯὢὨὠὢὨ,
             damageRate = __instance.ὥὬὥὧὫὦὮὦὣὪὠ?.DamageRate,
             healthRate = __instance.ὥὬὥὧὫὦὮὦὣὪὠ?.HealthRate,
-            deathTime = BattleSnapshot.DeathTime(current), board = BattleSnapshot.Board(current, true, true)
+            deathTime = BattleSnapshot.DeathTime(current), deathCells = BattleSnapshot.DeathCells(current), board = BattleSnapshot.Board(current, true, true)
         });
     });
 

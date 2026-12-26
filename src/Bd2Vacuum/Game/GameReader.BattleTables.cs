@@ -53,6 +53,7 @@ internal sealed partial class GameReader
         if (chapters.Length == 0) throw new InvalidDataException("章节表为空");
         var packs = new List<object>();
         var decks = new List<object>();
+        var quests = new List<object>();
         foreach (var pack in chapters)
         {
             CheckScene();
@@ -61,11 +62,22 @@ internal sealed partial class GameReader
             string status;
             try { status = ReadPack(raw, directory, current, pack.Id, decks); }
             catch (Exception ex) { status = "error"; error = ex.Message; }
+            if ((Define_PackType)pack.PackType == Define_PackType.PackChar && status == "ok")
+            {
+                string name = $"QuestTable{pack.Id}";
+                if (raw.CheckExistDataTableInDB(Database.DB_COMMON, name))
+                {
+                    var rows = raw.GetTableList<QuestTable1>(Database.DB_COMMON, name);
+                    if (rows != null)
+                        quests.AddRange(rows.Select(q => new { Pack = pack.Id, q.Id, q.PriorQuestId, q.NextQuestId,
+                            q.CharGroupId, q.StoryCharGroupId, q.DeckList, q.ConditionType, q.MagicValue }));
+                }
+            }
             packs.Add(new { pack.Id, kind = ((Define_PackType)pack.PackType).ToString(), status, error, count = decks.Count - start });
             yield return pack.Id;
         }
         CheckScene();
-        WriteTables(raw, null, decks, packs);
+        WriteTables(raw, null, decks, packs, quests);
     }
 
     private static string ReadPack(RawDataManager raw, string directory, string current, int id, List<object> decks)
@@ -104,7 +116,7 @@ internal sealed partial class GameReader
         }
     }
 
-    private static void WriteTables(RawDataManager raw, int? pack, List<object> decks, List<object>? packs)
+    private static void WriteTables(RawDataManager raw, int? pack, List<object> decks, List<object>? packs, List<object>? quests = null)
     {
         var missing = new List<string>();
         IEnumerable<T> Rows<T>() where T : IMessage<T>, new()
@@ -136,12 +148,22 @@ internal sealed partial class GameReader
                 Write("gameMvid", typeof(RawDataManager).Module.ModuleVersionId);
                 if (packs != null) Write("packs", packs);
                 else Write("pack", pack!.Value);
+                if (quests != null)
+                {
+                    Write("quests", quests);
+                    Write("members", Rows<CharGroupTable>().Select(c => new { c.Id, c.GroupId, c.CharId, c.Level, c.IsBan }));
+                    Write("storyCostumes", Rows<StoryCharGroupTable>().Select(c => new { c.Id, c.GroupId, c.CostumeId }));
+                    Write("growth", Rows<CharGrowthTable>().Select(c => new { c.Id, c.CharLevelGroupId, c.MaxLevel }));
+                    Write("levels", Rows<CharLevelTable>().Select(c => new { c.GroupId, c.Id, c.Health, c.PhysicalPower, c.MagicPower,
+                        c.PhysicalDefense, c.MagicDefense, c.CriticalChance, c.CriticalDamageRate, c.ElementPowerValue, c.ElementDefenseValue }));
+                }
                 Write("characters", Rows<CharTable>().Select(c => new { c.Id, c.Type, c.UniqueCharId,
-                    c.DefaultCostumeId, c.Element, stats = c.Type == 5 ? BattleSnapshot.SpawnStats(c) : null }));
+                    c.DefaultCostumeId, c.Element, c.UsePackTemporary, c.CharGrowthId,
+                    stats = quests != null || c.Type == 5 ? BattleSnapshot.SpawnStats(c) : null }));
                 Write("costumes", Rows<CostumeTable>().Select(c => new { c.Id, c.UseUniqueCharId, c.SkillGroupId,
                     c.AttackType, c.AttackRange, c.AttackRangeCount, c.TargetType, c.SpAttackAddCount, c.NorSubAttackBuffId }));
                 Write("skills", Rows<SkillTable>().Select(s => new { s.GroupId, s.Id, s.SpReqCount, s.Cooldown, s.SkillUseRate,
-                    s.AttackRange, s.AttackRangeCount, s.TargetType, s.MainTargetType, s.RepeatCount, s.BuffId }));
+                    s.AttackRange, s.AttackRangeCount, s.TargetType, s.MainTargetType, s.MainTargetValue, s.RepeatCount, s.BuffId }));
                 Write("effects", Rows<BuffTable>().Select(e => new { e.Id, e.ClassType, e.SubType, e.BuffTurn, e.StatType,
                     e.BuffCountType, e.OverLapCount, e.OverLapMax, e.OverLapRedeucePerTurn, e.BuffValue, e.MagicValue,
                     e.OwnerType, e.AddBuffId, e.BuffApplyType, e.ConditionAddBuffId, e.BuffConditionId,

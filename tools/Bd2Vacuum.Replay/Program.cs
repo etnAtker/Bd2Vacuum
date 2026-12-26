@@ -3,16 +3,47 @@ using Bd2Vacuum.Replay;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-if (args is not ["scan", _, _] && (args.Length != 2 ||
-    args[0] is not ("predict" or "verify" or "export" or "solve" or "verify-battle" or "diff" or "coverage" or "scan")))
+if (args is not ["audit", _, _, ..] && args is not ["cards", _, _, _, _] && args is not ["scan", _, _] && (args.Length != 2 ||
+    args[0] is not ("bench" or "predict" or "verify" or "export" or "solve" or "verify-battle" or "diff" or "coverage" or "scan")))
 {
-    Console.Error.WriteLine("用法：Bd2Vacuum.Replay predict|verify|export|verify-battle|diff <采样文件>，solve|coverage <配置文件>，或 scan <战斗表文件> [样本目录]");
+    Console.Error.WriteLine("用法：Bd2Vacuum.Replay predict|verify|export|verify-battle|diff <采样文件>，solve|coverage <配置文件>，cards <战斗表> <野外快照> <章节号> <新目录>，bench <样本文件或目录>，scan <战斗表文件> [样本目录]，audit <战斗表文件> <样本目录> [整场记录 ...]");
     return 2;
 }
 
 try
 {
+    if (args is ["cards", var tables, var reference, var pack, var directory])
+    {
+        if (!int.TryParse(pack, out int packId)) throw new InvalidDataException("章节号必须为整数");
+        return CharacterPack.Export(tables, reference, packId, directory);
+    }
+    if (args[0] == "bench") return Benchmark.Run(args[1]);
     using TextReader lines = args[1] == "-" ? Console.In : File.OpenText(args[1]);
+    if (args[0] == "audit")
+    {
+        var catalog = new BattleCatalog(JObject.Parse(lines.ReadToEnd()));
+        var audit = new BattleAudit();
+        int result = Benchmark.Run(args[2], audit);
+        var traces = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (string file in args.Skip(3).Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            string name = Path.GetFileName(file);
+            if (!traces.TryAdd(name, null)) throw new InvalidDataException($"记录文件重名 {name}");
+            try
+            {
+                using var input = File.OpenText(file);
+                Replay("verify-battle", input, TextWriter.Null, audit);
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or
+                ArgumentException or NotSupportedException or JsonException)
+            {
+                traces[name] = e.Message;
+                result = 1;
+            }
+        }
+        Console.WriteLine(JsonConvert.SerializeObject(audit.Report(catalog, traces), Formatting.Indented));
+        return catalog.GeneratedFailures == 0 ? result : 1;
+    }
     if (args[0] == "scan")
     {
         using var reader = new JsonTextReader(lines);
@@ -24,8 +55,8 @@ try
     if (args[0] is "solve" or "coverage")
     {
         var data = JObject.Parse(lines.ReadToEnd());
-        if ((string?)data["gameMvid"] != Scenario.Mvid) throw new InvalidDataException("配置版本不匹配");
-        var scenario = new Scenario(data);
+        if ((string?)data["gameMvid"] != BattleScenario.Mvid) throw new InvalidDataException("配置版本不匹配");
+        var scenario = new BattleScenario(data);
         if (args[0] == "coverage")
         {
             foreach (var (character, cost, missing, coverage) in scenario.Coverage())
@@ -35,14 +66,27 @@ try
             }
             return 0;
         }
+        if (data["pack"] != null) throw new InvalidDataException("角色章节配置仅用于 bench 离线评测");
         var battle = scenario.Encounter();
-        var plan = FormationSearch.Solve(battle);
+        var metrics = new SearchMetrics();
+        var trial = FormationTrials.Solve(battle, metrics: metrics);
+        var plan = trial?.Plan;
         if (plan == null) throw new InvalidOperationException("已支持的行动组合中未找到胜局");
-        var final = BattleSequence.VerifyVictory(battle, plan.Orders);
-        Console.Error.WriteLine($"已搜索 {plan.Openings} 个开局和 {plan.Finishes} 个后续方案，我方行动 {plan.Orders.Length} 回合");
+        var final = BattleSequence.VerifyVictory(battle, plan.Orders, trial!.CriticalSeed);
+        Console.Error.WriteLine($"已推演 {metrics.Expansions} 次我方行动组合（含复测），我方行动 {plan.Orders.Length} 回合");
         Console.WriteLine(JsonConvert.SerializeObject(scenario.Plan(plan, final)));
         return 0;
     }
+    return Replay(args[0], lines, Console.Out);
+}
+catch (Exception error)
+{
+    Console.Error.WriteLine("推演失败 · " + error.Message);
+    return 1;
+}
+
+static int Replay(string commandName, TextReader lines, TextWriter output, BattleAudit? audit = null)
+{
     JObject Next()
     {
         return JObject.Parse(lines.ReadLine() ?? throw new InvalidDataException("回合记录不完整"));
@@ -55,21 +99,22 @@ try
         return row["data"]!;
     }
     var session = Read("session", 0);
-    if ((int?)session["schema"] != 2 || (string?)session["gameMvid"] != Scenario.Mvid)
+    if ((int?)session["schema"] != 2 || (string?)session["gameMvid"] != BattleScenario.Mvid)
         throw new NotSupportedException("仅支持客户端 1218 的版本 2 采样");
     var start = Read("before", 1);
     if ((string?)start["engine"] != "V2" || (bool?)start["blue"] != true)
         throw new NotSupportedException("仅支持 V2 我方先手");
     var ready = Read("ready", 1);
-    if (args[0] == "export")
+    if (commandName == "export")
     {
-        var data = Scenario.Extract(session, start, ready).Export();
-        Console.WriteLine(data.ToString(Formatting.Indented));
+        var data = BattleScenario.Extract(session, start, ready).Export();
+        output.WriteLine(data.ToString(Formatting.Indented));
         return 0;
     }
-    if (args[0] is "verify-battle" or "diff")
+    if (commandName is "verify-battle" or "diff")
     {
-        var encounter = Scenario.Extract(session, start, ready).Encounter();
+        var initial = BattleScenario.Extract(session, start, ready);
+        var encounter = initial.ReadPreparation(1).Build();
         static Placement[] Order(JToken board, Board state)
         {
             var blue = board["blue"]!;
@@ -91,46 +136,43 @@ try
         {
             turn++;
             var before = turn == 1 ? start : Read("before", turn);
-            if (turn > 1) Read("ready", turn);
+            var current = turn == 1 ? ready : Read("ready", turn);
             Equal("行动方", turn % 2 == 1, (bool)before["blue"]!);
             var order = turn % 2 == 1 ? Order(before["board"]!, state) : null;
             var prediction = BattleSequence.Advance(encounter, state, turn, order);
-            bool partial = args[0] == "diff";
+            if (audit != null && turn > 1 && order != null)
+                audit.CompareRecorded(BattleScenario.Extract(session, before, current), turn, order, prediction);
+            bool partial = commandName == "diff";
             bool displayed = CheckTurn(turn, prediction, Next, partialTrace: partial ? lines : null);
             actions += prediction.Steps.Length;
             hits += prediction.Hits.Length;
             state = prediction.Final;
             if (partial)
             {
-                Console.WriteLine($"回合 {turn} 逻辑一致，行动 {prediction.Steps.Length} 次，伤害 {prediction.Hits.Length} 次，双方 SP {state.BlueSp}/{state.RedSp}");
+                output.WriteLine($"回合 {turn} 逻辑一致，行动 {prediction.Steps.Length} 次，伤害 {prediction.Hits.Length} 次，双方 SP {state.BlueSp}/{state.RedSp}");
                 if (!displayed || lines.Peek() < 0)
                 {
-                    Console.WriteLine($"已核对 {turn} 个单方回合的逻辑结算，未验证表现。末回合预测胜利 {prediction.Won}");
+                    output.WriteLine($"已核对 {turn} 个单方回合的逻辑结算，未验证表现。末回合预测胜利 {prediction.Won}");
                     return 0;
                 }
             }
             if (prediction.Won) break;
         }
         if (lines.ReadLine() != null) throw new InvalidDataException("胜利后仍有采样记录");
-        Console.WriteLine($"整场通过，共 {turn} 个单方回合，{actions} 次行动，{hits} 次伤害");
+        output.WriteLine($"整场通过，共 {turn} 个单方回合，{actions} 次行动，{hits} 次伤害");
         return 0;
     }
     var input = OpeningReader.Read(ready);
     var result = Simulator.Resolve(input);
-    if (args[0] == "predict")
+    if (commandName == "predict")
     {
-        Console.WriteLine(JsonConvert.SerializeObject(result));
+        output.WriteLine(JsonConvert.SerializeObject(result));
         return 0;
     }
 
     CheckTurn(1, new Turn(result.Steps, result.Hits, result.Final, false), Next, result);
-    Console.WriteLine($"第 {start["group"]} 组第 {start["stage"]} 关首回合通过，{result.Steps.Length} 次行动，{result.Hits.Length} 次伤害，其中持续伤害 {result.Hits.Count(h => h.Dot)} 次");
+    output.WriteLine($"第 {start["group"]} 组第 {start["stage"]} 关首回合通过，{result.Steps.Length} 次行动，{result.Hits.Length} 次伤害，其中持续伤害 {result.Hits.Count(h => h.Dot)} 次");
     return 0;
-}
-catch (Exception error)
-{
-    Console.Error.WriteLine("推演失败 · " + error.Message);
-    return 1;
 }
 
 static void Equal<T>(string label, T predicted, T actual)
@@ -239,10 +281,11 @@ static void CheckUnits(Board board, IEnumerable<JToken> actual, bool final, bool
             var b = buffs[i];
             var effect = effects[i];
             Equal("效果号", effect.Effect.Id, (int)(final ? b["id"]! : b));
-            if (checkStacks) Equal("效果层数", effect.Stacks, (int)b["stacks"]!);
+            if (checkStacks) Equal("效果层数", effect.Stacks, (int?)b["effectiveStacks"] ?? (int)b["stacks"]!);
             if (final)
-                Equal("效果来源、持续时间、已过回合、倍率", (effect.Source, effect.Effect.Duration, effect.Elapsed, effect.Effect.Rate),
-                    ((int)b["source"]!, (int)b["duration"]!, (int)b["elapsed"]!, (double)b["value"]!));
+            {
+                BattleDiff.CheckEffect(effect, b);
+            }
         }
     }
 }
@@ -256,7 +299,12 @@ static void CheckSkillTurns(Board result, JToken blue)
         var used = result.SkillTurns.Where(p => p.Key.Actor == id).ToArray();
         Equal($"角色 {id} 技能数", used.Length, turns.Count);
         foreach (var item in used)
-            Equal($"角色 {id} 服装 {item.Key.Costume} 技能回合", item.Value, (int)turns[item.Key.Costume.ToString()]!);
+        {
+            string key = item.Key.Costume.ToString();
+            Equal($"角色 {id} 服装 {key} 技能回合", item.Value, (int)turns[key]!);
+            if (u["cooldownReductions"] is JObject reductions)
+                Equal($"角色 {id} 服装 {key} 冷却缩减", result.CooldownReductions.GetValueOrDefault(item.Key), (int?)reductions[key] ?? 0);
+        }
     }
 }
 

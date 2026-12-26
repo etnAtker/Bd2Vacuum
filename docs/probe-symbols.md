@@ -2,7 +2,7 @@
 
 [游戏版本适配 SOP](probe-adaptation.md) · [游戏状态与输入](game-state.md) · [开发指南](development.md)
 
-适用客户端为 **1218**，业务模块 **0.9.0**，`Assembly-CSharp.dll` 的 MVID 为 `d4989ecc-d47f-415e-9a28-7a60b1293532`。本文覆盖插件源码直接使用的 **326 个不同混淆名称**，其中 31 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调，4 个方法名用于定位收线按键、战斗调序、谈心选项刷新和采样版的 V2 行动结算。
+适用客户端为 **1218**，业务模块 **0.9.0**，`Assembly-CSharp.dll` 的 MVID 为 `d4989ecc-d47f-415e-9a28-7a60b1293532`。本文覆盖插件源码直接使用的 **331 个不同混淆名称**，其中 31 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调，4 个方法名用于定位收线按键、战斗调序、谈心选项刷新和采样版的 V2 行动结算。
 
 ## 查阅与维护
 
@@ -118,6 +118,9 @@
 
 | 名称 | 声明类型或定位入口 | 种类 | 含义 | 读取方法 |
 | --- | --- | --- | --- | --- |
+| `ὥὭὡὭὯὩὯὩὫὣὯ` | `全局` | 类 | 战斗格子效果集合 | `BattleSnapshot.DeathCells` |
+| `ὥὭὡὭὯὩὯὩὫὣὯ` | `ὢὬὦὫὬὪὢὮὧὠὪ` | 属性 | 当前战斗的格子效果 | `BattleSnapshot.DeathCells` |
+| `ὦὥὡὮὮὪὡὡὦὮὠ` | `ὥὭὡὭὯὩὯὩὫὣὯ` | 方法 | 按队伍和格号读取永久标志及最长剩余回合 | `BattleSnapshot.DeathCells` |
 | `ὦὫὨὡὢὦὫὢὩὭὤ` | `全局` | 枚举 | 有效属性种类，逐项读取双方战斗面板 | `BattleSnapshot.Character` |
 | `ὠὧὬὬὭὡὯὧὣὪὯ` | `全局` | 类 | 活动护盾效果 EnergyGuard，按实例类型读取护盾状态 | `BattleSnapshot.Character` |
 | `ὯὢὬὪὢὣὧὫὫὬὫ` | `ὠὧὬὬὭὡὯὧὣὪὯ` | 属性 | 逐击吸收后的剩余护盾量 | `BattleSnapshot.Character` |
@@ -199,7 +202,7 @@
 | `ὨὫὭὭὥὪὫὯὬὧὠ` | `ὣὫὬὥὥὢὡὩὫὨὮ` | 字段 | 攻击来源角色 | `BattleProbe.AfterDamage` |
 | `ὥὠὮὫὤὫὧὪὮὥὫ` | `ὣὫὬὥὥὢὡὩὫὨὮ` | 字段 | 传入的伤害量 | `BattleProbe.AfterDamage` |
 | `ὤὩὬὨὧὮὠὪὢὬὧ` | `ὣὫὬὥὥὢὡὩὫὨὮ` | 字段 | 本次攻击暴击标记 | `BattleProbe.AfterDamage` |
-| `ὨὭὮὧὯὢὯὧὭὨὯ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 战斗内唯一号，关联队列、事件和状态，区分同号召唤物 | `BattleSnapshot.Character`、`GameReader.ReadFormation`、`GameReader.TacticsKey` |
+| `ὨὭὮὧὯὢὯὧὭὨὯ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 战斗内唯一号，关联队列、事件和状态，核对同号召唤物的血量与行动 | `BattleSnapshot.Character`、`GameReader.ReadFormation`、`GameReader.TacticsKey` |
 | `ὭὮὬὯὯὢὪὣὥὠὭ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 方法 | 当前 HP | `BattleSnapshot.Character` |
 | `ὡὯὮὮὫὢὧὮὫὦὦ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 方法 | 当前最大 HP | `BattleSnapshot.Character` |
 | `ὢὯὪὬὦὬὪὧὬὯὧ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 角色当前连锁计数 | `BattleSnapshot.Character` |
@@ -218,14 +221,21 @@
 | `ὯὯὡὪὣὮὪὨὮὮὣ` | `ὪὮὢὬὤὧὩὦὮὢὯ` | 属性 | 基础属性伤害 | `BattleSnapshot.Character` |
 | `ὨὡὭὯὦὮὬὫὡὤὨ` | `ὪὮὢὬὤὧὩὦὮὢὯ` | 属性 | 基础属性抗性 | `BattleSnapshot.Character` |
 | `ὤὦὦὬὤὤὧὣὮὭὠ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 字段 | 当前技能效果 ID 列表 | `BattleSnapshot.Character` |
+| `ὤὪὣὠὯὦὪὤὢὥὫ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 服装号对应的已记录最大冷却缩减 | `BattleSnapshot.Character` |
 | `ὭὤὧὩὥὢὡὥὧὭὫ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 按服装号记录的技能使用回合 | `BattleSnapshot.Character` |
 | `ὣὧὧὯὪὠὯὧὦὨὯ` | `ὩὥὢὣὯὣὧὫὠὫὭ` | 属性 | 常规效果实例列表 | `BattleSnapshot.Character` |
 | `ὧὬὨὫὨὧὪὤὦὮὮ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 效果表行，读取 ID 与类别 | `BattleSnapshot.Character` |
-| `ὫὢὯὭὯὣὪὬὣὣὫ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 效果创建角色 | `BattleSnapshot.Character` |
+| `ὫὢὯὭὯὣὪὬὣὣὫ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 效果创建角色，按对象引用定位场上角色或单独记录已退场的召唤物 | `BattleSnapshot.Character`、`BattleSnapshot.Board` |
 | `ὯὩὠὬὡὪὦὦὦὡὬ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 效果持续计数上限 | `BattleSnapshot.Character` |
 | `ὧὭὦὡὣὯὯὨὠὡὧ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 已累计的效果计数 | `BattleSnapshot.Character` |
-| `ὬὮὥὩὫὬὫὤὫὦὢ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 方法 | 叠加层数 | `BattleSnapshot.Character` |
-| `ὢὣὯὦὤὦὨὥὥὩὤ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 当前效果倍率 | `BattleSnapshot.Character` |
+| `ὬὮὥὩὫὬὫὤὫὦὢ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 方法 | 未截断的叠加层数 | `BattleSnapshot.Character` |
+| `ὦὪὬὪὭὯὢὬὢὪὠ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 方法 | 倍率是否随层数叠加 | `BattleSnapshot.Character` |
+| `ὬὭὩὥὠὨὪὫὧὧὭ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 方法 | 按上下限截断后的有效层数 | `BattleSnapshot.Character` |
+| `ὥὤὩὢὩὯὢὧὮὢὬ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 效果创建时记录的原始服装 ID | `BattleSnapshot.Character` |
+| `ὫὢὤὨὬὠὮὦὬὯὦ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 效果创建时的爆发档位 | `BattleSnapshot.Character` |
+| `ὭὣὧὢὯὨὣὠὤὠὯ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 施放时命中的目标数，用于按人数强化属性 | `BattleSnapshot.Character` |
+| `ὧὪὠὮὣὥὣὤὢὮὮ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 单层效果倍率 | `BattleSnapshot.Character` |
+| `ὢὣὯὦὤὦὨὥὥὩὤ` | `ὣὡὣὢὤὩὩὧὣὤὥ` | 属性 | 已计入有效层数的效果倍率 | `BattleSnapshot.Character` |
 
 ## 装备制造与收藏
 

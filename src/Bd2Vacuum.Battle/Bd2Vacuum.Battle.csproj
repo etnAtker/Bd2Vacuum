@@ -3,6 +3,9 @@
     <TargetFramework>netstandard2.1</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <InternalsVisibleTo Include="Bd2Vacuum.Replay" />
+    <InternalsVisibleTo Include="Bd2Vacuum.Tests" />
     <Compile Include="../Bd2Vacuum/Tasks/Compatibility.cs" Link="Compatibility.cs" />
   </ItemGroup>
 </Project>

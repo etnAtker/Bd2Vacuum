@@ -60,7 +60,8 @@ internal sealed partial class GameReader
             bpm.GetTeamBattleCharList(side).Where(c => c.ὢὧὥὬὤὦὡὪὨὮὡ != 0 && !c.ὫὮὠὦὢὥὢὧὢὨὦ())
                 .Select(c => new FieldUnit(side == Side.TT_BLUE, c.ὢὧὥὬὤὦὡὪὨὮὡ, c.ὥὤὩὢὩὯὢὧὮὢὬ,
                     side == Side.TT_BLUE ? -1 : c.ὮὪὭὫὦὥὫὯὯὨὥ, c.ὭὮὬὯὯὢὪὣὥὠὭ(), BattleSnapshot.IsDestructible(c),
-                    side == Side.TT_BLUE ? 0 : BattleSnapshot.Reservation(c)))).ToArray();
+                    side == Side.TT_BLUE ? 0 : BattleSnapshot.Reservation(c),
+                    side == Side.TT_BLUE && c.ὦὫὢὧὯὣὠὧὢὨὣ ? c.ὨὭὮὧὯὢὯὧὭὨὯ : 0))).ToArray();
         state.Capture = () =>
         {
             var snapshot = BattleSnapshot.Read(bpm);

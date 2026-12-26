@@ -1,0 +1,327 @@
+namespace Bd2Vacuum.Battle;
+
+public sealed class SearchMetrics
+{
+    public int Expansions { get; internal set; }
+    public long? FirstWinMs { get; internal set; }
+    internal readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+}
+
+public sealed record TrialResult(Solution Plan, int? CriticalSeed, int Wins, int Samples);
+
+// 在有限预算内同时改变站位、出手顺序和施法时机。先按不触发随机暴击搜索，再独立复测候选。
+public static partial class FormationTrials
+{
+    private const int RankingSamples = 48;
+    private const int CheckSamples = 128;
+    private sealed record Node(Board State, Placement[][] Path, double Score, Approach Opening = Approach.Attack);
+
+    public static TrialResult? Solve(Encounter battle, CancellationToken token = default, int attempt = 0, SearchMetrics? metrics = null,
+        int milliseconds = 30000, Func<Placement[], bool>? tried = null)
+    {
+        token.ThrowIfCancellationRequested();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        // 已有胜局时给独立复测预留剩余预算的两成。硬时限由调用方取消任务。
+        bool TimeToFinish() => clock.ElapsedMilliseconds >= milliseconds * 4L / 5;
+        battle = battle with { Metrics = metrics, Buffers = new(battle.Rules.Cells) };
+        var profile = SearchProfile.Read(battle);
+        var (_, lethal, dodge, enemyRandom, playerRandom) = profile;
+
+        Solution Compare(Solution plan, bool sampled) =>
+            Improve(battle, profile, plan, sampled, token, attempt * 16, tried, clock, milliseconds);
+
+        TrialResult? Evaluate(Solution? plan, bool explore)
+        {
+            if (plan != null && metrics != null) metrics.FirstWinMs ??= metrics.Clock.ElapsedMilliseconds;
+            if (plan != null && (!enemyRandom && (!playerRandom || plan.Orders.Length == 1 ||
+                Repeat(battle, plan.Orders, 16, 0, token, out _) == 16) || !dodge && plan.Orders.Length == 1 &&
+                BattleSequence.Advance(battle, BattleSequence.Initial(battle), battle.FirstTurn, plan.First, false).Won))
+                return new TrialResult(Compare(plan, false), null, 0, 0);
+            if (plan == null && !(explore && (playerRandom || enemyRandom))) return null;
+            return Sample(battle, plan, explore, token, attempt * 16, TimeToFinish, tried, enemyRandom, candidate => Compare(candidate, true));
+        }
+
+        if (battle.Pets.Length == 1 && battle.Pets[0].Skill.SelfDestruct || battle.Friendly.Any(s => s.Basic == null))
+        {
+            var plan = FormationSearch.Solve(battle, token, quickFirst: true, tried: tried);
+            // 没有其他可行开局时仍允许重试随机分支。
+            if (plan == null && tried != null) plan = FormationSearch.Solve(battle, token, quickFirst: true);
+            return Evaluate(plan, false);
+        }
+        if (attempt == 0 && battle.FirstTurn == 1 && !battle.Incoming && battle.Pets.Length == 0 &&
+            battle.Allies.Length <= 3 && battle.Allies.All(a => a.Hp > 0) && battle.Prepared == null &&
+            battle.Opposing.All(s => s.InitialAction > 0) && battle.Friendly.Sum(s => s.Cost) > battle.BlueSp &&
+            FormationSearch.SolveShort(battle with { AllowPushCollision = false }, token, 5000, tried) is { } setup &&
+            Evaluate(setup, false) is { } verified) return verified;
+        var direct = RoundSearch.Solve(battle with { AllowDeaths = lethal && battle.AllowDeaths },
+            profile, true, token: token, quickOnly: !lethal, tried: tried);
+        direct ??= Search(battle, 1200, false, attempt * 16, token).FirstOrDefault(s => tried?.Invoke(s.First) != true);
+        if (direct == null && !enemyRandom)
+            direct = Search(battle, 2400, false, attempt * 16 + 1, token).FirstOrDefault(s => tried?.Invoke(s.First) != true);
+        var result = Evaluate(direct, true);
+        if (result != null || lethal && attempt == 0) return result;
+        return Evaluate(RoundSearch.Solve(battle, profile, false, token: token), false);
+    }
+
+    private static TrialResult? Sample(Encounter battle, Solution? direct, bool explore, CancellationToken token, int offset,
+        Func<bool> finish, Func<Placement[], bool>? tried, bool enemyRandom, Func<Solution, Solution> compare)
+    {
+        Solution? best = null;
+        int most = 0;
+        // 先复测已有路线。排序和最终报告使用不同样本，不能将一次偶然获胜直接作为预览。
+        IEnumerable<Solution> Candidates()
+        {
+            if (direct != null) yield return direct;
+            if (!explore) yield break;
+            // 先用多组窄搜索比较路线。低胜率或仍无解时再扩大每轮候选量。
+            for (int batch = 0; batch < 8; batch++)
+            {
+                if (best != null && finish()) yield break;
+                int width = enemyRandom ? batch switch { 0 => 1600, 1 => 2400, _ => 4000 }
+                    : batch < 5 ? 400 * (batch + 2) : 4000;
+                foreach (var candidate in Search(battle, width, true, offset + batch + (enemyRandom ? 1 : 2), token,
+                    () => best != null && finish()).Take(12))
+                    if (tried?.Invoke(candidate.First) != true) yield return candidate;
+            }
+        }
+        foreach (var candidate in Candidates())
+        {
+            if (battle.Metrics != null) battle.Metrics.FirstWinMs ??= battle.Metrics.Clock.ElapsedMilliseconds;
+            int wins = Repeat(battle, candidate.Orders, RankingSamples, 0, token, out _, most + 1);
+            if (wins <= most) continue;
+            best = candidate;
+            most = wins;
+            if (finish() || most == RankingSamples || !enemyRandom && most * 3 >= RankingSamples * 2) break;
+        }
+        if (best == null) return null;
+        // 不改变存活要求。局部替换动作或调换站位后，从最初盘面逐轮检查费用、冷却与选敌。
+        if (explore && most < RankingSamples && !finish() && battle.Pets.Length == 0)
+        {
+            for (int step = best.Orders.Length - 1; step >= 0 && most < RankingSamples && !finish(); step--)
+            {
+                const int screening = 12;
+                int baseline = Repeat(battle, best.Orders, screening, 0, token, out _);
+                foreach (var moves in Variants(best.Orders[step], battle.Rules))
+                {
+                    if (finish() || most == RankingSamples) break;
+                    if (step == 0 && tried?.Invoke(moves) == true) continue;
+                    var orders = (Placement[][])best.Orders.Clone();
+                    orders[step] = moves;
+                    // 大量局部变体不影响结果，只在同一小批随机事件中有改善时才完整复测。
+                    int early = Repeat(battle, orders, screening, 0, token, out _, baseline + 1);
+                    if (early <= baseline) continue;
+                    int wins = Repeat(battle, orders, RankingSamples, 0, token, out _, most + 1);
+                    if (wins <= most) continue;
+                    baseline = early;
+                    best = best with { Orders = orders };
+                    most = wins;
+                }
+            }
+        }
+        var selected = compare(best);
+        // 看板样本独立于初筛和两条路线的成对复测。
+        const int reportSeed = 2000;
+        int successes = Repeat(battle, selected.Orders, CheckSamples, reportSeed, token, out var preview);
+        if (successes == 0 && !ReferenceEquals(selected, best))
+        {
+            selected = best;
+            successes = Repeat(battle, selected.Orders, CheckSamples, reportSeed, token, out preview);
+        }
+        if (successes == 0) return null;
+        return new TrialResult(selected with { Orders = selected.Orders[..preview.Length] }, preview.Seed, successes, CheckSamples);
+    }
+
+    private static IEnumerable<Placement[]> Variants(Placement[] moves, Rules rules)
+    {
+        for (int i = 0; i < moves.Length; i++)
+        {
+            var move = moves[i];
+            foreach (var variant in new[] { new Placement(move.Actor, move.Cell, true),
+                new Placement(move.Actor, move.Cell, Normal: true), new Placement(move.Actor, move.Cell) })
+            {
+                if (variant == move) continue;
+                var changed = moves.ToArray();
+                changed[i] = variant;
+                yield return changed;
+            }
+            for (int cell = 0; cell < rules.Cells; cell++)
+            {
+                if (moves.Any(m => m.Cell == cell)) continue;
+                var shifted = moves.ToArray();
+                shifted[i] = move with { Cell = cell };
+                yield return shifted;
+            }
+            for (int j = 0; j < i; j++)
+            {
+                var reordered = moves.ToArray();
+                (reordered[i], reordered[j]) = (reordered[j], reordered[i]);
+                yield return reordered;
+                var changed = moves.ToArray();
+                changed[i] = move with { Cell = moves[j].Cell };
+                changed[j] = moves[j] with { Cell = move.Cell };
+                yield return changed;
+            }
+        }
+    }
+
+    private static IEnumerable<Solution> Search(Encounter battle, int budget, bool sampleCritical, int seed, CancellationToken token,
+        Func<bool>? stop = null, Strategy? strategy = null, Func<Placement[], bool>? tried = null)
+    {
+        var random = new Random(seed);
+        var allies = battle.Allies.Select(u => u.Id).ToHashSet();
+        int living = battle.Allies.Count(u => u.Hp > 0);
+        double basic = battle.Allies.Average(u => Math.Max(u.Physical, u.Magic));
+        // 用面板、段数和范围粗估后续输出能力，实际存活与胜负均以双方完整结算为准。
+        var power = battle.Friendly.Concat(battle.Opposing).ToDictionary(s => s.Actor, s =>
+        {
+            var actor = battle.Allies.Concat(battle.Enemies).Single(u => u.Id == s.Actor);
+            return Math.Max(actor.Physical, actor.Magic) * (1 + (s.Damage?.Rate ?? 0) * s.Repeats * (s.Range == 0 ? 1 : 2));
+        });
+        // 按初始阵容的索引分桶，跨回合存活与技能历史分别比较，局部编号不参与位移。
+        var initial = BattleSequence.Initial(battle);
+        var slots = initial.Units.Select((u, i) => (u.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        (ulong, ulong, int) Bucket(Board board)
+        {
+            ulong livingMask = 0, used = 0;
+            foreach (var u in board.Units)
+            {
+                if (u.Hp == 0) continue;
+                if (slots.TryGetValue(u.Id, out int slot)) livingMask |= 1UL << slot;
+                else livingMask |= 1UL << (battle.PetFor(u.Id, board) == null ? 62 : 63);
+            }
+            foreach (var s in battle.Friendly)
+                used = used * 257 + (uint)board.SkillTurns.GetValueOrDefault((s.Actor, s.Costume));
+            return (livingMask, used, board.BlueSp / 5);
+        }
+        var frontier = new List<Node> { new(BattleSequence.Initial(battle), [], 0) };
+        int openings = 0, followups = 0;
+        for (int round = 0; round < 6 && frontier.Count > 0; round++)
+        {
+            int turn = battle.FirstTurn + round * 2;
+            var candidates = new Dictionary<((ulong Living, ulong Used, int Sp), Approach), Node>();
+            foreach (var node in frontier)
+            {
+                var board = node.State;
+                var team = battle.Team(board);
+                var cells = Enumerable.Range(0, battle.Rules.Cells).Except(SearchProfile.Blocked(battle, board)).ToArray();
+                if (cells.Length < team.Length) continue;
+                var choices = team.Select(u => new ActionChoices(battle, board, u.Id, turn)).ToArray();
+                var indices = Enumerable.Range(0, team.Length).ToArray();
+                for (int attempt = 0; attempt < budget / frontier.Count; attempt++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (stop != null && stop()) yield break;
+                    int sp = board.BlueSp;
+                    var order = new Placement[team.Length];
+                    for (int i = 0; i < team.Length; i++)
+                    {
+                        int j = random.Next(i, cells.Length);
+                        (cells[i], cells[j]) = (cells[j], cells[i]);
+                        j = random.Next(i, indices.Length);
+                        (indices[i], indices[j]) = (indices[j], indices[i]);
+                        int k = indices[i];
+                        var choice = choices[k];
+                        int level = choice.PickLevel(sp, random);
+                        bool cast = level >= 0 && random.Next(100) < (choice.Skill.Damage == null ? 40 : 75);
+                        if (cast) sp -= choice.Cost(level);
+                        order[i] = new Placement(team[k].Id, cells[i], cast, cast ? level : 0, !cast && random.Next(100) < 80);
+                    }
+                    if (round == 0 && tried?.Invoke(order) == true) continue;
+                    if (round == 0) openings++;
+                    else followups++;
+                    Turn result;
+                    try { result = BattleSequence.Advance(battle, board, turn, order, false, critical: sampleCritical ? random : null); }
+                    catch (CollisionException) { continue; }
+                    if (!result.Won) result = BattleSequence.Advance(battle, result.Final, turn + 1, null, false, critical: sampleCritical ? random : null);
+                    var after = result.Final;
+                    int survivors = 0;
+                    foreach (var u in after.Units) if (u.Hp > 0 && allies.Contains(u.Id)) survivors++;
+                    if (survivors == 0 || !battle.AllowDeaths && survivors < living) continue;
+                    if (result.Won)
+                    {
+                        if (!sampleCritical && round == 0 && !OpeningSearch.StableVictory(battle, order)) continue;
+                        yield return new Solution([.. node.Path, order], openings, followups);
+                        if (round > 0) break;
+                        continue;
+                    }
+                    if (round == 5) continue;
+                    // 估计下一轮真正能出手的队员和敌方威胁，保留控场、等待冷却与蓄 SP 的路线。
+                    double score = Math.Min(after.BlueSp, 10) * basic / 3;
+                    foreach (var u in after.Units)
+                    {
+                        if (u.Hp <= 0 || u.OnDestroyed != null || battle.PetFor(u.Id, after) != null) continue;
+                        if (allies.Contains(u.Id))
+                        {
+                            var skill = battle.SkillFor(u.Id, after);
+                            bool ready = BattleSequence.Available(after, skill, turn + 2) &&
+                                BattleSequence.Cost(battle, after, skill, 0) <= after.BlueSp;
+                            score += u.Hp * 0.4 + basic * 1.5 + power[u.Id] * (ready ? 0.8 : 0.55);
+                        }
+                        else
+                        {
+                            double threat = u.Spawned ? Math.Max(u.Physical, u.Magic) : power[u.Id];
+                            bool silenced = false;
+                            foreach (var b in after.Buffs)
+                                if (b.Target == u.Id && b.Silence) { silenced = true; break; }
+                            score -= (u.Spawned ? 0 : u.Hp) + threat * (silenced ? 0.15 : 0.45);
+                        }
+                    }
+                    var opening = round == 0 && strategy != null ? strategy.Classify(order) : node.Opening;
+                    if (strategy != null) score += strategy.Value(after);
+                    var key = (Bucket(after), opening);
+                    if (!candidates.TryGetValue(key, out var other) || score > other.Score)
+                        candidates[key] = new Node(after, [.. node.Path, order], score, opening);
+                }
+            }
+            // 控制同一开局占用的名额，避免偶然的高伤害主导后续复测。
+            var ranked = candidates.Values.GroupBy(n => n.Path[0]).SelectMany(g => g.OrderByDescending(n => n.Score).Take(4))
+                .OrderByDescending(n => n.Score);
+            frontier = strategy == null ? ranked.Take(32).ToList() : Diverse(ranked);
+        }
+    }
+
+    // 每次均从原盘面按同一套行动重放。暴击引起的减员、选敌或 SP 变化可能使后续行动失效。
+    public static int Validate(Encounter battle, Solution solution, int samples, CancellationToken token = default) =>
+        Repeat(battle, solution.Orders, samples, 75577, token, out _);
+
+    private static int Repeat(Encounter battle, Placement[][] orders, int count, int start, CancellationToken token,
+        out TrialSummary preview, int minimumWins = 1, Func<bool>? stop = null)
+    {
+        preview = default;
+        int wins = 0;
+        var seeds = new Random(start);
+        for (int i = 0; i < count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            if (stop?.Invoke() == true) return 0;
+            if (wins + count - i < minimumWins) break;
+            int seed = seeds.Next();
+            var random = new Random(seed);
+            var board = BattleSequence.Initial(battle);
+            for (int step = 0; step < orders.Length; step++)
+            {
+                int turn = battle.FirstTurn + step * 2;
+                var order = orders[step];
+                var team = battle.Team(board);
+                var blocked = SearchProfile.Blocked(battle, board).ToArray();
+                if (team.Length != order.Length ||
+                    order.Any(m => !team.Any(u => u.Id == m.Actor) || blocked.Contains(m.Cell))) break;
+                var casts = order.Where(m => m.Cast).Select(m => (Skill: battle.SkillFor(m.Actor, board), m.Burst)).ToArray();
+                if (casts.Any(s => !BattleSequence.Available(board, s.Skill, turn)) ||
+                    casts.Sum(s => BattleSequence.Cost(battle, board, s.Skill, s.Burst)) > board.BlueSp) break;
+                Turn result;
+                try { result = BattleSequence.Advance(battle, board, turn, order, false, critical: random); }
+                catch (CollisionException) { break; }
+                if (!result.Won) result = BattleSequence.Advance(battle, result.Final, turn + 1, null, false, critical: random);
+                board = result.Final;
+                if (!battle.AllowDeaths && battle.Allies.Any(a => a.Hp > 0 &&
+                    board.Units.Any(u => u.Id == a.Id && u.Hp == 0))) break;
+                if (!result.Won) continue;
+                wins++;
+                preview.Record(battle, board, seed, step + 1);
+                break;
+            }
+        }
+        return wins;
+    }
+}

@@ -111,6 +111,8 @@ internal static class Targeting
                     for (int dx = -radius; dx <= radius; dx++)
                         if (dx != 0) Add(dx, dy);
                 break;
+            case 28:
+                return Enumerable.Range(0, rules.Cells).Where(i => i % 2 == 0).ToArray();
             case 27:
                 cells.Clear();
                 for (int offset = 0; offset < radius; offset++)

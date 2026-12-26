@@ -1,6 +1,5 @@
 using Bd2Vacuum.Battle;
 using Newtonsoft.Json.Linq;
-using BattleScenario = Bd2Vacuum.Replay.Scenario;
 
 internal static class BattleTests
 {
@@ -34,6 +33,17 @@ internal static class BattleTests
                     Assert(result.Targets.All(t => scenario.Fighters(false).Any(u => u.Id == t)));
                 }
             }
+        });
+        check("教材首关完整普攻配置保留首轮击退蓄 SP 路线，搜索和重放隔离", () =>
+        {
+            var data = Load(1).Data;
+            foreach (var u in data["blue"]!["units"]!.Concat(data["red"]!["units"]!)) u["rules"]!["range"] = 0;
+            var battle = new BattleScenario(data).Encounter();
+            var metrics = new SearchMetrics();
+            var solution = FormationTrials.Solve(battle, metrics: metrics) ?? throw new Exception("完整盘面未找到胜局");
+            Assert(solution.Plan.Orders.Length == 2 && metrics.Expansions > 0 && metrics.FirstWinMs.HasValue);
+            Assert(FormationTrials.Validate(battle, solution.Plan, 16) == 16);
+            Assert(BattleSequence.VerifyVictory(battle, solution.Plan.Orders).BlueSp == 0);
         });
         check("教材首关从敌我配置独立求解，复现嘲讽、三段条件伤害和胜利", () =>
         {
@@ -124,7 +134,7 @@ internal static class BattleTests
             Placement[] last = [new(7, 10), new(6, 0), new(8, 2, true, 3)];
             var end = BattleSequence.Finish(battle, middle.Final, last);
             Assert(end.Won && end.Final.BlueSp == 2 && end.Hits.Length == 12);
-            Assert(end.Final.Buffs.Single(b => b.Effect.Id == 368000207) is { Stacks: 5, Effect.Rate: 0.25 });
+            Assert(end.Final.Buffs.Single(b => b.Effect.Id == 368000207) is { Stacks: 5, Effect.Rate: 0.05, TotalRate: 0.25 });
             Assert(end.Hits.Skip(2).Take(5).Select(h => h.Value).SequenceEqual([3564L, 3564, 3564, 3920, 3920]));
             Assert(end.Hits.Where(h => h.Dot).Select(h => h.Value).SequenceEqual([4083L, 4083, 4454, 4083, 4454]));
             last[2] = last[2] with { Burst = 2 };

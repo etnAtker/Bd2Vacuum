@@ -2,14 +2,15 @@
 
 [开发与构建](../../../docs/development.md) · [战斗采样](../../../docs/development.md#战斗采样) · [求解器使用指南](../../../docs/usage.md#战斗求解)
 
-这里保存客户端 1218 的开局输入。九份教材配置用于从敌我配置独立求解，八份野外快照用于复现玩家在准备界面遇到的问题。预期结果写在测试中，便于区分输入和断言。
+这里保存客户端 1218 的战斗输入。九份教材配置用于从敌我配置独立求解，十份野外快照用于复现玩家在准备界面遇到的问题。预期结果写在测试中，便于区分输入和断言。
 
 ## 运行方式
 
-在仓库根目录使用 .NET 10。第一条命令运行整个离线测试集，包含两类战斗样本。后两条只分析教材第 5 关，分别查看技能覆盖范围和搜索到的方案。三条命令都不会操作游戏。
+在仓库根目录使用 .NET 10。第一条命令运行整个离线测试集，包含两类战斗样本。第二条对全部样本进行[批量评测](../../../docs/development.md#角色章节与批量评测)。最后两条只分析教材第 5 关，分别查看技能覆盖范围和搜索到的方案。这些命令都不会操作游戏。
 
 ```powershell
 dotnet run --project tests/Bd2Vacuum.Tests -c Release
+dotnet run --project tools/Bd2Vacuum.Replay -c Release -- bench tests/Bd2Vacuum.Tests/Cases
 $case = 'tests/Bd2Vacuum.Tests/Cases/Tactics/11/5.json'
 dotnet run --project tools/Bd2Vacuum.Replay -c Release -- coverage $case
 dotnet run --project tools/Bd2Vacuum.Replay -c Release -- solve $case
@@ -25,7 +26,7 @@ dotnet run --project tools/Bd2Vacuum.Replay -c Release -- solve $case
 
 ## 战术教材
 
-第 11 组配置保留敌方阵型、出手顺序、技能预约、双方属性与预扣前 SP。我方角色按角色表号排列，局部编号重新分配。配置中不保存我方站位、行动顺序、技能预约、爆发选择或战果。独立求解入口的回归测试用第 2 关配置补入我方初始格号和队列，检查预览、布阵及切关时丢弃旧方案。插件执行教材任务时使用的[内嵌攻略](../../../src/Bd2Vacuum/Resources/Tactics/)单独维护。
+第 11 组配置保留敌方阵型、出手顺序、技能预约、双方属性与预扣前 SP。我方角色按角色表号排列，局部编号重新分配。配置中不保存我方站位、行动顺序、技能预约、爆发选择或战果。第 1 关的派生用例补入普攻配置，核对首轮击退和下一轮施法。独立求解入口的回归测试用第 2 关配置补入我方初始格号和队列，检查预览、布阵及切关时丢弃旧方案。插件执行教材任务时使用的[内嵌攻略](../../../src/Bd2Vacuum/Resources/Tactics/)单独维护。
 
 | 样本 | 我方 / 敌方 | 主要回归点 |
 |---|---|---|
@@ -52,9 +53,13 @@ dotnet run --project tools/Bd2Vacuum.Replay -c Release -- solve $case
 | [Attrition](Field/Attrition.json) | 4 / 8 | 高伤范围攻击、分散站位、减员与随机暴击采样、独立重放、按存活队列连续提交和第三回合带效果续算、第十一回合按编队配置还原 DeathTime |
 | [Vampire](Field/Vampire.json) | 4 / 6 | 主服装冷却后预约备用服装，逐目标按当前生命吸血，检查伤害基数、回复上限和整场求解 |
 | [EnemyCritical](Field/EnemyCritical.json) | 3 / 7 | 角色章节 1003 的敌方暴击、概率预约、自爆范围与阵亡占格、我方即时 SP 回复、整场复测和预约变化检测 |
+| [Precast](Field/Precast.json) | 3 / 6 | 角色章节 1008 第 1 回合。双方战斗编号尚未分配，按实例恢复敌方预施放的嘲讽、减伤与技能记录 |
+| [StackedBoost](Field/StackedBoost.json) | 3 / 1 | 角色章节 1008 第 5 回合。敌方换装后保留两层增伤，核对单层与合计倍率 |
 | [Dodge](Field/Dodge.json) | 4 / 6，另有 1 个可破坏物 | 角色章节 1003 编队 2 的闪避、嘲讽、物件退场伤害、自爆和跨回合求解 |
 
 部分测试在内存中改变 HP、移除单位或替换效果，单独触发边界条件。断言描述模拟器的预期行为。实际通关和逐击一致性需要另用客户端结果核对。
+
+用[分项核对](../../../docs/development.md#分项核对)区分配置解析、获胜方案重放、准备快照还原和实机逐击核对。`Precast` 与 `StackedBoost` 保留已生效的状态。派生用例还核对命中人数、爆发附加效果、叠层减伤和属性不符时的停止条件。
 
 ## 实机核对要点
 
@@ -72,11 +77,13 @@ dotnet run --project tools/Bd2Vacuum.Replay -c Release -- solve $case
 ## 收录与更新
 
 1. 选取能复现具体故障或覆盖新规则的最小盘面。只改变一个数值就能复现的情况，优先在测试中派生，避免重复保存整份配置。
-2. 教材从完整首回合记录用 [`export`](../../../docs/development.md#教材配置与求解) 导出。野外从 `snapshot-field` 的 `field.json` 提取准备盘面，去除 `board.result`、单位顶层重复的 `effects` 和我方 `action`、`burst`，保留 `rules.effects`、敌方预约和双方队列。核对局部编号、格号、SP 与样本来源版本。
+2. 教材从完整首回合记录用 [`export`](../../../docs/development.md#教材配置与求解) 导出。野外从 `snapshot-field` 的 `field.json` 提取准备盘面，去除 `board.result`、单位顶层重复的 `effects` 和我方 `action`、`burst`，保留 `rules.effects`、敌方预约和双方队列。续算样本保留实际回合号 `turn`、技能记录和持续效果的局部来源编号。核对局部编号、格号、SP 与样本来源版本。
 3. 仅保留复现所需的战斗数据。原始 JSONL、请求和响应、操作方案、截图及验证报告留在本地 `artifacts/agent/`。检查样本中没有账号标识、角色实例标识、本机路径或求解结果。
 4. 在[测试项目](../Bd2Vacuum.Tests.csproj)核对嵌入资源路径和逻辑名。第 11 组按文件名匹配，其他组须另配资源和读取入口。野外文件逐个登记，`Opening.json` 对应 `Battle.Field.json`，其余文件使用 `Battle.<场景名>.json`。
 5. 在对应测试里写出能发现回归的断言，更新本页索引，运行离线测试。客户端升级后，按[适配流程](../../../docs/probe-adaptation.md)核对配置含义和游戏程序集版本，保留能说明版本差异的用例。
 
 ## 独立验证
+
+[分项核对](../../../docs/development.md#分项核对)中的独立效果用例由战斗表生成，不作为关卡样本。采集带固定选敌、场地或死亡区域的战斗时，保留施放前后的准备快照、格号和剩余回合。涉及冷却缩减时一并保留按服装记录的技能使用回合和缩减值。
 
 本页所有样本均用于回归，包括教材第 5 关。评估泛化能力时，选取未用于规则开发或搜索调参的战斗，先固定代码版本、搜索参数和输入，记录求解结果，再核对实机表现。一次评估中应分别统计找到方案、离线重放获胜和实机通关。根据结果修正规则或参数后，将该战斗转入回归集。

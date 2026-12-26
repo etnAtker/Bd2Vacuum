@@ -9,6 +9,7 @@ public static class OpeningSearch
         bool reorder = true, int[]? blocked = null)
     {
         var initial = BattleSequence.Initial(battle);
+        if (initial.DeathCells.Length > 0) blocked = (blocked ?? []).Union(initial.DeathCells.Select(z => z.Cell)).ToArray();
         var enemies = battle.Enemies.Select(u => u.Id).ToHashSet();
         var team = battle.Allies;
         int columns = battle.Rules.Width, tested = 0;

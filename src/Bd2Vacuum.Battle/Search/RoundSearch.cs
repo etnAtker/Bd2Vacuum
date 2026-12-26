@@ -6,22 +6,23 @@ internal static class RoundSearch
     private sealed record Node(Board State, Placement[][] Path, long EnemyHp, long AllyHp);
 
     // 六轮允许首轮使用的九回合冷却技能再次出手。
-    internal static Solution? Solve(Encounter battle, int width, bool quickFirst, int maxRounds = 6,
-        CancellationToken token = default, bool quickOnly = false)
+    internal static Solution? Solve(Encounter battle, SearchProfile profile, bool quickFirst, int maxRounds = 6,
+        CancellationToken token = default, bool quickOnly = false, Func<Placement[], bool>? tried = null, Func<bool>? stop = null)
     {
-        bool lethal = battle.Opposing.Any(s => s.InstantDeath || s.Alternatives.Any(a => a.InstantDeath));
+        int width = profile.Width;
+        bool lethal = profile.Lethal;
         int openings = 0, followups = 0;
         if (quickFirst && !lethal && battle.Pets.Length == 0 && battle.Allies.Count(u => u.Hp > 0) >= 4)
         {
-            var quick = Search(battle, width, maxRounds, token, lethal, true, ref openings, ref followups);
+            var quick = Search(battle, width, maxRounds, token, lethal, true, ref openings, ref followups, tried, stop);
             if (quick != null) return quick;
         }
         if (quickOnly) return null;
-        return Search(battle, width, maxRounds, token, lethal, false, ref openings, ref followups);
+        return Search(battle, width, maxRounds, token, lethal, false, ref openings, ref followups, tried, stop);
     }
 
     private static Solution? Search(Encounter battle, int width, int maxRounds, CancellationToken token,
-        bool lethal, bool quick, ref int openings, ref int followups)
+        bool lethal, bool quick, ref int openings, ref int followups, Func<Placement[], bool>? tried, Func<bool>? stop)
     {
         var allies = battle.Allies.Select(u => u.Id).ToHashSet();
         int living = battle.Allies.Count(u => u.Hp > 0);
@@ -34,6 +35,7 @@ internal static class RoundSearch
             .Where(m => m.Kind == ModifierKind.Dot).Select(m => m.Effect.Id).ToHashSet();
         bool selfDestruct = battle.Opposing.Any(s => s.SelfDestruct || s.Alternatives.Any(a => a.SelfDestruct));
         bool counter = battle.Friendly.SelectMany(s => s.Self).Any(m => m.Kind == ModifierKind.Wounded && m.Effect.Rate > 0);
+        bool columnsOnly = lethal && ColumnsOnly(battle);
         var formations = new Dictionary<(int, bool), Placement[][]>();
         var frontier = new List<Node> { new(BattleSequence.Initial(battle), [], 0, 0) };
         for (int round = 1; round <= maxRounds && frontier.Count > 0; round++)
@@ -47,8 +49,9 @@ internal static class RoundSearch
             {
                 token.ThrowIfCancellationRequested();
                 var team = battle.Team(node.State);
+                bool share = columnsOnly && node.State.Buffs.Length == 0;
                 bool rows = !lethal && battle.Pets.Length != 0 && round <= 2 && team.Length <= 3;
-                var blocked = node.State.Units.Where(u => Ally(u, node.State) && u.Hp == 0).Select(u => u.Cell).ToArray();
+                var blocked = SearchProfile.Blocked(battle, node.State).ToArray();
                 // 减员后同样的人数可能对应不同的队员和空位，不能复用完整阵容的排法。
                 IEnumerable<Placement[]> orders;
                 if (quick && round == 1)
@@ -73,6 +76,7 @@ internal static class RoundSearch
                     foreach (var choice in choices)
                     {
                         token.ThrowIfCancellationRequested();
+                        if (stop?.Invoke() == true) return null;
                         var order = formation.Select(p => choice[p.Actor] with { Cell = p.Cell }).ToArray();
                         // 嘲讽角色独占后排，避免横向和向后攻击波及队友。
                         if (guard != null && team.Any(u => u.Id == guard.Actor))
@@ -82,37 +86,48 @@ internal static class RoundSearch
                             if (blocked.Contains(back) || order.Any(m => m.Actor != guard.Actor && m.Cell == back)) continue;
                             order[i] = order[i] with { Cell = back };
                         }
-                        if (round == 1) openings++;
-                        else followups++;
-                        Turn attack;
-                        try { attack = BattleSequence.Advance(battle, node.State, turn, order, trace: false); }
-                        catch (CollisionException) { continue; }
-                        if (attack.Won)
+                        // 只在行动完全不读取我方行号时共享结算。光环等位置相关技能按新站位从头推演。
+                        Turn? shared = null;
+                        for (int i = 0; i < (lethal ? order.Length : 1); i++)
                         {
-                            if (!battle.AllowDeaths && LostAlly(attack.Final)) continue;
-                            if (round == 1 && randomCrit && dots.Count == 0 && !OpeningSearch.StableVictory(battle, order)) continue;
-                            return new Solution([.. node.Path, order], openings, followups);
-                        }
-                        long hp = attack.Final.Units.Where(u => u.OnDestroyed == null && !u.Spawned && !Ally(u, attack.Final)).Sum(u => u.Hp);
-                        var best = battle.Pets.Length != 0 && attack.Final.Summons.Any(p => battle.PetFor(p.Skill.Actor) == null)
-                            ? repeated : regular;
-                        bool pendingDamage = selfDestruct || counter || dots.Count > 0 && attack.Final.Buffs.Any(b => dots.Contains(b.Effect.Id));
-                        if (!pendingDamage)
-                        {
-                            if (round == maxRounds) continue;
-                            if (best.Count >= width)
+                            var moves = i == 0 ? order : SwapFront(order, battle.Rules.Width, i);
+                            if (moves == null) continue;
+                            if (round == 1 && tried?.Invoke(moves) == true) continue;
+                            if (round == 1) openings++;
+                            else followups++;
+                            Turn attack;
+                            if (shared != null) attack = shared;
+                            else
                             {
-                                long health = lethal ? attack.Final.Units.Where(u => Ally(u, attack.Final)).Sum(u => u.Hp) : 0;
-                                if (Score(hp, health) > Score(best[^1].EnemyHp, best[^1].AllyHp)) continue;
+                                try { attack = BattleSequence.Advance(battle, node.State, turn, moves, trace: false); }
+                                catch (CollisionException) { continue; }
+                                if (i == 0 && share && AllPresent(team, attack.Final)) shared = attack;
                             }
-                        }
-                        foreach (var (moves, board) in FrontRows(order, attack.Final, battle.Rules.Width, lethal))
-                        {
+                            if (attack.Won)
+                            {
+                                if (!battle.AllowDeaths && LostAlly(attack.Final)) continue;
+                                if (round == 1 && randomCrit && dots.Count == 0 && !OpeningSearch.StableVictory(battle, moves)) continue;
+                                return new Solution([.. node.Path, moves], openings, followups);
+                            }
+                            long hp = Health(attack.Final, false);
+                            var best = battle.Pets.Length != 0 && attack.Final.Summons.Any(p => battle.PetFor(p.Skill.Actor) == null)
+                                ? repeated : regular;
+                            bool pendingDamage = selfDestruct || counter || dots.Count > 0 && attack.Final.Buffs.Any(b => dots.Contains(b.Effect.Id));
+                            if (!pendingDamage)
+                            {
+                                if (round == maxRounds) continue;
+                                if (best.Count >= width)
+                                {
+                                    long health = lethal ? Health(attack.Final, true) : 0;
+                                    if (Score(hp, health) > Score(best[^1].EnemyHp, best[^1].AllyHp)) continue;
+                                }
+                            }
+                            var board = i > 0 && shared != null ? Reposition(shared.Final, moves) : attack.Final;
                             var response = BattleSequence.Advance(battle, board, turn + 1, null, trace: false);
                             if (response.Won && (battle.AllowDeaths || !LostAlly(response.Final))) return new Solution([.. node.Path, moves], openings, followups);
                             if (response.Won || round == maxRounds) continue;
                             var after = response.Final;
-                            long remaining = pendingDamage ? after.Units.Where(u => u.OnDestroyed == null && !u.Spawned && !Ally(u, after)).Sum(u => u.Hp) : hp;
+                            long remaining = pendingDamage ? Health(after, false) : hp;
                             Keep(best, node, moves, after, remaining);
                         }
                     }
@@ -127,13 +142,26 @@ internal static class RoundSearch
 
         bool LostAlly(Board board) => board.Units.Count(u => u.Hp > 0 && allies.Contains(u.Id)) < living;
 
+        long Health(Board board, bool friendly)
+        {
+            long hp = 0;
+            foreach (var unit in board.Units)
+                if (friendly ? Ally(unit, board) : unit.OnDestroyed == null && !unit.Spawned && !Ally(unit, board))
+                    hp += unit.Hp;
+            return hp;
+        }
+
         void Keep(List<Node> best, Node node, Placement[] order, Board after, long hp)
         {
-            var team = after.Units.Where(u => Ally(u, after)).ToArray();
-            // 续算时已经阵亡的队员仍占格，只检查本次求解后新增的减员。
-            int survivors = team.Count(u => u.Hp > 0 && allies.Contains(u.Id));
+            int survivors = 0;
+            long health = 0;
+            foreach (var u in after.Units)
+            {
+                if (Ally(u, after)) health += u.Hp;
+                if (u.Hp > 0 && allies.Contains(u.Id)) survivors++;
+            }
             if (battle.AllowDeaths ? survivors == 0 : survivors < living) return;
-            long health = team.Sum(u => u.Hp);
+
             int same = best.FindIndex(b => Equivalent(b, hp, after));
             if (same >= 0)
             {
@@ -152,10 +180,32 @@ internal static class RoundSearch
             if (best.Count > width) best.RemoveAt(width);
         }
 
+        // 同一节点会和队列中的多个盘面比较，直接按原顺序遍历，避免逐次创建筛选序列。
+        bool SameSide(Board left, Board right, bool friendly, bool exact = false)
+        {
+            Fighter? Next(Board board, ref int index)
+            {
+                while (index < board.Units.Length)
+                {
+                    var u = board.Units[index++];
+                    if (friendly ? u.Hp > 0 && Ally(u, board) : u.OnDestroyed == null && !Ally(u, board)) return u;
+                }
+                return null;
+            }
+            int i = 0, j = 0;
+            while (true)
+            {
+                var a = Next(left, ref i);
+                var b = Next(right, ref j);
+                if (a == null || b == null) return a == b;
+                if (a.Id != b.Id || exact && a != b) return false;
+                if (!friendly && (a.Cell != b.Cell || (a.Hp > 0) != (b.Hp > 0))) return false;
+            }
+        }
+
         bool Equivalent(Node node, long hp, Board next)
         {
-            if ((lethal || battle.Pets.Length != 0) && !node.State.Units.Where(u => Ally(u, node.State) && u.Hp > 0).Select(u => u.Id)
-                .SequenceEqual(next.Units.Where(u => Ally(u, next) && u.Hp > 0).Select(u => u.Id))) return false;
+            if ((lethal || battle.Pets.Length != 0) && !SameSide(node.State, next, true)) return false;
             // 为后续范围技能保留不同的击退结果，避免同一阵型的伤害差异占满候选。
             if (battle.Pets.Length != 0 || guard != null)
             {
@@ -166,38 +216,70 @@ internal static class RoundSearch
                     if (node.State.SkillTurns.ContainsKey(key) != next.SkillTurns.ContainsKey(key)) return false;
                 }
                 else if (node.State.BlueSp != next.BlueSp) return false;
-                return node.State.Units.Where(u => u.OnDestroyed == null && !Ally(u, node.State))
-                    .Select(u => (u.Id, u.Cell, u.Hp > 0)).SequenceEqual(next.Units.Where(u => u.OnDestroyed == null && !Ally(u, next))
-                        .Select(u => (u.Id, u.Cell, u.Hp > 0)));
+                return SameSide(node.State, next, false);
             }
-            return node.EnemyHp == hp && node.State.Units.Where(u => u.OnDestroyed == null && !Ally(u, node.State))
-                .SequenceEqual(next.Units.Where(u => u.OnDestroyed == null && !Ally(u, next)));
+            return node.EnemyHp == hp && SameSide(node.State, next, false, exact: true);
         }
     }
 
-    // 同列互换不改变我方选敌、出手顺序和召唤空格。只在敌方响应前展开前排人选。
-    private static IEnumerable<(Placement[], Board)> FrontRows(Placement[] order, Board board, int width, bool lethal)
+    internal static bool ColumnsOnly(Encounter battle)
     {
-        yield return (order, board);
-        if (!lethal) yield break;
-        for (int i = 1; i < order.Length; i++)
+        if (battle.Enemies.Any(u => u.OnDestroyed != null)) return false;
+        var roots = battle.Friendly.Concat(battle.Pets.Concat(battle.InitialSummons).Select(p => p.Skill));
+        foreach (var root in roots)
+            foreach (var skill in EffectIndex.Variants(root))
+            {
+                if (skill.Basic is { Team.Length: > 0 } or { Self.Length: > 0 } or { Hostile.Length: > 0 }) return false;
+                if (skill.Team.Length > 0 || skill.Self.Length > 0 || skill.Trigger != null ||
+                    skill.DeathZoneTurns.HasValue || skill.Spawns.Length != 0) return false;
+                foreach (var m in EffectIndex.Modifiers(skill))
+                    if (m.Kind is not (ModifierKind.Stat or ModifierKind.Dispel or ModifierKind.Vulnerable)) return false;
+            }
+        return true;
+    }
+
+    // 退场会改变后续召唤的空格，即使同一轮又补入新单位也不能共享。
+    private static bool AllPresent(Fighter[] team, Board board)
+    {
+        foreach (var u in team)
         {
-            var back = order[i];
-            int front = Array.FindIndex(order, m => m.Cell % width == back.Cell % width);
-            if (front == i) continue;
-            var first = order[front];
-            var variant = order.ToArray();
-            variant[front] = first with { Cell = back.Cell };
-            variant[i] = back with { Cell = first.Cell };
-            var units = board.Units.Select(u => u.Id == first.Actor ? u with { Cell = back.Cell } :
-                u.Id == back.Actor ? u with { Cell = first.Cell } : u).ToArray();
-            yield return (variant, board with { Units = units });
+            bool present = false;
+            foreach (var current in board.Units)
+                if (u.Id == current.Id) { present = true; break; }
+            if (!present) return false;
         }
+        return true;
+    }
+
+    private static Board Reposition(Board board, Placement[] moves)
+    {
+        var units = (Fighter[])board.Units.Clone();
+        for (int i = 0; i < units.Length; i++)
+            foreach (var move in moves)
+                if (units[i].Id == move.Actor && units[i].Cell != move.Cell)
+                    units[i] = units[i] with { Cell = move.Cell };
+        return board with { Units = units };
+    }
+
+    internal static Placement[]? SwapFront(Placement[] order, int width, int index)
+    {
+        var back = order[index];
+        for (int i = 0; i < index; i++)
+        {
+            var first = order[i];
+            if (first.Cell % width != back.Cell % width) continue;
+            var variant = order.ToArray();
+            variant[i] = first with { Cell = back.Cell };
+            variant[index] = back with { Cell = first.Cell };
+            return variant;
+        }
+        return null;
     }
 
     // 可保留 SP 等待后续回合。按爆发等级从低到高尝试每个可支付的技能。
     private static IEnumerable<Dictionary<int, Placement>> AllActions(Encounter battle, Fighter[] team, Board board, int turn)
     {
+        var options = team.Select(u => new ActionChoices(battle, board, u.Id, turn)).ToArray();
         var moves = new Dictionary<int, Placement>();
         return Walk(0, board.BlueSp);
 
@@ -209,15 +291,14 @@ internal static class RoundSearch
                 yield break;
             }
             int id = team[index].Id;
-            var skill = battle.SkillFor(id, board);
-            if (BattleSequence.Available(board, skill, turn))
-                for (int level = 0; level <= skill.Bursts.Length; level++)
-                {
-                    int cost = BattleSequence.Cost(battle, board, skill, level);
-                    if (cost > sp) continue;
-                    moves[id] = new Placement(id, -1, true, level);
-                    foreach (var plan in Walk(index + 1, sp - cost)) yield return plan;
-                }
+            var choice = options[index];
+            for (int level = 0; level < choice.Count; level++)
+            {
+                int cost = choice.Cost(level);
+                if (cost > sp) continue;
+                moves[id] = new Placement(id, -1, true, level);
+                foreach (var plan in Walk(index + 1, sp - cost)) yield return plan;
+            }
             moves[id] = new Placement(id, -1, Normal: true);
             foreach (var plan in Walk(index + 1, sp)) yield return plan;
             moves[id] = new Placement(id, -1);
@@ -230,19 +311,20 @@ internal static class RoundSearch
         bool skipPush)
     {
         // 召唤可以等到空格或 SP 充足时再用，历史记录只影响冷却。
-        var available = team.Select(u => battle.SkillFor(u.Id, board)).Where(s =>
+        var options = team.ToDictionary(u => u.Id, u => new ActionChoices(battle, board, u.Id, turn));
+        var available = options.Values.Select(c => c.Skill).Where(s =>
             (battle.Summoner(s.Actor) || s.Damage != null || s.StatusAttack || s.Team.Length > 0 || s.Self.Length > 0) &&
-            BattleSequence.Available(board, s, turn)).ToArray();
+            options[s.Actor].Count > 0).ToArray();
         for (int mask = 0; mask < 1 << available.Length; mask++)
         {
             var casts = available.Where((s, i) => (mask & (1 << i)) != 0).ToArray();
             if (battle.Pets.Length == 1 && battle.InitialPets.Length == 0 && battle.Friendly.Any(s => s.Damage != null) &&
                 casts.Any(s => s.SelfDestruct) &&
                 !casts.Any(s => s.Damage != null && !s.SelfDestruct)) continue;
-            int left = board.BlueSp - casts.Sum(s => BattleSequence.Cost(battle, board, s, 0));
+            int left = board.BlueSp - casts.Sum(s => options[s.Actor].BaseCost);
             if (left < 0 || available.Except(casts).Any(s => !s.SelfDestruct &&
                 (s.Damage != null || battle.Summoner(s.Actor) && !board.SkillTurns.ContainsKey((s.Actor, s.Costume))) &&
-                BattleSequence.Cost(battle, board, s, 0) <= left)) continue;
+                options[s.Actor].BaseCost <= left)) continue;
             var moves = team.ToDictionary(u => u.Id, u =>
             {
                 bool cast = casts.Any(s => s.Actor == u.Id);

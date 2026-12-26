@@ -10,8 +10,7 @@
     <DefineConstants Condition="'$(BattleProbeDirectory)' != ''">$(DefineConstants);BATTLE_PROBE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Bd2Vacuum.Battle/*.cs" Link="Battle/%(Filename)%(Extension)" />
-    <Compile Include="../../tools/Bd2Vacuum.Replay/Scenario.cs;../../tools/Bd2Vacuum.Replay/OpeningReader.cs" Link="Replay/%(Filename)%(Extension)" />
+    <Compile Include="../Bd2Vacuum.Battle/**/*.cs" Exclude="../Bd2Vacuum.Battle/obj/**;../Bd2Vacuum.Battle/bin/**" Link="Battle/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="Resources/Tactics/*.json" LogicalName="Tactics.%(Filename).json" />
     <InternalsVisibleTo Include="Bd2Vacuum.Tests" />
     <Using Include="System" />

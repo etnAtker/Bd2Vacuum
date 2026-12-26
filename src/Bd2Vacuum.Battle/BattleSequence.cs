@@ -1,92 +1,10 @@
 namespace Bd2Vacuum.Battle;
 
-public enum ModifierKind { Taunt, Stat, Vulnerable, Dot, Barrier, Revival, NormalBoost, SpReduction, DotBoost, Chain, Focus, Shield, Silence, Heal, Wounded, Dispel, DeathTime, Dodge, DodgeIgnore, AvoidTarget, ChainBonus, DamageBoost, Pressure, Cooldown, Immunity, Immortal, Aura, ExtendDuration, SpRegen, ChainAdd, ChainKeeper, ReactiveDamage, StatusImmunity, Transformation }
-public sealed record Reservation(int Costume, int SpReqCount, int Cooldown)
-{
-    public double SkillUseRate { get; init; } = 1;
-    public bool RandomUse => SkillUseRate * 100 < 99;
-}
-public sealed record Summon(int Owner, int Character, int Element, Skill Skill, Move Push)
-{
-    public Summon ForActor(int id) => this with
-    {
-        Skill = Skill with { Actor = id, Basic = Skill.Basic == null ? null : Skill.Basic with { Actor = id },
-            Bursts = Skill.Bursts.Select(s => s with { Actor = id }).ToArray() },
-        Push = Push with { Actor = id }
-    };
-}
-public sealed record EnemySpawn(int Character, int Count, Fighter Unit, Skill Skill);
-public sealed record GroupTrigger(int Group, Modifier Bonus, int? Side = null);
-public sealed record SkillAura(int Range, int Radius, Modifier Child);
-public sealed record Displacement(int Direction, int Distance, double CrashRate);
-public sealed record Modifier(Effect Effect, ModifierKind Kind, int SubType, int[] Groups, int CountType,
-    int StackGain, int MaxStacks, Modifier? OnRevive)
-{
-    public bool BeforeHit { get; init; }
-    public SkillAura? Aura { get; init; }
-    public double HealthCost { get; init; }
-    public int RequiredEffect { get; init; }
-    public int RequiredStacks { get; init; }
-    public int BuffMinimum { get; init; }
-    public int DebuffMinimum { get; init; }
-    public int ChainMinimum { get; init; }
-    public bool UnlessGroups { get; init; }
-    public int[] WhenGroups { get; init; } = [];
-    public bool? MainTarget { get; init; }
-    public bool? TargetMagic { get; init; }
-    public int? TargetElement { get; init; }
-    public Modifier? Replacement { get; init; }
-    public bool AroundOwner { get; init; }
-    public bool NextActor { get; init; }
-    public int SpOnHit { get; init; }
-    public Modifier? OnHit { get; init; }
-    public int WoundedTarget { get; init; }
-    public bool UseAttackerStat { get; init; }
-    public double MagicRate { get; init; }
-    public int? BuffType { get; init; }
-    public int? Maker { get; init; }
-    public int ExcludedGroup { get; init; }
-}
-public sealed record Skill(int Actor, int Costume, int Cost, bool Magic, bool Skip, int Range, int Radius, int Repeats,
-    Effect? Damage, Effect? Alternate, int Multiple, int[] RequiredGroups,
-    Modifier[] Self, Modifier[] Team, Modifier[] Hostile, int Cooldown, int CooldownChange, int TargetCooldownChange,
-    Skill[] Bursts)
-{
-    public int ChainMinimum { get; init; }
-    public int ChainMaximum { get; init; }
-    public int DebuffMinimum { get; init; }
-    public int[] TargetAttackTypes { get; init; } = [];
-    public int[] TargetElements { get; init; } = [];
-    public double RatePerTarget { get; init; }
-    public double AlternateRatePerTarget { get; init; }
-    public Displacement? Knockback { get; init; }
-    public double RatePerSp { get; init; }
-    public double RatePerRemainingSp { get; init; }
-    public GroupTrigger? Trigger { get; init; }
-    public int? InitialAction { get; init; }
-    public Reservation[] Reservations { get; init; } = [];
-    public Skill[] Alternatives { get; init; } = [];
-    public EnemySpawn[] Spawns { get; init; } = [];
-    public Skill? Basic { get; init; }
-    public bool TrueDamage { get; init; }
-    public double? VampireHealRate { get; init; }
-    public bool InstantDeath { get; init; }
-    public bool AlternateTrueDamage { get; init; }
-    public bool? MainTarget { get; init; }
-    public bool AlternateDeath { get; init; }
-    public int TargetSpGain { get; init; }
-    public bool StatusAttack { get; init; }
-    public bool SelfDestruct { get; init; }
-    public int SpGain { get; init; }
-    public int GainPerHit { get; init; }
-    public int DrainPerHit { get; init; }
-    public Skill AtLevel(int level) => level == 0 ? this : level > 0 && level <= Bursts.Length
-        ? Bursts[level - 1] : throw new NotSupportedException($"技能 {Costume} 没有爆发等级 {level}");
-}
 public sealed record Encounter(Rules Rules, double MaxDefense, Fighter[] Allies, Fighter[] Enemies,
     int BlueSp, int RedSp, Move[] Pushes, Skill[] Friendly, Skill[] Opposing)
 {
-    public bool Incoming => Opposing.Any(s => s.Damage != null || s.InstantDeath || s.StatusAttack || s.Spawns.Length > 0);
+    internal SearchMetrics? Metrics { get; init; }
+    public bool Incoming => Opposing.Any(s => s.Damage != null || s.DeathZoneTurns != null || s.InstantDeath || s.StatusAttack || s.Spawns.Length > 0);
     public Summon[] Pets { get; init; } = [];
     public Fighter[] InitialPets { get; init; } = [];
     public Summon? Pet => Pets.Length == 1 ? Pets[0] : null;
@@ -106,28 +24,54 @@ public sealed record Encounter(Rules Rules, double MaxDefense, Fighter[] Allies,
     internal bool AllowPushCollision { get; init; } = true;
     public bool AllowDeaths { get; init; } = true;
     internal Board? Prepared { get; init; }
+    public Modifier[] ExternalEffects { get; init; } = [];
+    public IReadOnlyDictionary<(int Actor, int Costume), int> InitialReductions { get; init; } = Board.NoTurns;
     public int FirstTurn { get; init; } = 1;
     public IReadOnlyDictionary<(int Actor, int Costume), int> InitialSkillTurns { get; init; }
-        = new Dictionary<(int, int), int>();
+        = Board.NoTurns;
     internal Skill SkillFor(int id, Board? board = null) => FindSkill(id, board?.Summons ?? InitialSummons);
-    internal Skill FindSkill(int id, Summon[] instances) => FindPet(id, instances)?.Skill ?? Friendly.Single(s => s.Actor == id);
-    internal Fighter[] Team(Board board, bool livingOnly = true) => board.Units.Where(u => (!livingOnly || u.Hp > 0) &&
-        (PetFor(u.Id, board) != null || Allies.Any(a => a.Id == u.Id))).ToArray();
+    internal Skill FindSkill(int id, Summon[] instances)
+    {
+        if (FindPet(id, instances) is { } pet) return pet.Skill;
+        foreach (var s in Friendly)
+            if (s.Actor == id) return s;
+        throw new InvalidOperationException($"缺少角色 {id} 的技能");
+    }
+
+    internal bool IsAlly(int id)
+    {
+        foreach (var a in Allies) if (a.Id == id) return true;
+        return false;
+    }
+
+    internal Fighter[] Team(Board board, bool livingOnly = true)
+    {
+        var team = new Fighter[Allies.Length + board.Summons.Length + Pets.Length];
+        int count = 0;
+        foreach (var unit in board.Units)
+            if ((!livingOnly || unit.Hp > 0) && (IsAlly(unit.Id) || PetFor(unit.Id, board) != null))
+                team[count++] = unit;
+        if (count != team.Length) Array.Resize(ref team, count);
+        return team;
+    }
+
+    internal TurnBuffers? Buffers { get; init; }
 }
 public sealed record Turn(Step[] Steps, Hit[] Hits, Board Final, bool Won)
 {
     public IReadOnlyDictionary<int, int>? RedReservations { get; init; }
-    public IReadOnlyDictionary<int, int> RedActions { get; init; } = new Dictionary<int, int>();
+    public IReadOnlyDictionary<int, int> RedActions => Final.RedActions;
 }
 
 public static class BattleSequence
 {
     public static Board Initial(Encounter battle) =>
         battle.Prepared ?? new(battle.Allies.Concat(battle.Enemies).Concat(battle.InitialPets).ToArray(), [], battle.BlueSp, battle.RedSp)
-            { SkillTurns = battle.InitialSkillTurns, Summons = battle.InitialSummons };
+            { DeathCells = battle.Rules.DeathCells, CooldownReductions = battle.InitialReductions,
+                SkillTurns = battle.InitialSkillTurns, Summons = battle.InitialSummons };
 
-    public static Encounter Resume(Encounter battle, IEnumerable<Buff> active) =>
-        battle with { Prepared = new SkillTurn(battle, Initial(battle), null, battle.FirstTurn, false, null).Restore(active) };
+    public static Encounter Resume(Encounter battle, IEnumerable<Buff> active, Board? initial = null) =>
+        battle with { Prepared = new SkillTurn(battle, initial ?? Initial(battle), null, battle.FirstTurn, false, null).Restore(active) };
 
     // 从准备盘面重放，不复用搜索缓存。持续伤害可以在最后一轮敌方响应时结束战斗。
     public static Board VerifyVictory(Encounter battle, Placement[][] orders, int? criticalSeed = null)
@@ -156,6 +100,7 @@ public static class BattleSequence
     internal static Turn Advance(Encounter battle, Board previous, int number, Placement[]? order, bool trace,
         int actionLimit = int.MaxValue, Random? critical = null)
     {
+        if (order != null && battle.Metrics != null) battle.Metrics.Expansions++;
         if (number < 1 || (number % 2 == 1) != (order != null)) throw new ArgumentException("回合与行动方不一致");
         // 先把上回合已落地的召唤物接到队尾。当前行动中新生成的单位下轮才预约。
         if (previous.Spawns.Length != 0 || battle.Enemies.Any(u => u.Spawned))
@@ -180,16 +125,25 @@ public static class BattleSequence
             }
             return m.Normal ? Basic(s) : s with { Costume = -1, Cost = 0 };
         }
-        Skill Red(Skill s)
+        Skill Red(Skill s, Fighter actor)
         {
             int action = previous.RedActions[s.Actor];
-            if (action == 0) return Basic(s);
-            return action == s.Costume ? s : s.Alternatives.SingleOrDefault(a => a.Costume == action)
-                ?? throw new NotSupportedException($"缺少备用服装 {action} 的技能");
+            return action == 0 ? Basic(s.ForCostume(actor.ActiveCostume)) : s.ForCostume(action);
         }
-        var skills = order != null ? order.Take(actionLimit).Select(Blue) :
-            battle.Opposing.Where(s => previous.Units.Any(u => u.Id == s.Actor && u.Hp > 0)).Select(Red);
-        return new SkillTurn(battle, previous, order, number, trace, critical).Resolve(skills.ToArray());
+        var skills = new Skill[order == null ? battle.Opposing.Length : Math.Min(order.Length, actionLimit)];
+        if (order != null)
+        {
+            for (int i = 0; i < skills.Length; i++) skills[i] = Blue(order[i]);
+        }
+        else
+        {
+            int count = 0;
+            foreach (var s in battle.Opposing)
+                foreach (var u in previous.Units)
+                    if (u.Id == s.Actor && u.Hp > 0) { skills[count++] = Red(s, u); break; }
+            if (count != skills.Length) Array.Resize(ref skills, count);
+        }
+        return new SkillTurn(battle, previous, order, number, trace, critical).Resolve(skills);
     }
 
     public static Turn Open(Encounter battle, Placement[] order) => Advance(battle, Initial(battle), battle.FirstTurn, order);
@@ -213,12 +167,20 @@ public static class BattleSequence
         return cost - skill.Cost + Math.Max(0, skill.Cost + Math.Clamp(change, min, max));
     }
 
+    internal static int Reduction(Board board, int actor, int costume)
+    {
+        int current = 0;
+        foreach (var b in board.Buffs)
+            if (b.Target == actor && b.Definition?.Kind == ModifierKind.MaxCooldownReduction) current += (int)b.TotalRate;
+        return board.CooldownReductions.TryGetValue((actor, costume), out int saved) ? Math.Max(saved, current) : current;
+    }
+
     public static Reservation? Reserve(Skill skill, int sp, IReadOnlyDictionary<(int Actor, int Costume), int> turns,
-        int turn, int? observed = null, Random? random = null)
+        int turn, int? observed = null, Random? random = null, Board? board = null)
     {
         foreach (var r in skill.Reservations)
         {
-            if (r.SpReqCount > sp || turns.TryGetValue((skill.Actor, r.Costume), out int used) && used + r.Cooldown > turn)
+            if (r.SpReqCount > sp || turns.TryGetValue((skill.Actor, r.Costume), out int used) && used + r.Cooldown > turn + (board == null ? 0 : Reduction(board, skill.Actor, r.Costume)))
                 continue;
             // 客户端按服装顺序检查，使用率乘 100 后与 0..99 的整数做包含等号的比较。
             // 当前准备回合已有结果，只有概率预约可以跳过可用的前序技能。
@@ -234,7 +196,12 @@ public static class BattleSequence
         skill.Self.Length > 0 && skill.Self.Any(m => m.Kind == ModifierKind.Transformation &&
             board.Buffs.Any(b => b.Target == skill.Actor && b.Effect.Id == m.Effect.Id));
 
-    internal static bool Available(Board board, Skill skill, int turn) =>
-        (Transformed(board, skill) || !board.SkillTurns.TryGetValue((skill.Actor, skill.Costume), out int used) || used + skill.Cooldown <= turn) &&
-        !board.Buffs.Any(b => b.Target == skill.Actor && b.Silence);
+    internal static bool Available(Board board, Skill skill, int turn)
+    {
+        if (!Transformed(board, skill) && board.SkillTurns.TryGetValue((skill.Actor, skill.Costume), out int used) &&
+            used + skill.Cooldown > turn + Reduction(board, skill.Actor, skill.Costume)) return false;
+        foreach (var buff in board.Buffs)
+            if (buff.Target == skill.Actor && (buff.Silence || buff.Stunned)) return false;
+        return true;
+    }
 }

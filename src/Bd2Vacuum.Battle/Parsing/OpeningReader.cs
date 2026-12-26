@@ -1,7 +1,6 @@
-using Bd2Vacuum.Battle;
 using Newtonsoft.Json.Linq;
 
-namespace Bd2Vacuum.Replay;
+namespace Bd2Vacuum.Battle;
 
 internal static class OpeningReader
 {
@@ -26,8 +25,13 @@ internal static class OpeningReader
     {
         if (u["buffs"]!.Any() || u["skillTurns"]!.Any())
             throw new NotSupportedException("仅支持无初始效果和技能记录的开局");
+        return ReadFighter(u, cell ?? (int)u["cell"]!);
+    }
+
+    internal static Fighter ReadFighter(JToken u, int cell)
+    {
         var s = u["stats"]!;
-        return new Fighter((int)u["id"]!, cell ?? (int)u["cell"]!, (long)u["hp"]!, (long)u["maxHp"]!,
+        return new Fighter((int)u["id"]!, cell, (long)u["hp"]!, (long)u["maxHp"]!,
             (int)u["chain"]!, (int)u["rules"]!["element"]!, (double)s["CST_PHYSICALDAMAGE"]!,
             (double)s["CST_MAGICDAMAGE"]!, (double)s["CST_PHYSICALDEFENSE"]!, (double)s["CST_MAGICDEFENSE"]!,
             (double)s["CST_ELEMENT_DAMAGE"]!, (double)s["CST_ELEMENT_RESISTANCE"]!)
