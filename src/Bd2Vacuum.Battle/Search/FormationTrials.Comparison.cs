@@ -80,6 +80,7 @@ public static partial class FormationTrials
     private struct TrialSummary
     {
         internal int Seed, Length;
+        internal int? Failure;
         private int survivors, rounds;
         private long health;
 

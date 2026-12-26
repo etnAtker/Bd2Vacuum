@@ -12,6 +12,8 @@ public sealed record TrialResult(Solution Plan, int? CriticalSeed, int Wins, int
 // 在有限预算内同时改变站位、出手顺序和施法时机。先按不触发随机暴击搜索，再独立复测候选。
 public static partial class FormationTrials
 {
+    private const int SearchRounds = 6;
+    private const int RepairRounds = SearchRounds + 2;
     private const int RankingSamples = 48;
     private const int CheckSamples = 128;
     private sealed record Node(Board State, Placement[][] Path, double Score, Approach Opening = Approach.Attack);
@@ -33,10 +35,16 @@ public static partial class FormationTrials
         TrialResult? Evaluate(Solution? plan, bool explore)
         {
             if (plan != null && metrics != null) metrics.FirstWinMs ??= metrics.Clock.ElapsedMilliseconds;
+            bool refine = explore && battle.Pets.Length == 0 && (playerRandom || enemyRandom) && !TimeToFinish();
             if (plan != null && (!enemyRandom && (!playerRandom || plan.Orders.Length == 1 ||
                 Repeat(battle, plan.Orders, 16, 0, token, out _) == 16) || !dodge && plan.Orders.Length == 1 &&
                 BattleSequence.Advance(battle, BattleSequence.Initial(battle), battle.FirstTurn, plan.First, false).Won))
-                return new TrialResult(Compare(plan, false), null, 0, 0);
+            {
+                var selected = Compare(plan, false);
+                if (!refine || Repeat(battle, selected.Orders, CheckSamples, 1000, token, out _, CheckSamples) == CheckSamples)
+                    return new TrialResult(selected, null, 0, 0);
+                plan = selected;
+            }
             if (plan == null && !(explore && (playerRandom || enemyRandom))) return null;
             return Sample(battle, plan, explore, token, attempt * 16, TimeToFinish, tried, enemyRandom, candidate => Compare(candidate, true));
         }
@@ -53,13 +61,26 @@ public static partial class FormationTrials
             battle.Opposing.All(s => s.InitialAction > 0) && battle.Friendly.Sum(s => s.Cost) > battle.BlueSp &&
             FormationSearch.SolveShort(battle with { AllowPushCollision = false }, token, 5000, tried) is { } setup &&
             Evaluate(setup, false) is { } verified) return verified;
-        var direct = RoundSearch.Solve(battle with { AllowDeaths = lethal && battle.AllowDeaths },
-            profile, true, token: token, quickOnly: !lethal, tried: tried);
-        direct ??= Search(battle, 1200, false, attempt * 16, token).FirstOrDefault(s => tried?.Invoke(s.First) != true);
-        if (direct == null && !enemyRandom)
-            direct = Search(battle, 2400, false, attempt * 16 + 1, token).FirstOrDefault(s => tried?.Invoke(s.First) != true);
+        // 大队伍的即死战会枚举全部出手顺序和技能组合。先试一批布阵，给后续随机搜索留出时间。
+        bool probe = lethal && battle.Allies.Count(u => u.Hp > 0) >= 4;
+        Solution? Probe(int width, int index) =>
+            Search(battle, width, false, attempt * 16 + index, token, tried: tried).FirstOrDefault();
+        var direct = probe ? Probe(1200, 0) : null;
+        long deadline = clock.ElapsedMilliseconds + Math.Min(lethal ? 1500 : 800, milliseconds / 4);
+        bool interrupted = false;
+        bool EndOpening()
+        {
+            if (milliseconds <= 0 || clock.ElapsedMilliseconds < deadline) return false;
+            interrupted = true;
+            return true;
+        }
+        direct ??= RoundSearch.Solve(battle with { AllowDeaths = lethal && battle.AllowDeaths },
+            profile, true, token: token, quickOnly: !lethal, tried: tried, stop: EndOpening);
+        bool exhausted = lethal && direct == null && !interrupted;
+        if (direct == null && !probe) direct = Probe(1200, 0);
+        if (direct == null && !enemyRandom) direct = Probe(2400, 1);
         var result = Evaluate(direct, true);
-        if (result != null || lethal && attempt == 0) return result;
+        if (result != null || exhausted && attempt == 0) return result;
         return Evaluate(RoundSearch.Solve(battle, profile, false, token: token), false);
     }
 
@@ -119,6 +140,8 @@ public static partial class FormationTrials
             }
         }
         var selected = compare(best);
+        if (explore && !finish() && battle.Pets.Length == 0)
+            selected = Restart(battle, selected, token, offset, finish, tried);
         // 看板样本独立于初筛和两条路线的成对复测。
         const int reportSeed = 2000;
         int successes = Repeat(battle, selected.Orders, CheckSamples, reportSeed, token, out var preview);
@@ -165,7 +188,8 @@ public static partial class FormationTrials
     }
 
     private static IEnumerable<Solution> Search(Encounter battle, int budget, bool sampleCritical, int seed, CancellationToken token,
-        Func<bool>? stop = null, Strategy? strategy = null, Func<Placement[], bool>? tried = null)
+        Func<bool>? stop = null, Strategy? strategy = null, Func<Placement[], bool>? tried = null, int rotation = 0,
+        Node? prefix = null)
     {
         var random = new Random(seed);
         var allies = battle.Allies.Select(u => u.Id).ToHashSet();
@@ -193,9 +217,10 @@ public static partial class FormationTrials
                 used = used * 257 + (uint)board.SkillTurns.GetValueOrDefault((s.Actor, s.Costume));
             return (livingMask, used, board.BlueSp / 5);
         }
-        var frontier = new List<Node> { new(BattleSequence.Initial(battle), [], 0) };
+        var frontier = new List<Node> { prefix ?? new(initial, [], 0) };
         int openings = 0, followups = 0;
-        for (int round = 0; round < 6 && frontier.Count > 0; round++)
+        int horizon = prefix == null ? SearchRounds : RepairRounds;
+        for (int round = prefix?.Path.Length ?? 0; round < horizon && frontier.Count > 0; round++)
         {
             int turn = battle.FirstTurn + round * 2;
             var candidates = new Dictionary<((ulong Living, ulong Used, int Sp), Approach), Node>();
@@ -203,10 +228,19 @@ public static partial class FormationTrials
             {
                 var board = node.State;
                 var team = battle.Team(board);
+                if (rotation > 0 && team.Length > 1)
+                {
+                    Array.Sort(team, (a, b) => a.Id.CompareTo(b.Id));
+                    int pivot = rotation % team.Length;
+                    team = [.. team.Skip(pivot), .. team.Take(pivot)];
+                }
                 var cells = Enumerable.Range(0, battle.Rules.Cells).Except(SearchProfile.Blocked(battle, board)).ToArray();
                 if (cells.Length < team.Length) continue;
                 var choices = team.Select(u => new ActionChoices(battle, board, u.Id, turn)).ToArray();
                 var indices = Enumerable.Range(0, team.Length).ToArray();
+                // 同一盘面的小队会反复抽到相同行动。随机结算必须逐次消耗随机数，不能合并。
+                var seen = !sampleCritical && team.Length is 1 or 2
+                    ? new HashSet<(Placement, Placement?)>() : null;
                 for (int attempt = 0; attempt < budget / frontier.Count; attempt++)
                 {
                     token.ThrowIfCancellationRequested();
@@ -227,6 +261,7 @@ public static partial class FormationTrials
                         order[i] = new Placement(team[k].Id, cells[i], cast, cast ? level : 0, !cast && random.Next(100) < 80);
                     }
                     if (round == 0 && tried?.Invoke(order) == true) continue;
+                    if (seen != null && !seen.Add((order[0], order.Length == 2 ? order[1] : null))) continue;
                     if (round == 0) openings++;
                     else followups++;
                     Turn result;
@@ -244,7 +279,7 @@ public static partial class FormationTrials
                         if (round > 0) break;
                         continue;
                     }
-                    if (round == 5) continue;
+                    if (round + 1 == horizon) continue;
                     // 估计下一轮真正能出手的队员和敌方威胁，保留控场、等待冷却与蓄 SP 的路线。
                     double score = Math.Min(after.BlueSp, 10) * basic / 3;
                     foreach (var u in after.Units)
@@ -289,6 +324,7 @@ public static partial class FormationTrials
     {
         preview = default;
         int wins = 0;
+        var initial = BattleSequence.Initial(battle);
         var seeds = new Random(start);
         for (int i = 0; i < count; i++)
         {
@@ -297,31 +333,56 @@ public static partial class FormationTrials
             if (wins + count - i < minimumWins) break;
             int seed = seeds.Next();
             var random = new Random(seed);
-            var board = BattleSequence.Initial(battle);
+            var board = initial;
+            int before = wins;
             for (int step = 0; step < orders.Length; step++)
             {
-                int turn = battle.FirstTurn + step * 2;
-                var order = orders[step];
-                var team = battle.Team(board);
-                var blocked = SearchProfile.Blocked(battle, board).ToArray();
-                if (team.Length != order.Length ||
-                    order.Any(m => !team.Any(u => u.Id == m.Actor) || blocked.Contains(m.Cell))) break;
-                var casts = order.Where(m => m.Cast).Select(m => (Skill: battle.SkillFor(m.Actor, board), m.Burst)).ToArray();
-                if (casts.Any(s => !BattleSequence.Available(board, s.Skill, turn)) ||
-                    casts.Sum(s => BattleSequence.Cost(battle, board, s.Skill, s.Burst)) > board.BlueSp) break;
-                Turn result;
-                try { result = BattleSequence.Advance(battle, board, turn, order, false, critical: random); }
-                catch (CollisionException) { break; }
-                if (!result.Won) result = BattleSequence.Advance(battle, result.Final, turn + 1, null, false, critical: random);
+                var result = ReplayRound(battle, board, step, orders[step], random);
+                if (result == null) break;
                 board = result.Final;
-                if (!battle.AllowDeaths && battle.Allies.Any(a => a.Hp > 0 &&
-                    board.Units.Any(u => u.Id == a.Id && u.Hp == 0))) break;
                 if (!result.Won) continue;
                 wins++;
                 preview.Record(battle, board, seed, step + 1);
                 break;
             }
+            if (wins == before) preview.Failure ??= seed;
         }
         return wins;
+    }
+
+    private static Turn? ReplayRound(Encounter battle, Board board, int step, Placement[] order, Random random)
+    {
+        int turn = battle.FirstTurn + step * 2;
+        int living = 0, sp = board.BlueSp;
+        foreach (var unit in board.Units)
+        {
+            if (!battle.IsAlly(unit.Id) && battle.PetFor(unit.Id, board) == null) continue;
+            if (unit.Hp == 0)
+            {
+                foreach (var m in order) if (m.Cell == unit.Cell) return null;
+                continue;
+            }
+            living++;
+            int index = 0;
+            while (index < order.Length && order[index].Actor != unit.Id) index++;
+            if (index == order.Length) return null;
+            if (!order[index].Cast) continue;
+            var skill = battle.SkillFor(unit.Id, board);
+            if (!BattleSequence.Available(board, skill, turn)) return null;
+            sp -= BattleSequence.Cost(battle, board, skill, order[index].Burst);
+        }
+        if (living != order.Length || sp < 0) return null;
+        foreach (var zone in board.DeathCells)
+            foreach (var m in order) if (m.Cell == zone.Cell) return null;
+        Turn result;
+        try { result = BattleSequence.Advance(battle, board, turn, order, false, critical: random); }
+        catch (CollisionException) { return null; }
+        if (!result.Won) result = BattleSequence.Advance(battle, result.Final, turn + 1, null, false, critical: random);
+        if (!battle.AllowDeaths)
+            foreach (var u in result.Final.Units)
+                if (u.Hp == 0)
+                    foreach (var a in battle.Allies)
+                        if (u.Id == a.Id && a.Hp > 0) return null;
+        return result;
     }
 }

@@ -123,7 +123,7 @@ public static class BattleSequence
                 var cast = s.AtLevel(m.Burst);
                 return cost == cast.Cost ? cast : cast with { Cost = cost };
             }
-            return m.Normal ? Basic(s) : s with { Costume = -1, Cost = 0 };
+            return m.Normal ? Basic(s) : battle.Buffers?.Push(s) ?? s with { Costume = -1, Cost = 0 };
         }
         Skill Red(Skill s, Fighter actor)
         {
@@ -175,6 +175,23 @@ public static class BattleSequence
         return board.CooldownReductions.TryGetValue((actor, costume), out int saved) ? Math.Max(saved, current) : current;
     }
 
+    // 首回合按出手顺序共享 SP。不传随机源时，每个角色取首个可用预约。
+    internal static IEnumerable<Reservation?> OpeningReservations(Encounter battle, Random? random = null,
+        Func<Fighter, int>? observed = null)
+    {
+        var board = Initial(battle);
+        int sp = board.RedSp;
+        foreach (var skill in battle.Opposing)
+        {
+            var unit = board.Units.Single(u => u.Id == skill.Actor);
+            var action = unit.Hp == 0 || unit.OnDestroyed != null ||
+                board.Buffs.Any(b => b.Target == skill.Actor && (b.Silence || b.Stunned))
+                ? null : Reserve(skill, sp, board.SkillTurns, battle.FirstTurn, observed?.Invoke(unit), random, board);
+            sp -= action?.SpReqCount ?? 0;
+            yield return action;
+        }
+    }
+
     public static Reservation? Reserve(Skill skill, int sp, IReadOnlyDictionary<(int Actor, int Costume), int> turns,
         int turn, int? observed = null, Random? random = null, Board? board = null)
     {
@@ -192,9 +209,14 @@ public static class BattleSequence
     }
 
     // 变身外观编号不参与技能查询。只有原服装的同一变身效果可免 SP、冷却。
-    internal static bool Transformed(Board board, Skill skill) =>
-        skill.Self.Length > 0 && skill.Self.Any(m => m.Kind == ModifierKind.Transformation &&
-            board.Buffs.Any(b => b.Target == skill.Actor && b.Effect.Id == m.Effect.Id));
+    internal static bool Transformed(Board board, Skill skill)
+    {
+        foreach (var m in skill.Self)
+            if (m.Kind == ModifierKind.Transformation)
+                foreach (var b in board.Buffs)
+                    if (b.Target == skill.Actor && b.Effect.Id == m.Effect.Id) return true;
+        return false;
+    }
 
     internal static bool Available(Board board, Skill skill, int turn)
     {

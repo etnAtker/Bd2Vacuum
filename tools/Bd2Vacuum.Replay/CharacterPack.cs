@@ -28,6 +28,22 @@ internal sealed class CharacterPack
         groups = Rows("members").ToLookup(Group);
     }
 
+    // 只用于角色章节离线评测。保留抽样频数，重复的预约只求解一次。
+    internal static IEnumerable<(Encounter Battle, int Weight)> Openings(Encounter battle, int draws, int seed = 0)
+    {
+        var random = new Random(seed);
+        var groups = new Dictionary<string, (Encounter Battle, int Weight)>();
+        for (int i = 0; i < draws; i++)
+        {
+            var skills = BattleSequence.OpeningReservations(battle, random)
+                .Select((a, j) => battle.Opposing[j] with { InitialAction = a?.Costume ?? 0 }).ToArray();
+            string key = string.Join(",", skills.Select(s => s.InitialAction));
+            if (groups.TryGetValue(key, out var group)) groups[key] = (group.Battle, group.Weight + 1);
+            else groups.Add(key, (battle with { Opposing = skills }, 1));
+        }
+        return groups.Values;
+    }
+
     internal static int Export(string tables, string reference, int pack, string directory)
     {
         if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())

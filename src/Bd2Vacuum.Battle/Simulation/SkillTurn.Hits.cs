@@ -9,15 +9,28 @@ internal sealed partial class SkillTurn
         if (delta != 0) ChangeSp(!player, delta);
     }
 
+    // 技能本身带有无视闪避标记时，首段也必须命中，不能等命中后再检查目标的效果。
+    private static bool IgnoresDodge(Skill skill)
+    {
+        if (skill.SelfDestruct) return true;
+        static bool Marked(Modifier[] effects)
+        {
+            foreach (var m in effects) if (m.Kind == ModifierKind.DodgeIgnore) return true;
+            return false;
+        }
+        return Marked(skill.Hostile) || Marked(skill.Team) || Marked(skill.Self);
+    }
+
     private void ResolveStatuses(Skill skill, int[] ids, int mainTarget)
     {
+        bool ignoreDodge = IgnoresDodge(skill);
         bool chain = player || skill.Hostile.Any(m => m.Kind == ModifierKind.Dot);
         for (int repeat = 0; repeat < (chain ? skill.Repeats : 1); repeat++)
         {
             if (!units.TryGetValue(skill.Actor, out var caster) || caster.Hp == 0) break;
             foreach (int id in ids)
             {
-                if (id == 0 || !units.TryGetValue(id, out var victim) || victim.Hp == 0 || Evaded(id)) continue;
+                if (id == 0 || !units.TryGetValue(id, out var victim) || victim.Hp == 0 || !ignoreDodge && Evaded(id)) continue;
                 HitSp(skill);
                 ApplyHostile(skill, id, repeat, beforeHit: true, mainTarget);
                 ApplyHostile(skill, id, repeat, beforeHit: false, mainTarget);
@@ -42,6 +55,7 @@ internal sealed partial class SkillTurn
 
     private void ResolveHits(Skill skill, int[] ids, int mainTarget, int count, int remaining)
     {
+        bool ignoreDodge = IgnoresDodge(skill);
         for (int repeat = 0; repeat < skill.Repeats && units.TryGetValue(skill.Actor, out var actor) && actor.Hp > 0; repeat++)
         {
             int gain = 0;
@@ -55,7 +69,7 @@ internal sealed partial class SkillTurn
                     units[id] = units[id] with { Chain = ChainGain(skill.Actor, id) };
                     continue;
                 }
-                if (!skill.SelfDestruct && Evaded(id)) continue;
+                if (!ignoreDodge && Evaded(id)) continue;
                 HitSp(skill, repeat);
                 ApplyHostile(skill, id, repeat, beforeHit: true, mainTarget);
                 if (skill.DamageOnMain is bool main && main != (id == mainTarget) ||

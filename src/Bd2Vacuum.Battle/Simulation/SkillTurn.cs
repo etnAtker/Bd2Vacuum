@@ -7,6 +7,24 @@ internal sealed class TurnBuffers(int cells)
     internal readonly List<Buff> Buffs = new();
     internal readonly Dictionary<(int Cell, int Range, int Radius), int[]> Areas = new();
     internal readonly Fighter?[] Grid = new Fighter?[cells];
+    private readonly Dictionary<(int Actor, int Cell), (Fighter Source, Fighter Placed)> positions = new();
+    private readonly Dictionary<int, (Skill Source, Skill Push)> pushes = new();
+
+    // 编号相同的角色在下一节点可能已受伤或变身。仅复用来自同一实例的不可变副本。
+    internal Fighter Position(Fighter actor, int cell)
+    {
+        var key = (actor.Id, cell);
+        if (!positions.TryGetValue(key, out var entry) || !ReferenceEquals(entry.Source, actor))
+            positions[key] = entry = (actor, actor with { Cell = cell });
+        return entry.Placed;
+    }
+
+    internal Skill Push(Skill skill)
+    {
+        if (!pushes.TryGetValue(skill.Actor, out var entry) || !ReferenceEquals(entry.Source, skill))
+            pushes[skill.Actor] = entry = (skill, skill with { Costume = -1, Cost = 0 });
+        return entry.Push;
+    }
 }
 
 // 每个单方回合独占一份盘面。动作开始前预约双方技能，击退与普攻在执行后才恢复 SP。
@@ -77,7 +95,7 @@ internal sealed partial class SkillTurn
                 if (units[a.Id].Hp == 0)
                     foreach (var move in order)
                         if (move.Cell == units[a.Id].Cell) throw new ArgumentException("布阵占用阵亡角色的格子");
-            foreach (var u in FormationSearch.Place(team, order, battle.Rules)) units[u.Id] = u;
+            foreach (var u in FormationSearch.Place(team, order, battle.Rules, battle.Buffers)) units[u.Id] = u;
         }
         blue = previous.BlueSp;
         red = previous.RedSp;

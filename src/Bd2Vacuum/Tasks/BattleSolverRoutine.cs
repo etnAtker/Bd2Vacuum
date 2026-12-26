@@ -134,6 +134,11 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
         private int retries, failedTurn, resumeTurn;
         private readonly Dictionary<int, List<FieldTurn>> submittedTurns = new();
         private string? menu;
+        private FieldUnit[]? failedOpening;
+        private JToken? nextOpening;
+
+        private static FieldUnit[] Enemies(TacticsState state) => state.Fighters.Where(u => !u.Ally && !u.Destructible)
+            .OrderBy(u => u.Cell).ToArray();
 
         private GameAction? Prepare(long now, GameFrame frame)
         {
@@ -180,24 +185,53 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
         private GameAction? RetryMenu(long now, GameFrame frame)
         {
             if (now - since >= (menu == "wait" ? 30000 : settings.ConfirmationTimeoutMs))
-            { Fail("重新挑战等待超时，已停止"); return null; }
+            {
+                Fail(menu == "wait" && failedOpening != null ? "未确认敌方预约变化，已停止" : "重新挑战等待超时，已停止");
+                return null;
+            }
             if (frame.Loading || frame.Blocked || frame.Tactics is not { } state)
             { ResetObservations(); return null; }
             if (state.BattleKey != key || state.Auto || state.AutoSkill || state.AutoBurst)
             { Fail("战斗或自动设置已变化"); return null; }
             if (menu == "wait")
             {
-                if (!state.Ready || state.Turn == failedTurn) return null;
+                if (!state.Ready || failedOpening == null && state.Turn == failedTurn)
+                { ResetObservations(); return null; }
                 if (state.Turn != resumeTurn || owner.CheckStart(frame) != null)
                 { Fail("重新挑战后的准备回合与预期不符"); return null; }
+                JObject? snapshot = null;
+                if (failedOpening != null)
+                {
+                    // 首回合重开前后回合号相同。只接受与准备界面一致、连续稳定且可支付的不同预约。
+                    var current = Enemies(state);
+                    if (!current.Select(u => (u.Cell, u.Character)).SequenceEqual(failedOpening.Select(u => (u.Cell, u.Character))) ||
+                        current.Select(u => u.Reservation).SequenceEqual(failedOpening.Select(u => u.Reservation)) ||
+                        owner.Plan?.ValidOpening(current, state.RedSp) != true)
+                    { ResetObservations(); return null; }
+                    snapshot = state.Capture!();
+                    var red = snapshot["board"]?["red"];
+                    if ((int?)red?["sp"] != state.RedSp || red?["units"] is not JArray units ||
+                        !units.Where(u => (bool?)u["destructible"] != true).OrderBy(u => (int?)u["cell"])
+                            .Select(u => ((int?)u["cell"], (int?)u["character"], (int?)u["action"]))
+                            .SequenceEqual(current.Select(u => ((int?)u.Cell, (int?)u.Character, (int?)u.Reservation))))
+                    { ResetObservations(); return null; }
+                    if (!JToken.DeepEquals(nextOpening, snapshot["board"]))
+                    {
+                        nextOpening = snapshot["board"]!.DeepClone();
+                        stable = 1;
+                        return null;
+                    }
+                    if (++stable < settings.StableFrames) return null;
+                }
                 retries++;
+                failedOpening = null;
                 menu = null;
-                Replan(now, state);
+                Replan(now, state, snapshot);
                 return null;
             }
             if (state.Turn != failedTurn) { Fail("重新挑战前回合已变化"); return null; }
             if (menu == "pause" && !state.Ready) return null;
-            string id = menu == "choose" ? RoutineMachine.CanClick("tactics.previous", frame)
+            string id = menu == "choose" ? failedOpening == null && RoutineMachine.CanClick("tactics.previous", frame)
                 ? "tactics.previous" : "tactics.restart" : "tactics." + menu;
             Status = new(id, "running", $"重新挑战 {retries + 1}/{owner.RetryLimit}");
             if (!RoutineMachine.CanClick(id, frame)) { ResetObservations(); return null; }
@@ -228,12 +262,19 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
                 since = now;
                 if (search.Status.Phase != "completed")
                 {
-                    if (!search.NoSolution || !submittedRound || arrange || owner.FirstTurn <= 1 || owner.CheckStart(frame) != null)
+                    bool restart = owner.FirstTurn == 1 && key.Group == 0 && owner.Plan?.VariableOpening != null;
+                    if (!search.NoSolution || arrange || !restart && (!submittedRound || owner.FirstTurn <= 1) ||
+                        owner.CheckStart(frame) != null)
                     { Fail(search.Status.Message); return null; }
                     if (retries >= owner.RetryLimit)
                     {
                         Fail(retries == 0 ? search.Status.Message : $"未找到胜局，已达到重新挑战上限 {retries} 次");
                         return null;
+                    }
+                    if (restart)
+                    {
+                        failedOpening = Enemies(frame.Tactics!);
+                        if (failedOpening.Length == 0) { Fail(search.Status.Message); return null; }
                     }
                     failedTurn = owner.FirstTurn;
                     search = null;
@@ -321,6 +362,6 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
             last = Math.Max(last, afterSequence);
             ResetObservations();
         }
-        public override void ResetObservations() { stable = 0; candidate = null; }
+        public override void ResetObservations() { stable = 0; candidate = null; nextOpening = null; }
     }
 }

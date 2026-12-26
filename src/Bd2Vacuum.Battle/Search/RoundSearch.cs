@@ -58,7 +58,7 @@ internal static class RoundSearch
                 {
                     // 首轮轮换先手，保留击退配合。后续先按固定顺序尝试技能与普攻。
                     orders = Enumerable.Range(0, team.Length).SelectMany(i => FormationSearch.Enumerate(
-                        battle.Rules, [.. team.Skip(i), .. team.Take(i)], blocked: blocked, fixedOrder: true)).ToArray();
+                        battle.Rules, [.. team.Skip(i), .. team.Take(i)], blocked: blocked, fixedOrder: true));
                 }
                 else if (blocked.Length > 0 || battle.Pets.Length != 0)
                     orders = FormationSearch.Enumerate(battle.Rules, team, rows, blocked, fixedOrder: quick);
@@ -77,7 +77,12 @@ internal static class RoundSearch
                     {
                         token.ThrowIfCancellationRequested();
                         if (stop?.Invoke() == true) return null;
-                        var order = formation.Select(p => choice[p.Actor] with { Cell = p.Cell }).ToArray();
+                        var order = new Placement[formation.Length];
+                        for (int k = 0; k < order.Length; k++)
+                        {
+                            var place = formation[k];
+                            order[k] = choice[place.Actor] with { Cell = place.Cell };
+                        }
                         // 嘲讽角色独占后排，避免横向和向后攻击波及队友。
                         if (guard != null && team.Any(u => u.Id == guard.Actor))
                         {

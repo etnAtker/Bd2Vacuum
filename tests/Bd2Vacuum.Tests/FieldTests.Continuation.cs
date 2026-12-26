@@ -20,6 +20,85 @@ internal static partial class FieldTests
         var duel = new Encounter(rules, 0.9, [Unit(1, 0, 400, 100)], [Unit(2, 0, 500, 70)],
             0, 0, [], [Cast(1)], [Cast(2)]);
 
+        check("技能自身的无视闪避覆盖首段和纯状态，普通攻击仍受闪避影响", () =>
+        {
+            var dodge = Mod(900, ModifierKind.Dodge, 0, 1, 4);
+            var mark = Mod(901, ModifierKind.DodgeIgnore, 0, 0, 4) with { SubType = 9 };
+            var active = new Buff(dodge.Effect, 2, 2, 0) { Definition = dodge };
+            var skill = Cast(1) with { Repeats = 3, Hostile = [mark] };
+            var battle = duel with { Friendly = [skill], Prepared = BattleSequence.Initial(duel) with { Buffs = [active] } };
+            var basic = BattleSequence.Open(battle, [new(1, 0, Normal: true)]);
+            Assert(basic.Hits.Length == 0 && basic.Final.Buffs.Single().Dodges == 1);
+            var cast = BattleSequence.Open(battle, [new(1, 0, true)]);
+            Assert(cast.Hits.Length == 3 && cast.Final.Buffs.Any(b => b.Effect.Id == mark.Effect.Id));
+            Assert(cast.Final.Buffs.Single(b => b.Effect.Id == dodge.Effect.Id).Dodges == 0);
+            var teamMark = skill with { Hostile = [], Team = [mark] };
+            Assert(BattleSequence.Open(battle with { Friendly = [teamMark] }, [new(1, 0, true)]).Hits.Length == 3);
+            var status = BattleSequence.Open(battle with { Friendly = [skill with { Damage = null, StatusAttack = true }] },
+                [new(1, 0, true)]);
+            Assert(status.Final.Buffs.Any(b => b.Effect.Id == mark.Effect.Id));
+        });
+        check("首轮预约按顺序扣费，按频数合并开局且不改变准备快照", () =>
+        {
+            var chance = new Reservation(1002, 3, 1) { SkillUseRate = 0.5 };
+            var mandatory = new Reservation(1003, 3, 1);
+            var battle = duel with
+            {
+                RedSp = 3, Enemies = [duel.Enemies[0], Unit(3, 1, 100, 10)],
+                Opposing = [Cast(2) with { Reservations = [chance], InitialAction = 0 },
+                    Cast(3) with { Reservations = [mandatory], InitialAction = 1003 }]
+            };
+            var groups = CharacterPack.Openings(battle, 32).ToArray();
+            Assert(groups.Length == 2 && groups.Sum(g => g.Weight) == 32);
+            Assert(CharacterPack.Openings(battle, 1, 42).Single().Weight == 1);
+            Assert(groups.All(g => g.Battle.Opposing.Count(s => s.InitialAction > 0) == 1));
+            Assert(battle.Opposing[0].InitialAction == 0 && battle.Opposing[1].InitialAction == 1003);
+            Assert(!BattleSequence.OpeningReservations(battle with { RedSp = 0 }).Any(a => a != null));
+            var fixedFirst = battle with { Opposing = battle.Opposing.Reverse().ToArray() };
+            Assert(CharacterPack.Openings(fixedFirst, 32).Single().Weight == 32);
+            Assert(!BattleSequence.OpeningReservations(fixedFirst).Any(a => a?.RandomUse == true));
+        });
+        check("即死战先试探大型队伍的开局，过滤已提交的行动", () =>
+        {
+            int[] ids = [1, 3, 4, 5, 6];
+            var battle = duel with
+            {
+                Allies = ids.Select((id, cell) => Unit(id, cell, 400, 100)).ToArray(),
+                Friendly = ids.Select(Cast).ToArray(),
+                Pushes = ids.Select(id => new Move(id, false, false, new Effect(215, 3, 0.1), 4, 1)).ToArray(),
+                Opposing = [Cast(2) with { InstantDeath = true }],
+                Enemies = [Unit(2, 0, 700, 1)]
+            };
+            var metrics = new SearchMetrics();
+            var trial = FormationTrials.Solve(battle, metrics: metrics, tried: moves => moves[0].Actor == 1)!;
+            Assert(trial.Plan.First[0].Actor != 1 && metrics.Expansions < 5000);
+            BattleSequence.VerifyVictory(battle, trial.Plan.Orders, trial.CriticalSeed);
+        });
+        check("暴击不足时保留已验证的前缀，续搜第七轮后从头复测", () =>
+        {
+            var battle = duel with
+            {
+                Allies = [Unit(1, 0, 2000, 100) with { CritChance = 0.15, CritDamage = 0.1 }],
+                Enemies = [Unit(2, 0, 605, 1)],
+                Pushes = [new Move(1, false, false, new Effect(215, 3, 0.1), 4, 1)]
+            };
+            var trial = FormationTrials.Solve(battle, tried: moves => moves[0].Cell == 0)!;
+            Assert(trial.Plan.First[0].Cell != 0 && trial.Plan.Orders.Length == 7);
+            Assert(trial.Wins == 128 && FormationTrials.Validate(battle, trial.Plan, 256) == 256);
+            BattleSequence.VerifyVictory(battle, trial.Plan.Orders, trial.CriticalSeed);
+        });
+        check("复用布阵和击退时按当前面板和技能实例区分同编号角色", () =>
+        {
+            var buffers = new TurnBuffers(rules.Cells);
+            var actor = duel.Allies[0];
+            var placed = buffers.Position(actor, 2);
+            Assert(ReferenceEquals(placed, buffers.Position(actor, 2)));
+            Assert(buffers.Position(actor with { Hp = 10 }, 2).Hp == 10 && placed.Hp == 400);
+            var skill = duel.Friendly[0];
+            var push = buffers.Push(skill);
+            Assert(ReferenceEquals(push, buffers.Push(skill)));
+            Assert(buffers.Push(skill with { Magic = true }) is { Magic: true, Costume: -1, Cost: 0 } && !push.Magic);
+        });
         check("护盾估值有上限，暴击收益按实际可提升的概率和开关计算", () =>
         {
             var unit = Unit(1, 0, 400, 100) with { CritChance = 0.8, CritDamage = 0.5 };

@@ -36,6 +36,19 @@ internal sealed record FieldTurn(int Sp, int RedSp, FieldUnit[] Fighters, FieldM
 
 internal sealed record FieldPlan(FieldTurn[] Turns, string[] Notices)
 {
+    internal Encounter? VariableOpening { get; init; }
+
+    internal bool ValidOpening(FieldUnit[] enemies, int redSp)
+    {
+        if (VariableOpening is not { } battle || redSp != battle.RedSp) return false;
+        var actions = new Dictionary<int, int>();
+        foreach (var unit in enemies)
+            if (!actions.TryAdd(unit.Cell, unit.Reservation)) return false;
+        if (battle.Enemies.Any(u => u.OnDestroyed == null && !actions.ContainsKey(u.Cell))) return false;
+        var actual = BattleSequence.OpeningReservations(battle, observed: u => actions[u.Cell]);
+        return actual.Select(r => r?.Costume ?? 0).SequenceEqual(
+            battle.Opposing.Select(s => actions[battle.Enemies.Single(u => u.Id == s.Actor).Cell]));
+    }
     internal int? CriticalSeed { get; init; }
     public bool Critical => CriticalSeed.HasValue;
     internal static FieldPlan Solve(JObject snapshot, CancellationToken token, SolverSettings options, int turn,
@@ -130,7 +143,13 @@ internal sealed record FieldPlan(FieldTurn[] Turns, string[] Notices)
             }
             solution = OpeningSearch.Solve(battle, token, options.Reposition, options.Reorder, blocked.ToArray());
         }
-        if (solution == null) return new FieldPlan([], notices.ToArray());
+        if (solution == null)
+            return new FieldPlan([], notices.ToArray())
+            {
+                // 首个可支付的概率预约能改变开局。只检查可变性，实际行动必须等新快照。
+                VariableOpening = complete != null && turn == 1 &&
+                    BattleSequence.OpeningReservations(battle).Any(r => r is { RandomUse: true }) ? battle : null
+            };
         BattleSequence.VerifyVictory(battle, solution.Orders, criticalSeed);
         var critical = criticalSeed is int seed ? new Random(seed) : null;
         var turns = new List<FieldTurn>();

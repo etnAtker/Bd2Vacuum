@@ -7,7 +7,7 @@ namespace Bd2Vacuum.Replay;
 
 internal static class Benchmark
 {
-    internal static int Run(string path, BattleAudit? audit = null)
+    internal static int Run(string path, BattleAudit? audit = null, int draws = 0, int seed = 0)
     {
         string[] files = Directory.Exists(path) ? Directory.GetFiles(path, "*.json", SearchOption.AllDirectories) : [path];
         Array.Sort(files, StringComparer.Ordinal);
@@ -30,31 +30,29 @@ internal static class Benchmark
                 int turn = (int?)data["turn"] ?? 1;
                 var battle = scenario.ReadPreparation(turn).Build();
                 if (sample != null) sample.Prepared = true;
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                var stats = new SearchMetrics();
-                var timer = Stopwatch.StartNew();
-                long bytes = GC.GetAllocatedBytesForCurrentThread();
-                var trial = FormationTrials.Solve(battle, timeout.Token, metrics: stats);
-                timer.Stop();
-                long allocated = GC.GetAllocatedBytesForCurrentThread() - bytes;
-                if (trial == null) failures++;
-                else BattleSequence.VerifyVictory(battle, trial.Plan.Orders, trial.CriticalSeed);
-                if (sample != null)
+                if (draws > 0 && (data["pack"] == null || data["board"] != null || turn != 1))
+                    throw new InvalidDataException("多开局评测需要角色章节首回合配置");
+                if (draws == 0)
                 {
-                    if (trial == null) sample.Error = "未找到胜局";
-                    else
-                    {
-                        sample.Settled = true;
-                        BattleAudit.Compare(battle, trial, sample);
-                    }
+                    if (!Measure(name, battle, sample)) failures++;
                     continue;
                 }
-                int? wins = trial == null ? null : FormationTrials.Validate(battle, trial.Plan, 512);
-                Console.WriteLine(JsonConvert.SerializeObject(new
+                foreach (var (current, weight) in CharacterPack.Openings(battle, draws, seed))
                 {
-                    name, ms = timer.ElapsedMilliseconds, stats.FirstWinMs, stats.Expansions, allocated,
-                    rounds = trial?.Plan.Orders.Length, wins, samples = 512
-                }));
+                    try
+                    {
+                        if (!Measure(name, current, null, weight, seed)) failures++;
+                    }
+                    catch (Exception ex) when (ex is OperationCanceledException or NotSupportedException or
+                        InvalidOperationException or InvalidDataException or ArgumentException)
+                    {
+                        failures++;
+                        Console.WriteLine(JsonConvert.SerializeObject(new
+                        {
+                            name, actions = current.Opposing.Select(s => s.InitialAction), weight, seed, error = ex.Message
+                        }));
+                    }
+                }
             }
             catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or NotSupportedException or
                 ArgumentException or JsonException or OperationCanceledException)
@@ -65,5 +63,41 @@ internal static class Benchmark
             }
         }
         return failures == 0 && files.Length > 0 ? 0 : 1;
+    }
+
+    private static bool Measure(string name, Encounter current, BattleAudit.Sample? sample, int? weight = null, int seed = 0)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var stats = new SearchMetrics();
+        var timer = Stopwatch.StartNew();
+        long bytes = GC.GetAllocatedBytesForCurrentThread();
+        var trial = FormationTrials.Solve(current, timeout.Token, metrics: stats);
+        timer.Stop();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - bytes;
+        if (trial != null) BattleSequence.VerifyVictory(current, trial.Plan.Orders, trial.CriticalSeed);
+        if (sample != null)
+        {
+            if (trial == null) sample.Error = "未找到胜局";
+            else
+            {
+                sample.Settled = true;
+                BattleAudit.Compare(current, trial, sample);
+            }
+            return trial != null;
+        }
+        int? wins = trial == null ? null : FormationTrials.Validate(current, trial.Plan, 512);
+        var row = JObject.FromObject(new
+        {
+            name, ms = timer.ElapsedMilliseconds, stats.FirstWinMs, stats.Expansions, allocated,
+            rounds = trial?.Plan.Orders.Length, wins, samples = 512
+        });
+        if (weight.HasValue)
+        {
+            row["actions"] = new JArray(current.Opposing.Select(s => s.InitialAction));
+            row["weight"] = weight.Value;
+            row["seed"] = seed;
+        }
+        Console.WriteLine(row.ToString(Formatting.None));
+        return trial != null;
     }
 }

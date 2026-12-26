@@ -122,6 +122,55 @@ internal static partial class FieldTests
             }, TimeSpan.FromSeconds(30)));
             Assert(routine.Current(state));
         });
+        check("野外首轮仅整场执行可换概率预约，必须读到新预约再重算", () =>
+        {
+            foreach (var (mode, allRandom) in new[] { (SolverMode.Search, false), (SolverMode.Arrange, false),
+                (SolverMode.Execute, false), (SolverMode.Execute, true) })
+            {
+                var data = UnwinnableField();
+                var enemies = data["board"]!["red"]!["units"]!;
+                foreach (var enemy in enemies.Take(allRandom ? enemies.Count() : 1))
+                    enemy["rules"]!["reservations"]![0]!["SkillUseRate"] = 0.5;
+                var frame = new GameFrame { Tactics = ReadyField(data) };
+                using var work = new BackgroundWork<FieldPlan>();
+                var routine = new BattleSolverRoutine(work, i => i.ToString(), i => i.ToString(), i => i, new() { RetryLimit = 1 })
+                    { Mode = mode };
+                var session = routine.CreateSession(frame, new() { StableFrames = 1 });
+                foreach (string target in new[] { "pause", "retry", "previous", "restart" })
+                    frame.Ui["tactics." + target] = new UiTarget { Clickable = true };
+                GameAction? Tick()
+                {
+                    frame.Sequence++;
+                    return session.Advance(1, frame);
+                }
+                GameAction? action = null;
+                Assert(SpinWait.SpinUntil(() => (action = Tick()) != null || session.Finished, TimeSpan.FromSeconds(5)));
+                if (mode != SolverMode.Execute)
+                {
+                    Assert(action == null && session.Status.Message == "搜索范围内未找到胜局");
+                    continue;
+                }
+                Assert(action?.Target == "tactics.pause");
+                session.ActionCompleted(frame.Sequence, false);
+                Assert(Tick()?.Target == "tactics.retry");
+                session.ActionCompleted(frame.Sequence, false);
+                Assert(Tick()?.Target == "tactics.restart");
+                session.ActionCompleted(frame.Sequence, false);
+                Assert(Tick() == null && routine.Plan is { VariableOpening: not null } && !session.Finished);
+                var transient = (JObject)data.DeepClone();
+                foreach (var enemy in transient["board"]!["red"]!["units"]!) enemy["action"] = 0;
+                frame.Tactics = ReadyField(transient);
+                if (!allRandom) Assert(Tick() == null && routine.Plan != null && !session.Finished);
+                Assert(Tick() == null && routine.Plan != null && !session.Finished);
+                enemies[0]!["action"] = 0;
+                enemies[5]!["action"] = (int)enemies[5]!["costume"]!;
+                frame.Tactics = ReadyField(data);
+                Assert(Tick() == null && routine.Plan != null && !session.Finished);
+                Assert(Tick() == null && routine.Plan == null && !session.Finished);
+                Assert(SpinWait.SpinUntil(() => Tick() != null || session.Finished, TimeSpan.FromSeconds(5)));
+                Assert(session.Status.Message == "未找到胜局，已达到重新挑战上限 1 次");
+            }
+        });
         check("直接执行先求解，后续无解优先回退，回退后重算并共享整局上限", () =>
         {
             foreach (var (limit, previous) in new[] { (0, true), (1, true), (1, false) })

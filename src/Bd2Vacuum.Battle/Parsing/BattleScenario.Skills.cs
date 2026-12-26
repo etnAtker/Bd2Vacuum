@@ -228,7 +228,7 @@ internal sealed partial class BattleScenario
                     damage == null && ((string?)e["ClassType"] != "CoolTimeChange" || (int)e["SubType"]! == 11):
                     team.Add(Mod(e) with { NextActor = true });
                     break;
-                case "BuffParent" when !player && apply == 1 && (int)e["SubType"]! == 1:
+                case "BuffParent" when !player && apply == 1 && (int)e["SubType"]! is 1 or 9:
                 case "DotDamage" when !player && apply == 1 && value.Duration > 0 && (int)e["AddBuffId"]! == 0 &&
                     (int)e["ConditionAddBuffId"]! == 0 && value.Stat is >= 1 and <= 4:
                 case "Barrier" or "Vulnerable" or "ChainBonusBuff" or "ChainBuff" or "EnhancedDamage" or

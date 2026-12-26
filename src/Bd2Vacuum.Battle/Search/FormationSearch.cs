@@ -51,7 +51,7 @@ public static class FormationSearch
         }
     }
 
-    internal static Fighter[] Place(Fighter[] units, Placement[] plan, Rules rules)
+    internal static Fighter[] Place(Fighter[] units, Placement[] plan, Rules rules, TurnBuffers? buffers = null)
     {
         if (plan.Length != units.Length) throw new ArgumentException("出手队列或站位不合法");
         var placed = new Fighter[plan.Length];
@@ -66,7 +66,7 @@ public static class FormationSearch
             foreach (var u in units)
                 if (u.Id == move.Actor) { actor = u; break; }
             if (actor == null) throw new ArgumentException("出手队列或站位不合法");
-            placed[i] = actor.Cell == move.Cell ? actor : actor with { Cell = move.Cell };
+            placed[i] = actor.Cell == move.Cell ? actor : buffers?.Position(actor, move.Cell) ?? actor with { Cell = move.Cell };
         }
         return placed;
     }

@@ -53,6 +53,18 @@ internal static partial class FieldTests
             Assert(plan.Turns.Length > 1 && plan.Notices.Any(n => n.Contains("/128")) &&
                 plan.Notices.All(n => !n.Contains("禁用") && !n.Contains("仅搜索本回合")));
         });
+        check("敌方技能携带队伍无视闪避标记时，首段也不消耗我方闪避", () =>
+        {
+            var battle = Duel((guard, enemy) =>
+            {
+                guard.Clear();
+                guard.Add(Status(291, "Dodge", 0, 1, 4, 2));
+                enemy.Add(Status(292, "BuffParent", 0, 0, 4, 1, 9));
+            });
+            Assert(battle.Opposing.Single().Team.Single().Kind == ModifierKind.DodgeIgnore);
+            var response = Respond(battle);
+            Assert(response.Hits.Length == 4 && response.Final.Buffs.Single(b => b.Effect.Id == 291).Dodges == 0);
+        });
         check("闪避成功按段降概率或消耗次数，不产生额外连锁，续算保留已成功次数", () =>
         {
             var battle = Duel((guard, _) =>
