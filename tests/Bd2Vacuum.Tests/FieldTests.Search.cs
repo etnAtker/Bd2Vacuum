@@ -363,6 +363,45 @@ internal static partial class FieldTests
                 Assert(!next.Matches(state));
             }
         });
+        check("敌方响应新增己方持续伤害可在首轮获胜，末轮搜索保留该路线", () =>
+        {
+            var battle = Duel((_, _) => { });
+            var dot = BattleScenario.IsolatedModifier(Status(926901003, "DotDamage", 3, 1, 12, 1));
+            var reply = new Skill(5, 926901, 0, false, false, 12, 1, 1, new Effect(926901001, 3, 10),
+                [], [dot], [], 0, 0, 0, [])
+            {
+                Basic = battle.Opposing[0].Basic, FixedCell = 4, InitialAction = 926901,
+                Reservations = [new Reservation(926901, 0, 0)]
+            };
+            battle = battle with
+            {
+                Allies = [battle.Allies[0] with { Physical = 100, Magic = 100 }],
+                Enemies = [battle.Enemies[0] with { Physical = 30, Hp = 120, MaxHp = 120 }],
+                Opposing = [reply]
+            };
+            var attack = BattleSequence.Open(battle, [new(3, 0, Normal: true)]);
+            Assert(!attack.Won && BattleSequence.EnemyTurn(battle, attack.Final).Won);
+            Assert(RoundSearch.CanFinishOnResponse(battle, attack.Final));
+            var win = RoundSearch.Solve(battle, SearchProfile.Read(battle), false, maxRounds: 1);
+            Assert(win?.Orders.Length == 1);
+            BattleSequence.VerifyVictory(battle, win!.Orders);
+        });
+        check("看板样本全部提前结束时保留低暴击分支的收尾行动", () =>
+        {
+            var ally = new Fighter(3, 0, 1000, 1000, 0, 0, 100, 0, 0, 0, 0, 0) { CritChance = 0.46, CritDamage = 1 };
+            var enemy = new Fighter(5, 0, 1120, 1120, 0, 0, 1, 0, 0, 0, 0, 0) { CritChance = 0.1 };
+            var basic = new Skill(3, 0, 0, false, false, 0, 1, 1, new Effect(1, 3, 1), [], [], [], 0, 0, 0, []);
+            var attack = basic with { Costume = 103300, Repeats = 8, Cooldown = 5, Basic = basic };
+            var reply = basic with { Actor = 5 };
+            var battle = new Encounter(new Rules(3, 12, 20, 1, 0.1, 100000), 0.9, [ally], [enemy], 5, 5,
+                [new Move(3, false, false, new Effect(2, 3, 0), 2, 1)],
+                [attack], [reply with { Basic = reply }]);
+            var trial = FormationTrials.Solve(battle)!;
+            Assert(trial.Wins == 128 && trial.Samples == 128);
+            Assert(FormationTrials.Validate(battle, trial.Plan with { Orders = [trial.Plan.First] }, 512) == 506);
+            Assert(trial.Plan.Orders.Length == 2 && FormationTrials.Validate(battle, trial.Plan, 512) == 512);
+            BattleSequence.VerifyVictory(battle, trial.Plan.Orders, trial.CriticalSeed);
+        });
         check("第三章关闭我方暴击时，比较胜局可保留全员并提前一轮结束", () =>
         {
             var data = Load("EnemyCritical");

@@ -5,6 +5,28 @@ internal static class RoundSearch
 {
     private sealed record Node(Board State, Placement[][] Path, long EnemyHp, long AllyHp);
 
+    private static bool HurtsOwnSide(Skill skill)
+    {
+        if (skill.SelfDestruct) return true;
+        foreach (var m in skill.Team)
+            if (m.Kind == ModifierKind.Dot || m.Replacement?.Kind == ModifierKind.Dot) return true;
+        foreach (var m in skill.Self)
+            if (m.Kind == ModifierKind.Dot || m.Replacement?.Kind == ModifierKind.Dot) return true;
+        return false;
+    }
+
+    // 保留反击、持续伤害、敌方自爆和物件退场等可能在敌方回合获胜的盘面。
+    internal static bool CanFinishOnResponse(Encounter battle, Board board)
+    {
+        foreach (var buff in board.Buffs)
+            if (buff.Definition?.Kind is null or ModifierKind.Dot or ModifierKind.Wounded) return true;
+        foreach (var enemy in battle.Enemies)
+            if (enemy.OnDestroyed != null) return true;
+        foreach (var skill in battle.Opposing)
+            if (HurtsOwnSide(skill) || skill.Alternatives.Length != 0 || skill.Spawns.Length != 0) return true;
+        return false;
+    }
+
     // 六轮允许首轮使用的九回合冷却技能再次出手。
     internal static Solution? Solve(Encounter battle, SearchProfile profile, bool quickFirst, int maxRounds = 6,
         CancellationToken token = default, bool quickOnly = false, Func<Placement[], bool>? tried = null, Func<bool>? stop = null)
@@ -33,7 +55,7 @@ internal static class RoundSearch
         bool randomCrit = battle.Allies.Any(u => u.CritChance is > 0 and < 1);
         var dots = battle.Friendly.SelectMany(s => s.Bursts.Append(s)).SelectMany(s => s.Hostile)
             .Where(m => m.Kind == ModifierKind.Dot).Select(m => m.Effect.Id).ToHashSet();
-        bool selfDestruct = battle.Opposing.Any(s => s.SelfDestruct || s.Alternatives.Any(a => a.SelfDestruct));
+        bool selfDamage = battle.Opposing.Any(s => HurtsOwnSide(s) || s.Alternatives.Any(HurtsOwnSide));
         bool counter = battle.Friendly.SelectMany(s => s.Self).Any(m => m.Kind == ModifierKind.Wounded && m.Effect.Rate > 0);
         bool columnsOnly = lethal && ColumnsOnly(battle);
         var formations = new Dictionary<(int, bool), Placement[][]>();
@@ -45,6 +67,8 @@ internal static class RoundSearch
             // 避免它们仅凭高血量淘汰留 SP、推迟召唤的路线。
             var regular = new List<Node>();
             var repeated = new List<Node>();
+            // 单独自爆可直接收尾，也可能因当轮伤害高挤掉留到下一轮配合降防的路线。
+            var exploded = new List<Node>();
             foreach (var node in frontier)
             {
                 token.ThrowIfCancellationRequested();
@@ -110,14 +134,21 @@ internal static class RoundSearch
                             }
                             if (attack.Won)
                             {
-                                if (!battle.AllowDeaths && LostAlly(attack.Final)) continue;
+                                if (battle.ViolatesCasualtyLimit(attack.Final)) continue;
                                 if (round == 1 && randomCrit && dots.Count == 0 && !OpeningSearch.StableVictory(battle, moves)) continue;
                                 return new Solution([.. node.Path, moves], openings, followups);
                             }
                             long hp = Health(attack.Final, false);
-                            var best = battle.Pets.Length != 0 && attack.Final.Summons.Any(p => battle.PetFor(p.Skill.Actor) == null)
-                                ? repeated : regular;
-                            bool pendingDamage = selfDestruct || counter || dots.Count > 0 && attack.Final.Buffs.Any(b => dots.Contains(b.Effect.Id));
+                            var best = regular;
+                            if (battle.Pets.Length != 0)
+                            {
+                                if (attack.Final.Summons.Any(p => battle.PetFor(p.Skill.Actor) == null)) best = repeated;
+                                else if (!lethal && moves.Any(m => m.Cast && battle.PetFor(m.Actor, node.State)?.Skill.SelfDestruct == true) &&
+                                    !moves.Any(m => m.Cast && battle.IsAlly(m.Actor) && battle.SkillFor(m.Actor).Damage != null))
+                                    best = exploded;
+                            }
+                            bool pendingDamage = round == maxRounds ? CanFinishOnResponse(battle, attack.Final) :
+                                selfDamage || counter || dots.Count > 0 && attack.Final.Buffs.Any(b => dots.Contains(b.Effect.Id));
                             if (!pendingDamage)
                             {
                                 if (round == maxRounds) continue;
@@ -129,7 +160,7 @@ internal static class RoundSearch
                             }
                             var board = i > 0 && shared != null ? Reposition(shared.Final, moves) : attack.Final;
                             var response = BattleSequence.Advance(battle, board, turn + 1, null, trace: false);
-                            if (response.Won && (battle.AllowDeaths || !LostAlly(response.Final))) return new Solution([.. node.Path, moves], openings, followups);
+                            if (response.Won && !battle.ViolatesCasualtyLimit(response.Final)) return new Solution([.. node.Path, moves], openings, followups);
                             if (response.Won || round == maxRounds) continue;
                             var after = response.Final;
                             long remaining = pendingDamage ? Health(after, false) : hp;
@@ -138,14 +169,13 @@ internal static class RoundSearch
                     }
             }
             regular.AddRange(repeated);
+            regular.AddRange(exploded);
             frontier = regular;
         }
         return null;
 
         // 即死战要保留能多行动一轮的队伍，避免只按当轮输出淘汰召唤路线。
         long Score(long hp, long health) => lethal ? hp - health : hp;
-
-        bool LostAlly(Board board) => board.Units.Count(u => u.Hp > 0 && allies.Contains(u.Id)) < living;
 
         long Health(Board board, bool friendly)
         {
@@ -323,9 +353,6 @@ internal static class RoundSearch
         for (int mask = 0; mask < 1 << available.Length; mask++)
         {
             var casts = available.Where((s, i) => (mask & (1 << i)) != 0).ToArray();
-            if (battle.Pets.Length == 1 && battle.InitialPets.Length == 0 && battle.Friendly.Any(s => s.Damage != null) &&
-                casts.Any(s => s.SelfDestruct) &&
-                !casts.Any(s => s.Damage != null && !s.SelfDestruct)) continue;
             int left = board.BlueSp - casts.Sum(s => options[s.Actor].BaseCost);
             if (left < 0 || available.Except(casts).Any(s => !s.SelfDestruct &&
                 (s.Damage != null || battle.Summoner(s.Actor) && !board.SkillTurns.ContainsKey((s.Actor, s.Costume))) &&

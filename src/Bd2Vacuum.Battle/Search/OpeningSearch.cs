@@ -70,16 +70,16 @@ public static class OpeningSearch
         return null;
     }
 
-    // 随机暴击可能让后续技能换目标。只接受每次行动后存活集合稳定的直接击杀。
+    // 重放完整回合，包括最后一次行动后的持续伤害。只对行动中的命中估计暴击导致的提前减员。
     internal static bool StableVictory(Encounter battle, Placement[] order)
     {
         var turn = BattleSequence.Open(battle, order);
-        if (!turn.Won || turn.Hits.Any(h => h.Dot) ||
-            !battle.AllowDeaths && battle.Allies.Any(a => a.Hp > 0 && turn.Final.Units.Any(u => u.Id == a.Id && u.Hp == 0)))
-            return false;
+        if (!turn.Won || battle.ViolatesCasualtyLimit(turn.Final)) return false;
         var extra = new Dictionary<int, long>();
         foreach (var hit in turn.Hits)
         {
+            // 首次持续伤害后只剩回合末结算，包括被引爆的物件及后续连锁。
+            if (hit.Dot) break;
             var board = turn.Steps[hit.Action - 1].Board;
             if (!board.Units.Any(u => u.Id == hit.Target && u.Hp > 0)) continue;
             // 自爆者在动作结束时已退场，按出手前的面板核对暴击风险。

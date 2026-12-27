@@ -20,6 +20,93 @@ internal static partial class FieldTests
         var duel = new Encounter(rules, 0.9, [Unit(1, 0, 400, 100)], [Unit(2, 0, 500, 70)],
             0, 0, [], [Cast(1)], [Cast(2)]);
 
+        check("续算重新核对角色、站位、SP、冷却和已提交操作，任何一项冲突都不能沿用", () =>
+        {
+            var ready = duel with
+            {
+                FirstTurn = 3, BlueSp = 1, Enemies = [Unit(2, 0, 50, 10)],
+                Friendly = [Cast(1) with { Cost = 1, Cooldown = 5 }],
+                Pushes = [new(1, false, false, new(2, 3, 0.05), 4, 1, 1)]
+            };
+            Placement[][] orders = [[new(1, 0, true)]];
+            bool Continued(Encounter b, bool tried = false) =>
+                FormationTrials.Solve(b, continuation: orders, tried: m => tried && m.SequenceEqual(orders[0]))?.Continued == true;
+            Assert(Continued(ready) && !Continued(ready, true));
+            Assert(!Continued(ready with { BlueSp = 0 }));
+            Assert(!Continued(ready with { InitialSkillTurns = new Dictionary<(int, int), int> { [(1, 1001)] = 1 } }));
+            Assert(!Continued(ready with { Rules = rules with { DeathCells = [new(0, 1)] } }));
+            foreach (var invalid in new Placement[][]
+            {
+                [new(5, 0, true)], [new(1, 12, true)], [new(1, 0, true, 1)], [new(1, 0, true, -1)],
+                [new(1, 0, true, Normal: true)], [new(1, 0, true), new(1, 1, true)]
+            })
+                Assert(FormationTrials.Solve(ready, continuation: [invalid]) is { Continued: false });
+            Assert(!FormationSearch.ValidPositions([new(1, 0), new(2, 0)], rules));
+        });
+        check("已验证的剩余路线仍会尝试更短的可靠收尾", () =>
+        {
+            var battle = duel with
+            {
+                FirstTurn = 3, Enemies = [Unit(2, 0, 150, 1)],
+                Friendly = [Cast(1) with { Damage = new Effect(503, 3, 2) }],
+                Pushes = [new(1, false, false, new(2, 3, 0.05), 4, 1, 1)]
+            };
+            Placement[][] longer = [[new(1, 0, Normal: true)], [new(1, 0, true)]];
+            Assert(BattleSequence.VerifyVictory(battle, longer).Units.Single(u => u.Id == 2).Hp == 0);
+            var trial = FormationTrials.Solve(battle, continuation: longer);
+            Assert(trial is { Continued: false, Plan.Orders.Length: 1, Wins: 512, Samples: 512 });
+        });
+        check("短程收尾遭反击减员，搜索、验算与复测都遵守减员设置", () =>
+        {
+            var counter = Mod(803201002, ModifierKind.Wounded, 3, 1, 4);
+            var guard = Cast(3) with { Damage = null, Self = [counter], Reservations = [new(1003, 0, 0)], InitialAction = 1003 };
+            Skill Attack(int id) => Cast(id) with { Cost = 1, Basic = Cast(id).Basic! with { Damage = new(2, 3, 0.1) } };
+            Move Push(int id) => new(id, false, false, new(2, 3, 0.1), 4, 1, 1);
+            var battle = new Encounter(rules, 0.9, [Unit(1, 0, 80, 100), Unit(2, 1, 80, 100)], [Unit(3, 0, 150, 100)],
+                0, 0, [Push(1), Push(2)], [Attack(1), Attack(2)], [guard]);
+            var plan = FormationSearch.SolveShort(battle, default)!;
+            Assert(BattleSequence.VerifyVictory(battle, plan.Orders).Units.Count(u => u.Hp > 0) == 1);
+            var strict = battle with { AllowDeaths = false };
+            Assert(FormationTrials.Validate(strict, plan, 8) == 0 && FormationSearch.SolveShort(strict, default) == null);
+            var other = FormationTrials.Solve(strict, continuation: plan.Orders);
+            Assert(other?.Continued != true);
+            Assert(other == null || FormationTrials.Validate(strict, other.Plan, 8) == 8);
+            try { BattleSequence.VerifyVictory(strict, plan.Orders); }
+            catch (InvalidOperationException e) when (e.Message.Contains("减员")) { return; }
+            throw new Exception("最终验算接受了禁止减员的阵亡方案");
+        });
+        check("首轮回合末持续伤害击杀可缩短路线，重试保留未提交的站位", () =>
+        {
+            var dot = Mod(72, ModifierKind.Dot, 3, 1, 2);
+            var attack = Cast(1) with { Cost = 1, Cooldown = 5, Hostile = [dot] };
+            var battle = duel with
+            {
+                Rules = rules with { ChainRate = 0.1 }, BlueSp = 1, Friendly = [attack],
+                Pushes = [new(1, false, false, new(2, 3, 0.05), 4, 1, 1)],
+                Enemies = [Unit(2, 0, 150, 10)]
+            };
+            var turn = BattleSequence.Open(battle, [new(1, 0, true)]);
+            Assert(turn.Won && turn.Hits.Last() is { Dot: true, Value: 110 });
+            Assert(OpeningSearch.Solve(battle, default, false, false)?.Orders.Length == 1);
+            Assert(FormationTrials.Solve(battle)?.Plan.Orders.Length == 1);
+            var retry = FormationTrials.Solve(battle with { Enemies = [Unit(2, 0, 150, 500)] },
+                attempt: 1, tried: moves => moves[0].Cell == 0);
+            Assert(retry?.Plan.Orders.Length == 1 && retry.Plan.First[0].Cell != 0);
+        });
+
+        check("回合末持续伤害引爆物件的连锁命中属于最后一步，完整结算后判胜", () =>
+        {
+            var dot = Mod(72, ModifierKind.Dot, 3, 1, 2);
+            var battle = duel with
+            {
+                Friendly = [Cast(1) with { Hostile = [dot] }],
+                Enemies = [Unit(2, 1, 50, 10), Unit(3, 0, 150, 100) with { OnDestroyed = Cast(3) with { Range = 12 } }]
+            };
+            Placement[] order = [new(1, 0, true)];
+            var turn = BattleSequence.Open(battle, order);
+            Assert(turn.Won && turn.Hits[^2].Dot && turn.Hits[^1] is { Actor: 3, Action: 1, Dot: false });
+            Assert(OpeningSearch.StableVictory(battle, order));
+        });
         check("导出保留已确认无免疫的空值，缺采样的规则保持缺失", () =>
         {
             var data = Load();
@@ -203,6 +290,39 @@ internal static partial class FieldTests
             Assert(Value(100, false) > 0 && Value(400, false) == Value(1000, false));
             Assert(Math.Abs(Value(0, true) - 10) < 0.00001 && Value(0, false) == 0);
             Assert(FormationTrials.Reserve(boosted with { Hp = 0 }, unit, 400, true) == 0);
+        });
+        check("纯输出队全胜后继续找短路线，只有允许减员时才用自爆提前一轮获胜", () =>
+        {
+            int[] ids = [1, 3, 4, 5];
+            var battle = duel with
+            {
+                Allies = ids.Select((id, cell) => Unit(id, cell, 400, 40)).ToArray(),
+                Friendly = [Cast(1) with { Repeats = 5, SelfDestruct = true }, Cast(3), Cast(4), Cast(5)],
+                Pushes = ids.Select(id => new Move(id, false, false, new Effect(215, 3, 0.1), 4, 1)).ToArray(),
+                Enemies = [Unit(2, 0, 250, 70)]
+            };
+            var direct = FormationTrials.Solve(battle, milliseconds: 0)!.Plan;
+            var fast = FormationTrials.Solve(battle)!.Plan;
+            var safe = FormationTrials.Solve(battle with { AllowDeaths = false })!.Plan;
+            Assert(direct.Orders.Length == 2 && fast.Orders.Length == 1 && safe.Orders.Length == 2);
+            Assert(BattleSequence.VerifyVictory(battle, fast.Orders).Units.Single(u => u.Id == 1).Hp == 0);
+            Assert(BattleSequence.VerifyVictory(battle, safe.Orders).Units.Where(u => battle.IsAlly(u.Id)).All(u => u.Hp > 0));
+            Assert(FormationTrials.Validate(battle, fast, 16, out int rounds) == 16 && rounds == 16);
+        });
+        check("提前结束只统计实际获胜轮数，依赖暴击的单轮路线不能替代稳定胜局", () =>
+        {
+            var battle = duel with
+            {
+                Allies = [duel.Allies[0] with { CritChance = 0.5, CritDamage = 1 }],
+                Enemies = [Unit(2, 0, 180, 1)]
+            };
+            var normal = new Placement(1, 0, Normal: true);
+            var fast = new Solution([[normal]], 1, 0);
+            var steady = new Solution([[normal], [normal]], 1, 1);
+            int immediate = FormationTrials.Validate(battle, fast, 128, out int early);
+            Assert(immediate is > 0 and < 128 && early == immediate);
+            Assert(FormationTrials.Validate(battle, steady, 128, out int rounds) == 128 && rounds == 256 - immediate);
+            Assert(FormationTrials.Confirm(battle, steady, fast, true, default, () => false) == steady);
         });
         check("同为两轮获胜时优先保留生命，护盾不能挤掉当回合击杀", () =>
         {

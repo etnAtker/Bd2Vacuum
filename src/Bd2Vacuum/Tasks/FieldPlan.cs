@@ -51,8 +51,30 @@ internal sealed record FieldPlan(FieldTurn[] Turns, string[] Notices)
     }
     internal int? CriticalSeed { get; init; }
     public bool Critical => CriticalSeed.HasValue;
+    // 快照中的局部编号可能变化。仅按唯一的正式队员号重新绑定，召唤物交给完整搜索。
+    private static Placement[][]? BindRemaining(Encounter battle, Func<int, int> character, FieldMove[][]? remaining)
+    {
+        if (remaining == null || battle.Pets.Length != 0) return null;
+        var actors = new Dictionary<int, Skill>();
+        foreach (var skill in battle.Friendly)
+            if (!actors.TryAdd(character(skill.Actor), skill)) return null;
+        var orders = new Placement[remaining.Length][];
+        for (int i = 0; i < remaining.Length; i++)
+        {
+            orders[i] = new Placement[remaining[i].Length];
+            for (int j = 0; j < remaining[i].Length; j++)
+            {
+                var m = remaining[i][j];
+                if (m.Pet || !actors.TryGetValue(m.Character, out var skill) ||
+                    m.Costume > 0 && m.Costume != skill.Costume) return null;
+                orders[i][j] = new Placement(skill.Actor, m.Cell, m.Costume > 0, m.Burst, m.Costume == 0);
+            }
+        }
+        return orders;
+    }
+
     internal static FieldPlan Solve(JObject snapshot, CancellationToken token, SolverSettings options, int turn,
-        int attempt = 0, FieldMove[][]? tried = null, long elapsedMs = 0)
+        int attempt = 0, FieldMove[][]? tried = null, long elapsedMs = 0, FieldMove[][]? remaining = null)
     {
         token.ThrowIfCancellationRequested();
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -111,10 +133,11 @@ internal sealed record FieldPlan(FieldTurn[] Turns, string[] Notices)
             }
             int remainingMs = (int)Math.Max(0, options.Seconds * 1000L - elapsedMs - clock.ElapsedMilliseconds);
             var result = FormationTrials.Solve(battle, token, attempt, milliseconds: remainingMs,
-                tried: tried is { Length: > 0 } ? Tried : null);
+                tried: tried is { Length: > 0 } ? Tried : null,
+                continuation: BindRemaining(battle, id => Character(id), remaining));
             solution = result?.Plan;
             criticalSeed = result?.CriticalSeed;
-            if (result is { CriticalSeed: not null })
+            if (result is { Samples: > 0 })
                 notices.Add($"模拟获胜 {result.Wins}/{result.Samples} 次");
         }
         else

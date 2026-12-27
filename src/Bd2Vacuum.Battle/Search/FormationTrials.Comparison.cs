@@ -81,13 +81,14 @@ public static partial class FormationTrials
     {
         internal int Seed, Length;
         internal int? Failure;
-        private int survivors, rounds;
+        internal int Rounds;
+        private int survivors;
         private long health;
 
         internal void Record(Encounter battle, Board board, int seed, int turns)
         {
             if (turns > Length) (Seed, Length) = (seed, turns);
-            rounds += turns;
+            Rounds += turns;
             foreach (var unit in board.Units)
                 if (unit.Hp > 0 && battle.IsAlly(unit.Id))
                 {
@@ -97,33 +98,44 @@ public static partial class FormationTrials
         }
 
         internal readonly bool BetterThan(TrialSummary other) =>
-            (survivors, -rounds, health).CompareTo((other.survivors, -other.rounds, other.health)) > 0;
+            (-Rounds, survivors, health).CompareTo((-other.Rounds, other.survivors, other.health)) > 0;
     }
 
     private static Solution Improve(Encounter battle, SearchProfile profile, Solution original, bool sampled,
-        CancellationToken token, int offset, Func<Placement[], bool>? tried, System.Diagnostics.Stopwatch clock, int milliseconds)
+        CancellationToken token, int offset, Func<Placement[], bool>? tried, System.Diagnostics.Stopwatch clock, int milliseconds, bool continuing = false)
     {
-        long until = Math.Min(milliseconds * 4L / 5, clock.ElapsedMilliseconds + Math.Min(350, milliseconds / 10));
-        bool Stop() => clock.ElapsedMilliseconds >= until;
+        long start = clock.ElapsedMilliseconds;
+        long until = Math.Min(milliseconds * 4L / 5, start + Math.Min(350, milliseconds / 10));
+        long searchUntil = until - (until - start) / 5;
+        bool Stop() => clock.ElapsedMilliseconds >= searchUntil;
         if (original.Orders.Length == 1 || Stop() || battle.Pets.Length != 0 || battle.Friendly.Any(s => s.Basic == null))
             return original;
         var strategy = new Strategy(battle);
-        if (strategy.Available == Approach.Attack) return original;
 
         // 与原方案共用排名样本。确定性方案的替代者必须无随机事件也能胜利，并通过全部复测。
         int count = profile.PlayerRandom || profile.EnemyRandom ? RankingSamples : 1;
         var best = original;
         int most = Repeat(battle, best.Orders, count, 0, token, out var rank, stop: Stop);
-        void Consider(Solution candidate)
+        bool Consider(Solution candidate)
         {
-            if (Stop()) return;
+            if (Stop()) return false;
             int wins = Repeat(battle, candidate.Orders, count, 0, token, out var score, sampled ? most : count, stop: Stop);
-            if (wins == 0 || !sampled && wins != count || wins < most || wins == most && !score.BetterThan(rank)) return;
+            if (wins == 0 || !sampled && wins != count || wins < most || wins == most && !score.BetterThan(rank)) return false;
+            if (continuing && (candidate.Orders.Length > original.Orders.Length ||
+                Replay(battle, BattleSequence.Initial(battle), candidate.Orders, null, out _) != candidate.Orders.Length)) return false;
             best = candidate;
             most = wins;
             rank = score;
+            return true;
         }
 
+        // 从实际盘面轮换先手。相同的方案长度也可能在暴击后提前收尾。
+        if (continuing && !profile.Lethal && original.First.Length >= 4 && !Stop())
+        {
+            var quick = RoundSearch.Solve(battle with { AllowDeaths = false }, profile, true, original.Orders.Length,
+                token, quickOnly: true, tried: tried, stop: Stop);
+            if (quick != null) Consider(quick);
+        }
         // 让快速搜索单独尝试未被原开局采用的辅助或控场技能，保留原路线作比较。
         var missing = strategy.Available & ~strategy.Classify(original.First);
         if (missing != Approach.Attack && !profile.Lethal && original.First.Length >= 4 && !Stop())
@@ -133,12 +145,33 @@ public static partial class FormationTrials
                 token, quickOnly: true, tried: Skip, stop: Stop);
             if (other != null) Consider(other);
         }
-        if (!Stop())
+        if (strategy.Available != Approach.Attack && !Stop())
             foreach (var candidate in Search(battle, 800, sampled, offset + 12, token, Stop, strategy, tried).Take(8))
                 Consider(candidate);
+
+        // 每次只展开比当前胜局短的路线。先从初盘重排，再保留前几轮重搜收尾。
+        void Shorten(Node? prefix, int width, int seed, bool random)
+        {
+            int limit = best.Orders.Length - 1;
+            if ((prefix?.Path.Length ?? 0) >= limit || Stop()) return;
+            foreach (var candidate in Search(battle, width, random, seed, token, Stop, tried: tried,
+                prefix: prefix, maxRounds: limit).Take(16))
+                if (Consider(candidate) || Stop()) break;
+        }
+        Shorten(null, best.Orders.Length == 2 ? 400 : 1200, offset + 13, sampled);
+        if (best.Orders.Length > 2)
+            Shorten(null, 640, offset + 14, false);
+        if (best.Orders.Length > 2 && !Stop())
+            foreach (var prefix in Prefixes(battle, best.Orders, sampled ? rank.Seed : null))
+            {
+                if (Stop()) break;
+                Shorten(prefix, 240, offset + 32 + prefix.Path.Length, false);
+            }
+        if ((sampled || continuing) && most == count && best.Orders.Length > 1 && !Stop())
+            RefineTurns(battle, best, token, Stop, tried, Consider);
         if (ReferenceEquals(best, original) || count == 1) return best;
 
-        return Confirm(battle, original, best, sampled, token, Stop);
+        return Confirm(battle, original, best, sampled, token, () => clock.ElapsedMilliseconds >= until);
     }
 
     // 排名样本可能漏掉低概率的战败。额外复测也占比较预算，未完成就沿用原方案。
@@ -150,6 +183,12 @@ public static partial class FormationTrials
         int wins = Repeat(battle, best.Orders, CheckSamples, checkSeed, token, out var after,
             sampled ? baseline : CheckSamples, stop);
         if (stop() || wins == 0 || !sampled && wins != CheckSamples) return original;
+        // 全胜方案不能靠少量样本中的提前暴击换取更短轮数。独立抽样，遇到败局立即停止。
+        if (baseline == CheckSamples && wins == baseline && after.Rounds < before.Rounds)
+        {
+            const int extra = 512;
+            if (Repeat(battle, best.Orders, extra, 4000, token, out _, extra, stop) != extra) return original;
+        }
         return wins > baseline || wins == baseline && after.BetterThan(before) ? best : original;
     }
 }

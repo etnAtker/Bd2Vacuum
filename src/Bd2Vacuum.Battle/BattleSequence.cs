@@ -44,6 +44,17 @@ public sealed record Encounter(Rules Rules, double MaxDefense, Fighter[] Allies,
         return false;
     }
 
+    // 只约束准备时存活的正式队员。阵亡格和召唤物退场不计入新增减员。
+    internal bool ViolatesCasualtyLimit(Board board)
+    {
+        if (AllowDeaths) return false;
+        foreach (var unit in board.Units)
+            if (unit.Hp == 0)
+                foreach (var ally in Allies)
+                    if (unit.Id == ally.Id && ally.Hp > 0) return true;
+        return false;
+    }
+
     internal Fighter[] Team(Board board, bool livingOnly = true)
     {
         var team = new Fighter[Allies.Length + board.Summons.Length + Pets.Length];
@@ -107,6 +118,8 @@ public static class BattleSequence
             int turn = battle.FirstTurn + 2 * i;
             var result = Advance(battle, board, turn, orders[i], critical);
             if (!result.Won) result = Advance(battle, result.Final, turn + 1, null, critical);
+            if (battle.ViolatesCasualtyLimit(result.Final))
+                throw new InvalidOperationException($"第 {turn} 回合的方案违反禁止减员设置");
             if (result.Won)
             {
                 if (i + 1 != orders.Length) throw new InvalidOperationException("胜利后仍有行动指令");

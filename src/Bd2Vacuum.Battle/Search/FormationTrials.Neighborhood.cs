@@ -61,9 +61,31 @@ public static partial class FormationTrials
         return best;
     }
 
-    private static IEnumerable<Node> Prefixes(Encounter battle, Placement[][] orders, int failure)
+    // 固定方案也可能提前结算。先用少量胜局筛选能缩短平均轮数的局部替换。
+    private static void RefineTurns(Encounter battle, Solution best, CancellationToken token, Func<bool> stop,
+        Func<Placement[], bool>? tried, Func<Solution, bool> consider)
     {
-        var random = new Random(failure);
+        const int screening = 4;
+        Repeat(battle, best.Orders, screening, 0, token, out var current, stop: stop);
+        for (int step = best.Orders.Length - 2; step >= 0 && !stop(); step--)
+            foreach (var moves in Variants(best.Orders[step], battle.Rules))
+            {
+                if (stop()) return;
+                if (step == 0 && tried?.Invoke(moves) == true) continue;
+                var orders = (Placement[][])best.Orders.Clone();
+                orders[step] = moves;
+                if (Repeat(battle, orders, screening, 0, token, out var early, screening, stop) < screening ||
+                    early.Rounds >= current.Rounds) continue;
+                var candidate = best with { Orders = orders };
+                if (!consider(candidate)) continue;
+                best = candidate;
+                current = early;
+            }
+    }
+
+    private static IEnumerable<Node> Prefixes(Encounter battle, Placement[][] orders, int? seed)
+    {
+        var random = seed.HasValue ? new Random(seed.Value) : null;
         var board = BattleSequence.Initial(battle);
         var states = new List<Board>();
         for (int i = 0; i < orders.Length && i + 1 < RepairRounds; i++)

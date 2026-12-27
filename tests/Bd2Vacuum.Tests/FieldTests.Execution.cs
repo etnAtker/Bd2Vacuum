@@ -82,6 +82,13 @@ internal static partial class FieldTests
             var turn = plan.Turns.Single();
             Assert(turn.Fighters.Count(u => u.Character == 70461) == 3 && turn.Moves.Length == 5);
             Assert(turn.Moves.Select(m => m.Costume).SequenceEqual([3801, 0, 67801, -1, 3501]));
+            // 续算时局部编号可以变化。重新绑定后返回新快照对应的指令与验算次数。
+            var changed = (JObject)data.DeepClone();
+            var allies = changed["board"]!["blue"]!;
+            foreach (var unit in allies["units"]!) unit["id"] = 100 + (int)unit["id"]!;
+            allies["order"] = new JArray(allies["order"]!.Values<int>().Select(id => 100 + id));
+            var rebound = FieldPlan.Solve(changed, default, new(), 3, remaining: [turn.Moves]);
+            Assert(rebound.Turns.Single().Moves.SequenceEqual(turn.Moves) && rebound.Notices.Contains("模拟获胜 512/512 次"));
             state.Units = turn.Moves.Select(m => new TacticsUnit(m.Character, m.Character.ToString(), m.Cell,
                 m.Costume, m.Costume > 0 ? m.Costume.ToString() : null, m.Burst, m.Pet)).ToArray();
             state.Sp--;

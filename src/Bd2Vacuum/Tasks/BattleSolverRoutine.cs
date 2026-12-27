@@ -62,14 +62,15 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
         return new Execute(this, state.BattleKey, mode == SolverMode.Arrange, settings, search);
     }
 
-    private Search BeginSearch(TacticsState state, int attempt = 0, FieldMove[][]? tried = null, JObject? snapshot = null)
+    private Search BeginSearch(TacticsState state, int attempt = 0, FieldMove[][]? tried = null, JObject? snapshot = null,
+        FieldMove[][]? remaining = null)
     {
         Plan = null;
         Moves = [];
         battleKey = state.BattleKey;
         FirstTurn = state.Turn;
         work.Dispose();
-        return new Search(this, snapshot ?? state.Capture!(), work, options, state.Turn, attempt, tried);
+        return new Search(this, snapshot ?? state.Capture!(), work, options, state.Turn, attempt, tried, remaining);
     }
 
     private void Publish(FieldPlan plan)
@@ -93,7 +94,7 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
     }
 
     private sealed class Search(BattleSolverRoutine owner, JObject snapshot, BackgroundWork<FieldPlan> job,
-        SolverSettings settings, int turn, int attempt, FieldMove[][]? tried)
+        SolverSettings settings, int turn, int attempt, FieldMove[][]? tried, FieldMove[][]? remaining)
         : Session("正在搜索胜局")
     {
         internal bool NoSolution { get; private set; }
@@ -105,7 +106,7 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
             { Fail("已离开当前准备界面"); return null; }
             try
             {
-                var result = job.Get("battle", token => FieldPlan.Solve(snapshot, token, settings, turn, attempt, tried, now));
+                var result = job.Get("battle", token => FieldPlan.Solve(snapshot, token, settings, turn, attempt, tried, now, remaining));
                 if (result == null) return null;
                 if (state.Capture == null || (result.Turns.Length > 0
                     ? !result.Turns[0].Matches(state) || !result.Turns[0].Evidence.Matches(TurnEvidence.Capture(state.Capture(), turn))
@@ -168,6 +169,8 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
         private void Replan(long now, TacticsState state, JObject? snapshot = null)
         {
             since = now;
+            var remaining = round > 0 && state.Turn == owner.FirstTurn + round * 2 && owner.Plan is { } plan &&
+                round < plan.Turns.Length ? plan.Turns.Skip(round).Select(t => t.Moves).ToArray() : null;
             round = 0;
             // 只对本场同回合、同盘面已经实际提交过的行动让位。后台任务只拿纯数据。
             snapshot ??= state.Capture!();
@@ -177,7 +180,7 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
                 var actual = TurnEvidence.Capture(snapshot, state.Turn);
                 tried = history.Where(t => t.Matches(state) && t.Evidence.Matches(actual)).Select(t => t.Moves).ToArray();
             }
-            search = owner.BeginSearch(state, retries, tried, snapshot);
+            search = owner.BeginSearch(state, retries, tried, snapshot, remaining);
             Status = new("solver", "running", $"第 {state.Turn} 回合 · 重新求解");
             ResetObservations();
         }

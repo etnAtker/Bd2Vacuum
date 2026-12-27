@@ -51,17 +51,25 @@ public static class FormationSearch
         }
     }
 
+    internal static bool ValidPositions(Placement[] plan, Rules rules)
+    {
+        for (int i = 0; i < plan.Length; i++)
+        {
+            var move = plan[i];
+            if ((uint)move.Cell >= (uint)rules.Cells) return false;
+            for (int j = 0; j < i; j++)
+                if (plan[j].Actor == move.Actor || plan[j].Cell == move.Cell) return false;
+        }
+        return true;
+    }
+
     internal static Fighter[] Place(Fighter[] units, Placement[] plan, Rules rules, TurnBuffers? buffers = null)
     {
-        if (plan.Length != units.Length) throw new ArgumentException("出手队列或站位不合法");
+        if (plan.Length != units.Length || !ValidPositions(plan, rules)) throw new ArgumentException("出手队列或站位不合法");
         var placed = new Fighter[plan.Length];
         for (int i = 0; i < plan.Length; i++)
         {
             var move = plan[i];
-            if ((uint)move.Cell >= (uint)rules.Cells) throw new ArgumentException("出手队列或站位不合法");
-            for (int j = 0; j < i; j++)
-                if (plan[j].Actor == move.Actor || plan[j].Cell == move.Cell)
-                    throw new ArgumentException("出手队列或站位不合法");
             Fighter? actor = null;
             foreach (var u in units)
                 if (u.Id == move.Actor) { actor = u; break; }
@@ -158,9 +166,8 @@ public static class FormationSearch
         // 教材优先搜索无需碰撞的击退路线，避免碰撞伤害改变后续选敌。
         var plan = SolveCore(battle with { AllowPushCollision = false }, token, quickFirst, tried);
         if (plan == null) return SolveCore(battle, token, quickFirst, tried);
-        // 长线反复召唤能避开碰撞，但可能多等几轮冷却。只再检查能提前获胜的轮数。
-        if (battle.Pets.Length > 0 && plan.Orders.SelectMany(o => o)
-            .Where(m => m.Cast && battle.Summoner(m.Actor)).GroupBy(m => m.Actor).Any(g => g.Count() > 1))
+        // 等待自爆或重召可能多耗数轮。允许碰撞时只补查能提前获胜的轮数。
+        if (battle.AllowPushCollision && battle.Pets.Length > 0 && plan.Orders.Length > 1)
             return SolveCore(battle, token, quickFirst, tried, plan.Orders.Length - 1) ?? plan;
         return plan;
     }
@@ -201,6 +208,7 @@ public static class FormationSearch
             Turn opening;
             try { opening = BattleSequence.Open(battle, first); }
             catch (CollisionException) { continue; }
+            if (battle.ViolatesCasualtyLimit(opening.Final)) continue;
             if (opening.Won) return new Solution([first], openings, finishes);
             if (!battle.Incoming)
             {
@@ -209,17 +217,19 @@ public static class FormationSearch
                 if (!seen.Add(key)) continue;
             }
             var middle = BattleSequence.EnemyTurn(battle, opening.Final);
+            if (battle.ViolatesCasualtyLimit(middle.Final)) continue;
             if (middle.Won) return new Solution([first], openings, finishes);
             if (middle.Final.Units.Any(u => u.Hp == 0 && byActor.ContainsKey(u.Id))) continue;
             foreach (var second in candidates ?? PushFinishes(battle, middle.Final))
             {
                 token.ThrowIfCancellationRequested();
                 var casts = second.Where(m => m.Cast);
+                int turn = battle.FirstTurn + 2;
                 if (casts.Sum(m => BattleSequence.Cost(battle, middle.Final, byActor[m.Actor], m.Burst)) > middle.Final.BlueSp ||
-                    casts.Any(m => !BattleSequence.Available(middle.Final, byActor[m.Actor], 3))) continue;
+                    casts.Any(m => !BattleSequence.Available(middle.Final, byActor[m.Actor], turn))) continue;
                 if (finishes++ >= limit) return null;
-                var end = BattleSequence.Advance(battle, middle.Final, 3, second, false);
-                if (end.Won) return new Solution([first, second], openings, finishes);
+                var end = BattleSequence.Advance(battle, middle.Final, turn, second, false);
+                if (end.Won && !battle.ViolatesCasualtyLimit(end.Final)) return new Solution([first, second], openings, finishes);
             }
         }
         return null;
