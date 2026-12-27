@@ -9,18 +9,38 @@ internal static class BattleSnapshot
     internal static object? Immunity(Proto.Design.common.BuffTable effect)
     {
         if (effect.ClassType != "Immune" || effect.BuffValue <= 0) return null;
-        var rule = ὬὫὭὮὢὩὯὯὡὭὣ.ὤὪὩὢὧὡὬὯὧὪὮ((int)effect.BuffValue);
-        return rule == null ? null : new { rule.Id, rule.BuffClassType, rule.BuffSubType, rule.BuffGroupType };
+        return Immunity((int)effect.BuffValue);
+    }
+
+    internal static object? Immunity(int group)
+    {
+        if (group <= 0) return null;
+        var rule = ὬὫὭὮὢὩὯὯὡὭὣ.ὤὪὩὢὧὡὬὯὧὪὮ(group)
+            ?? throw new InvalidDataException($"缺少免疫组 {group}");
+        return new { rule.Id, rule.BuffClassType, rule.BuffSubType, rule.BuffGroupType };
     }
 
     private static object? External(Proto.Design.common.BuffTable e)
     {
         if (e.BuffMakerType is not (2 or 6)) return null;
+        object? child = null;
+        if (e.AddBuffId > 0 && e.ClassType is "WoundedAddBuff" or "ChainAddBuff")
+        {
+            var linked = ὬὫὭὮὢὩὯὯὡὭὣ.ὦὢὤὭὯὬὭὢὥὢὮ(e.AddBuffId)
+                ?? throw new InvalidDataException($"缺少外部附加效果 {e.AddBuffId}");
+            child = LinkedEffect(linked);
+        }
+        return LinkedEffect(e, child);
+    }
+
+    private static object LinkedEffect(Proto.Design.common.BuffTable e, object? child = null)
+    {
         return new
         {
             e.Id, e.ClassType, e.SubType, e.BuffTurn, e.StatType, e.BuffType, e.BuffMakerType, e.BuffCountType,
             e.OverLapCount, e.OverLapMax, e.OverLapRedeucePerTurn, e.BuffValue, e.MagicValue, e.OwnerType,
-            e.AddBuffId, e.BuffApplyType, e.ConditionAddBuffId, groups = e.BuffGroup.ToArray(), immunity = Immunity(e)
+            e.AddBuffId, e.BuffApplyType, e.ConditionAddBuffId, groups = e.BuffGroup.ToArray(), immunity = Immunity(e),
+            counted = e.ClassType == "ChainAddBuff" ? child : null, wounded = e.ClassType == "WoundedAddBuff" ? child : null
         };
     }
 
@@ -87,14 +107,14 @@ internal static class BattleSnapshot
             return null;
         }
 
-        // 持续效果仍持有已退场的创建者。只采集被引用的召唤物，不再遍历它身上的效果。
+        // 持续效果仍持有已退场的创建者。只采集被引用的召唤物和可破坏物，不再遍历它身上的效果。
         var retired = new List<Unit>();
         int? SourceId(Unit? source)
         {
             if (!input || source == null) return null;
             if (LocalId(source) is int current) return current;
             int number = source.ὨὭὮὧὯὢὯὧὭὨὯ;
-            if (number <= 0 || !source.ὦὫὢὧὯὣὠὧὢὨὣ && source.ὡὬὤὣὡὠὣὩὯὡὥ.Type != 5) return null;
+            if (number <= 0 || !source.ὦὫὢὧὯὣὠὧὢὨὣ && source.ὡὬὤὣὡὠὣὩὯὡὥ.Type is not (3 or 5)) return null;
             foreach (var member in blue.Concat(red))
                 if (member.ὨὭὮὧὯὢὯὧὭὨὯ == number)
                 {
@@ -149,6 +169,7 @@ internal static class BattleSnapshot
                     skill.TargetType, skill.MainTargetType, skill.MainTargetValue, skill.RepeatCount },
                 rules = new
                 {
+                    immunity = Immunity(pet.ὤὠὨὮὧὭὨὤὦὬὭ),
                     element = table.Element, targetType = pet.ὨὮὬὤὥὩὯὮὧὩὨ, spGain = pet.ὦὯὭὯὡὫὣὩὯὮὫ, attackType = pet.ὥὯὭὨὡὦὦὬὥὭὥ,
                     range = pet.ὤὣὤὣὨὣὬὤὭὩὪ, rangeCount = pet.ὥὯὫὮὧὣὦὠὦὯὤ,
                     knockback = pet.ὠὣὦὪὦὨὧὠὪὨὪ == 0 ? null : Effect(pet.ὠὣὦὪὦὨὧὠὪὨὪ, false),
@@ -206,6 +227,7 @@ internal static class BattleSnapshot
                         skill.AttackRange, skill.AttackRangeCount, skill.TargetType, skill.MainTargetType, skill.MainTargetValue, skill.RepeatCount,
                         basic = new
                         {
+                            immunity = Immunity(costume.ὤὠὨὮὧὭὨὤὦὬὭ),
                             targetType = costume.ὨὮὬὤὥὩὯὮὧὩὨ, spGain = costume.ὦὯὭὯὡὫὣὩὯὮὫ, attackType = costume.ὥὯὭὨὡὦὦὬὥὭὥ,
                             range = costume.ὤὣὤὣὨὣὬὤὭὩὪ, rangeCount = costume.ὥὯὫὮὧὣὦὠὦὯὤ
                         },
@@ -214,6 +236,7 @@ internal static class BattleSnapshot
                     } };
             }).ToArray(),
             bursts = retired || c.ὠὪὭὪὨὥὬὮὥὤὧ == Side.TT_BLUE ? BurstRules(c.ὥὤὩὢὩὯὢὧὮὢὬ) : null,
+            immunity = Immunity(basic.ὤὠὨὮὧὭὨὤὦὬὭ),
             targetType = basic.ὨὮὬὤὥὩὯὮὧὩὨ, spGain = basic.ὦὯὭὯὡὫὣὩὯὮὫ, attackType = basic.ὥὯὭὨὡὦὦὬὥὭὥ,
             range = basic.ὤὣὤὣὨὣὬὤὭὩὪ, rangeCount = basic.ὥὯὫὮὧὣὦὠὦὯὤ,
             element = c.ὡὬὤὣὡὠὣὩὯὡὥ.Element, knockback = basic.ὠὣὦὪὦὨὧὠὪὨὪ == 0 ? null : Effect(basic.ὠὣὦὪὦὨὧὠὪὨὪ),

@@ -20,6 +20,102 @@ internal static partial class FieldTests
         var duel = new Encounter(rules, 0.9, [Unit(1, 0, 400, 100)], [Unit(2, 0, 500, 70)],
             0, 0, [], [Cast(1)], [Cast(2)]);
 
+        check("导出保留已确认无免疫的空值，缺采样的规则保持缺失", () =>
+        {
+            var data = Load();
+            var units = data["board"]!["blue"]!["units"]!;
+            units[0]!["rules"]!["immunity"] = null;
+            ((JObject)units[1]!["rules"]!).Remove("immunity");
+            var exported = BattleScenario.Extract(new JObject(), data, data).Export()["blue"]!["units"]!;
+            JToken RulesFor(int index) => exported.Single(u => (int)u["character"]! == (int)units[index]!["character"]!)["rules"]!;
+            Assert(RulesFor(0)["immunity"]?.Type == JTokenType.Null && RulesFor(1)["immunity"] == null);
+        });
+        check("服装免疫组 12 保留击退伤害、连锁和 SP，横推不移位，后推不碰撞", () =>
+        {
+            var target = Unit(2, 1, 5145, 70) with
+            {
+                Immunities = OpeningReader.Immunities(JObject.Parse("""
+                    {"immunity":{"Id":12,"BuffClassType":["KnockBack","BuffParent"],
+                        "BuffSubType":[0,4],"BuffGroupType":[1005,1003]}}
+                    """))
+            };
+            var push = OpeningReader.Push(1, JObject.Parse("""
+                {"targetType":0,"attackType":0,"rangeCount":1,"spGain":1,
+                 "knockback":{"Id":2002,"ClassType":"KnockBack","SubType":2,"StatType":3,"BuffValue":0,
+                    "BuffTurn":1,"MagicValue":0.25,"ConditionAddBuffId":0,"OwnerType":0,"groups":[101,200,300,1005]}}
+                """));
+            var battle = duel with
+            {
+                Enemies = [target, Unit(3, 4, 1012, 50)], Opposing = [Cast(2), Cast(3)], Pushes = [push]
+            };
+            var left = BattleSequence.Open(battle, [new(1, 1)]);
+            Assert(left.Hits.Single() is { Target: 2, Value: 1 } && left.Final.BlueSp == 1);
+            Assert(left.Final.Units.Single(u => u.Id == 2) is { Cell: 1, Hp: 5144, Chain: 1 });
+            var back = push with { Direction = 4, Damage = push.Damage with { SubType = 4 } };
+            var rear = BattleSequence.Open(battle with { Pushes = [back] }, [new(1, 1)]);
+            Assert(rear.Hits.Single().Target == 2 && rear.Final.Units.Single(u => u.Id == 3).Hp == 1012);
+            var opening = Simulator.Resolve(new Opening(rules, [duel.Allies[0] with { Cell = 1 }], battle.Enemies, 0, 0, [back]));
+            Assert(opening.Hits.Single().Value == 1 && opening.Final.Units.Single(u => u.Id == 2).Cell == 1);
+            var skill = Cast(1) with { Damage = back.Damage, Knockback = new Displacement(4, 1, 0.25) };
+            Assert(BattleSequence.Open(battle with { Friendly = [skill] }, [new(1, 1, true)]).Hits.Length == 1);
+            var other = back with { Damage = back.Damage with { Groups = [101] } };
+            var normal = BattleSequence.Open(battle with { Pushes = [other] }, [new(1, 1)]);
+            Assert(normal.Hits.Any(h => h.Collision && h.Target == 3 && h.After == 0));
+        });
+        check("固有免疫按当前服装、效果类型、子类型和组匹配，驱散零值须精确匹配", () =>
+        {
+            var target = duel.Enemies[0] with
+            {
+                Immunities = OpeningReader.Immunities(JObject.Parse("""
+                    {"immunity":{"BuffClassType":["BuffParent"],"BuffSubType":[4],"BuffGroupType":[1003]},
+                     "reservations":[{"costume":101,"alternate":{"basic":{"immunity":{
+                        "BuffClassType":["BuffGroupCancel"],"BuffSubType":[0],"BuffGroupType":[0]}}}}]}
+                    """))
+            };
+            var silence = new Effect(10, 0, 0, 4) { ClassType = "BuffParent", SubType = 4, Groups = [1003] };
+            Assert(target.ImmuneTo(silence) && !target.ImmuneTo(silence with { SubType = 3 }));
+            Assert(!target.ImmuneTo(silence with { CountType = 2 }) && !target.ImmuneTo(silence with { CountType = 3 }));
+            target = target with { ActiveCostume = 101 };
+            var dispel = new Effect(11, 0, 0) { ClassType = "BuffGroupCancel", Groups = [0] };
+            Assert(!target.ImmuneTo(silence) && target.ImmuneTo(dispel));
+            Assert(!target.ImmuneTo(dispel with { SubType = 1 }) && !target.ImmuneTo(dispel with { Groups = [101] }));
+        });
+        check("本回合阵亡单位保留范围目标格，施法者周围的增益只作用于范围内存活单位", () =>
+        {
+            var shield = Mod(31, ModifierKind.Barrier, 0, 0.2, 4) with { AroundOwner = true };
+            var battle = duel with
+            {
+                Allies = [duel.Allies[0], Unit(4, 1, 400, 100)],
+                Friendly = [Cast(1) with { Skip = true }, Cast(4) with { Range = 12 }],
+                Enemies = [Unit(2, 1, 500, 70), Unit(3, 4, 1, 10), Unit(5, 7, 500, 70)],
+                Opposing = [Cast(2) with { Damage = null, Range = 12, Team = [shield], InitialAction = 1002,
+                    Reservations = [new Reservation(1002, 0, 1)] }, Cast(3), Cast(5)]
+            };
+            var start = BattleSequence.Open(battle, [new(1, 1, true), new(4, 4, true)]);
+            Assert(start.Hits.First() is { Target: 3, After: 0 });
+            Assert(start.Steps[1].Targets.SequenceEqual([2, 0, 0, 3, 0, 0]));
+            var reply = BattleSequence.Advance(battle, start.Final, 2, null);
+            Assert(reply.Steps[0].Targets.SequenceEqual([2, 0, 0, 3, 0, 0]));
+            Assert(reply.Steps[0].Board.Buffs.Single().Target == 2);
+        });
+
+        check("可破坏物退场后的沉默保留来源，续算不恢复占格", () =>
+        {
+            var status = Mod(950400001, ModifierKind.Silence, 0, 0, 8);
+            var explosion = Cast(3) with { Damage = null, Range = 12, Hostile = [status] };
+            var battle = duel with
+            {
+                Enemies = [duel.Enemies[0] with { Cell = 1 }, Unit(3, 0, 1, 1) with { OnDestroyed = explosion }]
+            };
+            var after = BattleSequence.Open(battle, [new(1, 0, true)]).Final;
+            Assert(after.Units.All(u => u.Id != 3) && after.Retired.Single().Unit.Id == 3);
+            var resume = BattleSequence.Resume(battle with { FirstTurn = 3 }, after.Buffs, after with { Buffs = [] });
+            Assert(BattleSequence.Initial(resume).Buffs.Single() is { Target: 2, Source: 3, Silence: true });
+            var source = after.Retired.Single();
+            var copy = source.Unit with { OnDestroyed = explosion with { Hostile = [status] } };
+            var same = after with { Retired = [source with { Unit = copy }] };
+            Assert(TurnEvidence.From(after, battle, id => id).Matches(TurnEvidence.From(same, battle, id => id)));
+        });
         check("技能自身的无视闪避覆盖首段和纯状态，普通攻击仍受闪避影响", () =>
         {
             var dodge = Mod(900, ModifierKind.Dodge, 0, 1, 4);
@@ -266,6 +362,11 @@ internal static partial class FieldTests
             removed["id"] = 10;
             removed["battleId"] = 77;
             removed["hp"] = 0;
+            removed["baseStats"] = removed["buffs"] = null;
+            removed["pet"] = removed["destructible"] = null;
+            removed["rules"]!["immunity"] = JObject.Parse("""
+                {"Id":1,"BuffClassType":["KnockBack"],"BuffSubType":[0],"BuffGroupType":[1005]}
+                """);
             removed["rules"]!["effects"] = new JArray(Status(911, "DotDamage", 4, 0.1, 4, 0));
             board["retired"] = new JArray(removed);
             var target = board["blue"]!["units"]![0]!;
@@ -275,6 +376,7 @@ internal static partial class FieldTests
             target["buffs"] = new JArray(dot);
             var normal = BattleSequence.Initial(BattleScenario.Extract(new JObject(), data, data).ReadPreparation(3).Build());
             Assert(normal.Buffs.Single(b => b.Effect.Id == 911).SourceAction?.Actor == 10);
+            Assert(removed["baseStats"]?.Type == JTokenType.Null && normal.Retired.Single().Unit.BaseMagic == null);
             dot["sourceBurst"] = 1;
             var external = Status(912, "DotDamage", 4, 0.1, 4, 0);
             external["BuffMakerType"] = 6;

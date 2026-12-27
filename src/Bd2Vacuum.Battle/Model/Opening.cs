@@ -19,6 +19,17 @@ public sealed record Rules(int Width, int Cells, int MaxSp, long MinDamage, doub
     public int? SpReductionMin { get; init; }
     public int? SpReductionMax { get; init; }
 }
+internal readonly record struct ImmunityRule(int? Costume, string ClassType, int SubType, int Group)
+{
+    internal bool Matches(Effect effect, int[]? groups)
+    {
+        if (effect.CountType is 2 or 3 || ClassType != effect.ClassType) return false;
+        bool exact = ClassType == "BuffGroupCancel";
+        if ((exact || SubType != 0) && SubType != effect.SubType) return false;
+        return !exact && Group == 0 || (groups ?? effect.Groups)?.Contains(Group) == true;
+    }
+}
+
 public sealed record Fighter(int Id, int Cell, long Hp, long MaxHp, int Chain, int Element,
     double Physical, double Magic, double Defense, double MagicDefense, double ElementDamage, double Resistance)
 {
@@ -26,15 +37,28 @@ public sealed record Fighter(int Id, int Cell, long Hp, long MaxHp, int Chain, i
     public double CritDamage { get; init; }
     public double? BasePhysical { get; init; }
     public double? BaseMagic { get; init; }
+    internal bool? MagicAttack { get; init; }
     public Skill? OnDestroyed { get; init; }
     public bool Spawned { get; init; }
     // 空值沿用准备快照中的服装。实际施放备用技能后，换装状态随角色跨回合保留。
     public int? ActiveCostume { get; init; }
+    internal ImmunityRule[] Immunities { get; init; } = [];
+
+    // 固有免疫随实际出手的服装切换。驱散的两个零值也要逐项匹配。
+    internal bool ImmuneTo(Effect effect, int[]? groups = null)
+    {
+        foreach (var rule in Immunities)
+            if (rule.Costume == ActiveCostume && rule.Matches(effect, groups)) return true;
+        return false;
+    }
 }
 public enum DamageScaling { None, CasterBuffs, TargetDebuffs, CasterShield, TargetGroup, CasterGroup }
 
 public sealed record Effect(int Id, int Stat, double Rate, int Duration = 0)
 {
+    internal string? ClassType { get; init; }
+    internal int SubType { get; init; }
+    internal int CountType { get; init; }
     public bool TargetBasis { get; init; }
     public int[]? Groups { get; init; }
     public bool Pure { get; init; }

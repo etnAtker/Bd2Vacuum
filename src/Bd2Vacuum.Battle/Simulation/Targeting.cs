@@ -181,9 +181,10 @@ internal static class Targeting
         return cells.ToArray();
     }
 
-    public static int Push(Fighter?[] grid, int width, int cell, int direction, int distance)
+    public static int Push(Fighter?[] grid, int width, int cell, Move move)
     {
-        int to = Landing(grid, width, cell, direction, distance, out var collision);
+        if (grid[cell]!.ImmuneTo(move.Damage)) return cell;
+        int to = Landing(grid, width, cell, move.Direction, move.Distance, out var collision);
         return collision == null ? to : throw new CollisionException();
     }
 

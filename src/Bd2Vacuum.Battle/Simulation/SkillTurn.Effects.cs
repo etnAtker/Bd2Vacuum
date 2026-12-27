@@ -7,6 +7,19 @@ internal sealed partial class SkillTurn
         hasAura |= m.Aura != null;
         hasReactiveDamage |= m.Kind == ModifierKind.ReactiveDamage;
         hasChainAdd |= m.Kind == ModifierKind.ChainAdd;
+        hasChainLimit |= m.Kind == ModifierKind.ChainLimit;
+        hasImmunity |= m.Immunities.Length != 0;
+    }
+
+    private bool Immune(Fighter target, Effect effect, int[]? groups = null)
+    {
+        if (target.ImmuneTo(effect, groups)) return true;
+        if (!hasImmunity || effect.CountType is 2 or 3) return false;
+        foreach (var b in buffs)
+            if (b.Target == target.Id)
+                foreach (var rule in Mod(b).Immunities)
+                    if (rule.Matches(effect, groups)) return true;
+        return false;
     }
 
     private long ShieldValue(Effect effect, int source, int target, double rate) =>
@@ -100,7 +113,7 @@ internal sealed partial class SkillTurn
         {
             if (original.Maker == 5 || original.BeforeHit != beforeHit || repeat != 0 && original.Kind != ModifierKind.Dispel) continue;
             if (SelectStatus(original, id, mainTarget, beforeHit ? skill.Actor : 0) is not { } m) continue;
-            Apply(m, skill.Actor, id, origin: skill);
+            if (!Apply(m, skill.Actor, id, origin: skill)) continue;
             if (m.Kind is ModifierKind.Silence or ModifierKind.Stun && player && actions.TryGetValue(id, out int action) && action != 0)
             {
                 var reserved = battle.Opposing.Single(s => s.Actor == id).Reservations.Single(r => r.Costume == action);
@@ -153,16 +166,15 @@ internal sealed partial class SkillTurn
         units[target] = recipient with { Hp = Math.Min(recipient.MaxHp, recipient.Hp + (long)(decimal)amount) };
     }
 
-    private void Apply(Modifier m, int source, int target, int count = 1, Skill? origin = null)
+    private bool Apply(Modifier m, int source, int target, int count = 1, Skill? origin = null)
     {
+        if (Immune(units[target], m.Effect, m.Groups)) return false;
         // 变身期间复用原技能，不刷新变身剩余回合。
-        if (m.Kind == ModifierKind.Transformation && buffs.Any(b => b.Target == target && b.Effect.Id == m.Effect.Id)) return;
+        if (m.Kind == ModifierKind.Transformation && buffs.Any(b => b.Target == target && b.Effect.Id == m.Effect.Id)) return false;
         // 禁疗只匹配配置指定的治疗组。获得禁疗时清除已有的普通治疗，随后拒绝同组的新治疗。
         if (m.Kind == ModifierKind.StatusImmunity)
             buffs.RemoveAll(b => b.Target == target && Mod(b) is { Kind: ModifierKind.Heal, Maker: 0, CountType: not (2 or 3) } heal &&
                 heal.Groups.Contains(m.ExcludedGroup));
-        if (m.Kind == ModifierKind.Heal && m.CountType is not (2 or 3) &&
-            Active(target, ModifierKind.StatusImmunity).Any(b => m.Groups.Contains(Mod(b).ExcludedGroup))) return;
         if (m.Kind == ModifierKind.ExtendDuration)
         {
             for (int i = 0; i < buffs.Count; i++)
@@ -172,13 +184,12 @@ internal sealed partial class SkillTurn
                     buffs[i] = current with { Effect = current.Effect with
                         { Duration = current.Effect.Duration + (int)m.Effect.Rate } };
             }
-            return;
+            return true;
         }
         if (m.Kind == ModifierKind.Dispel)
         {
-            if (m.SubType is 0 or 1 && Has(target, ModifierKind.DispelImmunity)) return;
             Dispel(m, target);
-            return;
+            return true;
         }
         if (m.Kind == ModifierKind.ResetCooldown)
         {
@@ -187,7 +198,7 @@ internal sealed partial class SkillTurn
                 turns.Remove(key);
                 reductions?.Remove(key);
             }
-            return;
+            return true;
         }
         if (m.Kind == ModifierKind.Cooldown)
         {
@@ -195,12 +206,12 @@ internal sealed partial class SkillTurn
                 battle.Opposing.Single(s => s.Actor == target).Costume : 0;
             foreach (var key in turns.Keys.Where(k => k.Actor == target && (costume == 0 || costume == k.Costume)).ToArray())
                 turns[key] += (int)m.Effect.Rate;
-            return;
+            return true;
         }
         if (m.Kind == ModifierKind.Heal && m.Effect.Duration == 0)
         {
             Heal(m.Effect, source, target);
-            return;
+            return true;
         }
         if (m.HealthCost > 0)
         {
@@ -229,6 +240,7 @@ internal sealed partial class SkillTurn
         Observe(m);
         if (m.Aura != null) RefreshAuras();
         if (m.Kind is ModifierKind.Stat or ModifierKind.Pressure) RefreshStats(target);
+        return true;
     }
 
     private bool MatchesCondition(Modifier m, int id)
@@ -248,7 +260,7 @@ internal sealed partial class SkillTurn
         bool matches = (gate.MainTarget == null || gate.MainTarget == (id == mainTarget)) &&
             (gate.TargetElement == null || gate.TargetElement == units[id].Element) &&
             (gate.TargetMagic == null || gate.TargetMagic == Magic(id)) &&
-            (gate.ChainMinimum == 0 || units[id].Chain + (beforeHit == 0 ? 0 : ChainGain(beforeHit, id)) >= gate.ChainMinimum) &&
+            (gate.ChainMinimum == 0 || (beforeHit == 0 ? units[id].Chain : NextChain(beforeHit, id, units[id].Chain)) >= gate.ChainMinimum) &&
             MatchesCondition(gate, id);
         return matches != gate.InvertCondition ? gate : m.Replacement == null ? null : m;
     }
@@ -287,6 +299,7 @@ internal sealed partial class SkillTurn
                 if (m.NextActor && next != id || m.AroundOwner && !cells!.Contains(units[id].Cell)) continue;
                 if (m.Kind == ModifierKind.Dispel && m.SubType == 6)
                 {
+                    if (Immune(units[id], m.Effect, m.Groups)) continue;
                     removed += Dispel(m, id);
                     reward = m.OnHit;
                 }

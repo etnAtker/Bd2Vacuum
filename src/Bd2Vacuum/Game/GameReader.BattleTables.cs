@@ -13,6 +13,16 @@ namespace Bd2Vacuum.Game;
 
 internal sealed partial class GameReader
 {
+    internal static void ExportCostumeImmunity()
+    {
+        var raw = Singleton<RawDataManager>.m_Instance ?? throw new InvalidOperationException("游戏数据尚未加载");
+        var costumes = raw.GetTableList<CostumeTable>(Database.DB_COMMON, nameof(CostumeTable));
+        if (costumes is not { Count: > 0 }) throw new InvalidDataException("缺少服装表");
+        var rows = costumes.Select(c => new { c.Id, immunity = BattleSnapshot.Immunity(c.BuffImmuneGroupID) });
+        File.WriteAllText(Path.Combine(ProbePaths.Directory, $"immunity-{ProbePaths.GameVersion}.json"),
+            JsonConvert.SerializeObject(new { gameMvid = typeof(RawDataManager).Module.ModuleVersionId, costumes = rows }));
+    }
+
     private static IEnumerable<object> DeckRows(int pack, IEnumerable<Deck> decks) =>
         decks.Select(d => new { Pack = pack, d.Id, d.CharId, d.CostumeId, d.CostumeId2, d.CostumeUseType,
             d.DeathTimeStartTurnPvE, d.Position, d.Sequence, d.Level, d.HealthRate, d.DamageRate });
@@ -161,6 +171,7 @@ internal sealed partial class GameReader
                     c.DefaultCostumeId, c.Element, c.UsePackTemporary, c.CharGrowthId,
                     stats = quests != null || c.Type == 5 ? BattleSnapshot.SpawnStats(c) : null }));
                 Write("costumes", Rows<CostumeTable>().Select(c => new { c.Id, c.UseUniqueCharId, c.SkillGroupId,
+                    immunity = BattleSnapshot.Immunity(c.BuffImmuneGroupID),
                     c.AttackType, c.AttackRange, c.AttackRangeCount, c.TargetType, c.SpAttackAddCount, c.NorSubAttackBuffId }));
                 Write("skills", Rows<SkillTable>().Select(s => new { s.GroupId, s.Id, s.SpReqCount, s.Cooldown, s.SkillUseRate,
                     s.AttackRange, s.AttackRangeCount, s.TargetType, s.MainTargetType, s.MainTargetValue, s.RepeatCount, s.BuffId }));

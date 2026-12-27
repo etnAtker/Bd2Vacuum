@@ -1,6 +1,6 @@
 namespace Bd2Vacuum.Battle;
 
-public enum ModifierKind { Taunt, Stat, Vulnerable, Dot, Barrier, Revival, NormalBoost, SpReduction, DotBoost, Chain, Focus, Shield, Silence, Heal, Wounded, Dispel, DeathTime, Dodge, DodgeIgnore, AvoidTarget, ChainBonus, DamageBoost, Pressure, Cooldown, Immunity, Immortal, Aura, ExtendDuration, SpRegen, ChainAdd, ChainKeeper, ReactiveDamage, StatusImmunity, Transformation, ResetCooldown, Stun, Marker, DamageType, DispelImmunity, MaxCooldownReduction }
+public enum ModifierKind { Taunt, Stat, Vulnerable, Dot, Barrier, Revival, NormalBoost, SpReduction, DotBoost, Chain, Focus, Shield, Silence, Heal, Wounded, Dispel, DeathTime, Dodge, DodgeIgnore, AvoidTarget, ChainBonus, DamageBoost, Pressure, Cooldown, Immunity, Immortal, Aura, ExtendDuration, SpRegen, ChainAdd, ChainKeeper, ReactiveDamage, StatusImmunity, Transformation, ResetCooldown, Stun, Marker, DamageType, GroupImmunity, MaxCooldownReduction, ChainLimit }
 public sealed record Reservation(int Costume, int SpReqCount, int Cooldown)
 {
     public double SkillUseRate { get; init; } = 1;
@@ -8,6 +8,13 @@ public sealed record Reservation(int Costume, int SpReqCount, int Cooldown)
 }
 public sealed record Summon(int Owner, int Character, int Element, Skill Skill, Move Push)
 {
+    internal ImmunityRule[] Immunities { get; init; } = [];
+    internal Fighter CreateUnit(Fighter owner, int cell) => owner with
+    {
+        Id = Skill.Actor, Cell = cell, Hp = owner.MaxHp, Chain = 0, Element = Element,
+        Immunities = Immunities, ActiveCostume = null
+    };
+
     public Summon ForActor(int id) => this with
     {
         Skill = Skill with { Actor = id, Basic = Skill.Basic == null ? null : Skill.Basic with { Actor = id },
@@ -47,6 +54,7 @@ public sealed record Modifier(Effect Effect, ModifierKind Kind, int SubType, int
     public double MagicRate { get; init; }
     public int? BuffType { get; init; }
     public int? Maker { get; init; }
+    internal ImmunityRule[] Immunities { get; init; } = [];
     public int ExcludedGroup { get; init; }
 }
 

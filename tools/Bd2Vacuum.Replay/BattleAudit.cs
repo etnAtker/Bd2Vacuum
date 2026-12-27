@@ -74,6 +74,8 @@ internal sealed class BattleAudit
         {
             int turn = battle.FirstTurn + i;
             var order = i % 2 == 0 ? trial.Plan.Orders[i / 2] : null;
+            // 上一单方回合结束后，先按我方准备阶段更新关卡增伤，再导出本轮快照。
+            if (i > 0 && order != null) continuous = BattleSequence.Prepare(battle, continuous, turn);
             if (i > 0 && order != null && continuous.Buffs.Length > 0)
             {
                 pending = continuous.Buffs;
@@ -137,11 +139,14 @@ internal sealed class BattleAudit
         var unit = new Fighter(1, 0, 100000, 100000, 0, 0, 100, 100, 0, 0, 0, 0);
         var basic = new Skill(2, 0, 0, false, false, 0, 1, 1, new Effect(0, 3, 1),
             [], [], [], 0, 0, 0, []);
-        var cast = basic with { Actor = 1, Costume = 1, Damage = null, Self = [effect] };
+        // 连锁附加效果必须实际命中，才能覆盖父效果生成子效果后的续算。
+        var chain = effect.Kind == ModifierKind.ChainAdd ? effect.OnHit : null;
+        var cast = basic with { Actor = 1, Costume = 1, Damage = chain == null ? null : basic.Damage, Self = [effect] };
         var battle = new Encounter(new Rules(3, 12, 20, 1, 0.1, 100000), 0.9,
             [unit], [unit with { Id = 2 }], 10, 10, [], [cast], [basic with { Basic = basic }]);
         var step = BattleSequence.Open(battle, [new Placement(1, 0, true)]).Steps.Single().Board;
         if (!step.Buffs.Any(b => b.Effect.Id == effect.Effect.Id) ||
+            chain != null && !step.Buffs.Any(b => b.Effect.Id == chain.Effect.Id) ||
             effect.Aura != null && !step.Buffs.Any(b => b.Effect.Id == effect.Aura.Child.Effect.Id))
             throw new InvalidDataException("未生成预期的持续效果");
         var state = step with { RedActions = new Dictionary<int, int> { [2] = 0 } };

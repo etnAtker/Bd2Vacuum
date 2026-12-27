@@ -28,6 +28,7 @@ internal sealed partial class SkillTurn
         for (int repeat = 0; repeat < (chain ? skill.Repeats : 1); repeat++)
         {
             if (!units.TryGetValue(skill.Actor, out var caster) || caster.Hp == 0) break;
+            int gain = 0;
             foreach (int id in ids)
             {
                 if (id == 0 || !units.TryGetValue(id, out var victim) || victim.Hp == 0 || !ignoreDodge && Evaded(id)) continue;
@@ -37,8 +38,11 @@ internal sealed partial class SkillTurn
                 // 纯持续伤害的每段命中结算受击和连锁，扣血留到回合末。
                 if (!chain) continue;
                 Wounded(id, skill.Actor, repeat, 0);
-                units[id] = units[id] with { Chain = victim.Chain + ChainGain(skill.Actor, id) };
+                int next = NextChain(skill.Actor, id, victim.Chain);
+                units[id] = units[id] with { Chain = next };
+                gain = Math.Max(gain, next - victim.Chain);
             }
+            ApplyChainGain(skill.Actor, gain);
         }
     }
 
@@ -66,7 +70,7 @@ internal sealed partial class SkillTurn
                 if (target.Hp == 0)
                 {
                     // 范围内的阵亡单位仍占格。再次命中只保留本段的连锁增量。
-                    units[id] = units[id] with { Chain = ChainGain(skill.Actor, id) };
+                    units[id] = units[id] with { Chain = NextChain(skill.Actor, id, 0) };
                     continue;
                 }
                 if (!ignoreDodge && Evaded(id)) continue;
@@ -87,6 +91,11 @@ internal sealed partial class SkillTurn
                 }
                 var replacement = matched ? condition as ReplaceDamage : null;
                 var effect = replacement?.Effect ?? skill.Damage!;
+                if (effect.ClassType == "DotDamage" && Immune(target, effect))
+                {
+                    ApplyHostile(skill, id, repeat, beforeHit: false, mainTarget);
+                    continue;
+                }
                 double perTarget = replacement?.RatePerTarget ?? skill.RatePerTarget;
                 if (perTarget != 0) effect = effect with { Rate = effect.Rate + perTarget * count };
                 if (skill.RatePerSp != 0) effect = effect with { Rate = effect.Rate + skill.RatePerSp * skill.Cost };
@@ -95,7 +104,7 @@ internal sealed partial class SkillTurn
                 if (hasChainAdd && units.TryGetValue(id, out var hit))
                     gain = Math.Max(gain, hit.Chain - target.Chain);
                 if (skill.Knockback is { } push)
-                    Displace(skill, id, push.Direction, push.Distance, push.CrashRate, repeat);
+                    Displace(skill, id, effect, push.Direction, push.Distance, push.CrashRate, repeat);
                 if (!units.TryGetValue(id, out var survivor) || survivor.Hp == 0) continue;
                 ApplyHostile(skill, id, repeat, beforeHit: false, mainTarget);
                 Wounded(id, skill.Actor, repeat, received);
@@ -104,13 +113,18 @@ internal sealed partial class SkillTurn
                     foreach (var key in turns.Keys.Where(k => k.Actor == id).ToArray())
                         turns[key] += skill.TargetCooldownChange;
             }
-            // 每段按单个目标的最大连锁增量追加，下一段开始使用新属性。
-            if (gain > 0 && units.TryGetValue(skill.Actor, out var source) && source.Hp > 0)
-                foreach (var mark in Active(source.Id, ModifierKind.ChainAdd).ToArray())
-                    for (int i = 0; i < gain; i++) Apply(mark.OnHit!, source.Id, source.Id);
+            ApplyChainGain(skill.Actor, gain);
         }
         if (skill.Trigger is { } trigger) ApplyCounted(skill.Actor, ids, trigger);
         if (skill.SelfDestruct && units.ContainsKey(skill.Actor)) SelfDestruct(skill);
+    }
+
+    // 每段按单个目标的最大连锁增量追加，下一段开始使用新属性。
+    private void ApplyChainGain(int actor, int gain)
+    {
+        if (!hasChainAdd || gain <= 0 || !units.TryGetValue(actor, out var source) || source.Hp == 0) return;
+        foreach (var mark in Active(actor, ModifierKind.ChainAdd).ToArray())
+            for (int i = 0; i < gain; i++) Apply(mark.OnHit!, actor, actor);
     }
 
     private void SelfDestruct(Skill skill)
@@ -129,7 +143,7 @@ internal sealed partial class SkillTurn
     private bool MatchesDamage(DamageCondition rule, int actor, int id, int mainTarget)
     {
         var target = units[id];
-        int chain = target.Chain + ChainGain(actor, id);
+        int chain = NextChain(actor, id, target.Chain);
         if (rule.RequiredEffect != 0) return buffs.Any(b => b.Target == id && b.Effect.Id == rule.RequiredEffect && b.Stacks >= rule.RequiredStacks);
         return rule.MainTarget is bool main && main == (id == mainTarget) ||
             rule.Multiple > 1 && chain % rule.Multiple == 0 ||

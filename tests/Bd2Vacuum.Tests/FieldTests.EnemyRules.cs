@@ -196,6 +196,16 @@ internal static partial class FieldTests
             Assert(next.Final.SkillTurns.ContainsKey((adds[0].Unit.Id, 3000)) &&
                 !next.Final.SkillTurns.ContainsKey((adds[1].Unit.Id, 3000)));
         });
+        check("跨回合恢复敌方召唤物的属性加成使用入场基础面板", () =>
+        {
+            var battle = EnemySummoner();
+            var board = CastEnemy(battle).Final;
+            var add = board.Spawns[0].Unit;
+            var status = BattleScenario.IsolatedModifier(Status(713900002, "StatBuff", 4, 1, 4, 1));
+            var restored = BattleSequence.Resume(battle with { FirstTurn = 3, ExternalEffects = [status] },
+                [new(status.Effect, 5, add.Id, 0)], board);
+            Assert(BattleSequence.Initial(restored).Units.Single(u => u.Id == add.Id).Magic == (long)(add.BaseMagic!.Value * 2));
+        });
         check("敌方召唤不覆盖阵亡格，自爆退出队列，空位可复用且编号不重复", () =>
         {
             var b = EnemySummoner(selfDestruct: true);

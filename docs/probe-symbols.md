@@ -166,8 +166,9 @@
 | `ὤὣὤὣὨὣὬὤὭὩὪ` | `ὩὣὤὭὭὨὮὢὪὫὣ` | 字段 | 普通攻击范围类型，配合范围计数还原普攻击中格 | `BattleSnapshot.RulesFor` |
 | `ὠὣὦὪὦὨὧὠὪὨὪ` | `ὩὣὤὭὭὨὮὢὪὫὣ` | 字段 | 击退效果表号 | `BattleSnapshot.RulesFor` |
 | `ὬὫὭὮὢὩὯὯὡὭὣ` | `全局` | 静态类 | 技能效果与条件表入口 | `BattleSnapshot.RulesFor` |
-| `ὦὢὤὭὯὬὭὢὥὢὮ` | `ὬὫὭὮὢὩὯὯὡὭὣ` | 静态方法 | 按效果号读取 BuffTable | `BattleSnapshot.RulesFor`、`BattleSnapshot.DeathTime` |
-| `ὤὪὩὢὧὡὬὯὧὪὮ` | `ὬὫὭὮὢὩὯὯὡὭὣ` | 静态方法 | 按 Immune 效果的 BuffValue 读取 BuffImmuneGroupTable，取得免疫的效果类型、子类和状态组 | `BattleSnapshot.Immunity` |
+| `ὦὢὤὭὯὬὭὢὥὢὮ` | `ὬὫὭὮὢὩὯὯὡὭὣ` | 静态方法 | 按效果号读取 BuffTable，包含受击和连锁触发的外部附加效果 | `BattleSnapshot.RulesFor`、`BattleSnapshot.DeathTime`、`BattleSnapshot.External` |
+| `ὤὠὨὮὧὭὨὤὦὬὭ` | `ὩὣὤὭὭὨὮὢὪὫὣ` | 字段 | 服装固有免疫组号，来自 CostumeTable.BuffImmuneGroupID，按当前服装、备用服装及召唤物服装分别读取 | `BattleSnapshot.RulesFor` |
+| `ὤὪὩὢὧὡὬὯὧὪὮ` | `ὬὫὭὮὢὩὯὯὡὭὣ` | 静态方法 | 按服装固有免疫组号或 Immune 效果的 BuffValue 读取 BuffImmuneGroupTable，取得免疫的效果类型、子类和状态组 | `BattleSnapshot.Immunity` |
 | `ὡὭὢὥὫὦὣὭὥὣὨ` | `ὬὫὭὮὢὩὯὯὡὭὣ` | 静态方法 | 按条件号读取 BuffConditionTable | `BattleSnapshot.RulesFor` |
 | `ὩὡὣὦὭὡὮὢὤὠὫ` | `ὫὠὠὯὥὡὦὤὫὮὠ` | 静态属性 | 有效物防和魔防上限 | `BattleProbe.Ready`、`BattleSnapshot.Read` |
 | `ὯὮὧὡὪὥὯὨὨὡὥ` | `ὫὠὠὯὥὡὦὤὫὮὠ` | 静态属性 | 同一角色的技能 SP 消耗修正总量下限 | `BattleProbe.Ready`、`BattleSnapshot.Read` |

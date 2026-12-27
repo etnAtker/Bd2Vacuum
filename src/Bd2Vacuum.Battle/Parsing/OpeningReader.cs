@@ -36,9 +36,35 @@ internal static class OpeningReader
             (double)s["CST_MAGICDAMAGE"]!, (double)s["CST_PHYSICALDEFENSE"]!, (double)s["CST_MAGICDEFENSE"]!,
             (double)s["CST_ELEMENT_DAMAGE"]!, (double)s["CST_ELEMENT_RESISTANCE"]!)
         {
+            Immunities = Immunities(u["rules"]!),
             BasePhysical = (double?)u["baseStats"]?["CST_PHYSICALDAMAGE"],
             BaseMagic = (double?)u["baseStats"]?["CST_MAGICDAMAGE"]
         };
+    }
+
+    internal static ImmunityRule[] Immunities(JToken rules)
+    {
+        var result = new List<ImmunityRule>();
+        void Read(JToken? row, int? costume)
+        {
+            if (row == null || row.Type == JTokenType.Null) return;
+            if (row is not JObject || row["BuffClassType"] is not JArray { Count: > 0 } classes ||
+                row["BuffSubType"] is not JArray types || row["BuffGroupType"] is not JArray groups ||
+                classes.Count != types.Count || classes.Count != groups.Count)
+                throw new NotSupportedException("免疫组配置不完整");
+            for (int i = 0; i < classes.Count; i++)
+            {
+                if (classes[i].Type != JTokenType.String || types[i].Type != JTokenType.Integer || groups[i].Type != JTokenType.Integer)
+                    throw new NotSupportedException("免疫组条目无效");
+                result.Add(new ImmunityRule(costume, (string)classes[i]!, (int)types[i], (int)groups[i]));
+            }
+        }
+        Read(rules["immunity"], null);
+        if (rules["reservations"] is JArray reservations)
+            foreach (var r in reservations)
+                if (r["alternate"] is JObject alt && alt["basic"] is JObject basic)
+                    Read(basic["immunity"], (int)r["costume"]!);
+        return result.ToArray();
     }
 
     private static bool Skip(JToken source) => (int)source switch
@@ -53,7 +79,7 @@ internal static class OpeningReader
             (int)k["OwnerType"]! != 0 || (int)rules["rangeCount"]! != 1)
             throw new NotSupportedException("仅支持单体无条件击退");
         return new Move(id, Skip(rules["targetType"]!), (int)rules["attackType"]! == 1,
-            new Effect((int)k["Id"]!, (int)k["StatType"]!, (double)k["BuffValue"]!),
+            BattleScenario.Value(k) with { Duration = 0 },
             (int)k["SubType"]!, (int)k["BuffTurn"]!, (int)rules["spGain"]!, CrashRate: (double?)k["MagicValue"] ?? 0);
     }
 
@@ -85,7 +111,7 @@ internal static class OpeningReader
                     (p.Value is JArray a ? a.Count != 0 : (int)p.Value != 0)))
                     throw new NotSupportedException($"效果 {e["Id"]} 含未支持的替换条件");
             }
-            var effect = new Effect((int)e["Id"]!, (int)e["StatType"]!, (double)e["BuffValue"]!, (int)e["BuffTurn"]!);
+            var effect = BattleScenario.Value(e);
             switch ((e["ClassType"]!.ToString(), (int)e["BuffApplyType"]!, (int)e["SubType"]!))
             {
                 case ("DotDamage", 0, 0) when (int)e["OwnerType"]! == 0 && (int)e["AddBuffId"]! == 0:

@@ -7,6 +7,116 @@ internal static partial class FieldTests
 {
     private static void RestorationTests(Action<string, Action> check)
     {
+        static JObject Permanent(int id, string type, double value, int sub = 0, double magic = 0)
+        {
+            var row = Status(id, type, 0, value, 0, 2, sub, magic);
+            row["BuffMakerType"] = 6;
+            row["BuffCountType"] = 2;
+            return row;
+        }
+
+        check("护盾触发费用惩罚替换，组号零的驱散不移除未标记零组的护盾", () =>
+        {
+            var cost = Status(717201002, "SpReduction", 0, 1, 4, 0);
+            cost["ConditionAddBuffId"] = 717201011;
+            cost["condition"] = JObject.FromObject(new { LogicalType = 0, BuffGroup = new[] { 2006 } });
+            cost["alternate"] = Status(717201011, "BuffGroupCancel", 0, 0, 0, 0);
+            var battle = Duel((_, enemy) => enemy.Add(cost));
+            Assert(CastEnemy(battle).Final.Buffs.Any(b => b.SpChange == 1));
+            var shield = Status(100505003, "EnergyGuard", 1, 1.2, 4, 1);
+            shield["groups"] = new JArray(100, 200, 300, 2006, 200601, 2006010);
+            var mod = BattleScenario.IsolatedModifier(shield);
+            var active = new Buff(mod.Effect, 3, 3, 0, Shield: 2000, MaxShield: 2000) { Definition = mod };
+            var prepared = battle with { Prepared = BattleSequence.Initial(battle) with { Buffs = [active] } };
+            var result = CastEnemy(prepared);
+            Assert(result.Final.Buffs.Any(b => b.Effect.Id == 100505003 && b.Shield > 0));
+            Assert(result.Final.Buffs.All(b => b.Effect.Id != 717201002));
+        });
+        check("永久免疫按效果组拒绝沉默和属性削弱，跨回合保留并允许无关状态", () =>
+        {
+            var row = Permanent(280700101, "Immune", 10);
+            row["immunity"] = JObject.Parse("""
+                {"Id":10,"BuffClassType":["KnockBack","BuffParent","StatBuff"],
+                 "BuffSubType":[0,4,0],"BuffGroupType":[1005,1003,1001]}
+                """);
+            var immune = BattleScenario.ExternalModifier(row);
+            var duel = Duel((_, enemy) =>
+            {
+                var silence = Status(801, "BuffParent", 0, 0, 4, 0, 4);
+                silence["groups"] = new JArray(1003);
+                var stat = Status(802, "StatBuff", 4, -0.5, 4, 0);
+                stat["groups"] = new JArray(1001);
+                enemy.Add(silence);
+                enemy.Add(stat);
+                enemy.Add(Status(803, "Vulnerable", 0, 0.2, 4, 0));
+            });
+            var initial = BattleSequence.Resume(duel with { ExternalEffects = [immune] }, [new(immune.Effect, 3, 3, 0)]);
+            var turn = CastEnemy(initial);
+            Assert(turn.Final.Buffs.Any(b => b.Effect.Id == 803) && turn.Final.Buffs.All(b => b.Effect.Id is not (801 or 802)));
+            Assert(turn.Final.Buffs.Single(b => b.Effect.Id == immune.Effect.Id).Elapsed == 0);
+        });
+        check("永久连锁产生的增伤可仅凭外部父效果续算，保留层数和后续伤害", () =>
+        {
+            var chain = Permanent(291300101, "ChainAddBuff", 0);
+            var boost = Permanent(291300105, "EnhancedDamage", 0.05);
+            chain["BuffMakerType"] = boost["BuffMakerType"] = 2;
+            boost["OverLapCount"] = 1;
+            boost["OverLapMax"] = 99;
+            chain["AddBuffId"] = 291300105;
+            chain["counted"] = boost;
+            var passive = BattleScenario.ExternalModifier(chain);
+            var audit = Bd2Vacuum.Replay.BattleAudit.Generate([passive]);
+            Assert(audit.Errors.Count == 0 && audit.Passed.SetEquals([291300101, 291300105]));
+            var battle = Duel((_, _) => { }) with { ExternalEffects = [passive] };
+            var state = CastEnemy(BattleSequence.Resume(battle, [new(passive.Effect, 5, 5, 0)])).Final;
+            Assert(state.Buffs.Single(b => b.Effect.Id == 291300105).Stacks == 4);
+            var active = state.Buffs.Select(b => b with { Definition = null, OnHit = null });
+            var restored = BattleSequence.Resume(battle, active, state with { Buffs = [] });
+            var expected = CastEnemy(battle with { Prepared = state });
+            var actual = CastEnemy(restored);
+            Assert(expected.Hits.Length > 0 && expected.Hits.SequenceEqual(actual.Hits));
+            Assert(actual.Final.Buffs.Single(b => b.Effect.Id == 291300105).Stacks == 8);
+            var ready = BattleSequence.Resume(battle, [new(passive.Effect, 3, 3, 0)]);
+            var push = BattleSequence.Open(ready, [new(3, 0)]);
+            Assert(push.Final.Buffs.Single(b => b.Effect.Id == 291300105).Stacks == 1);
+            var dot = BattleScenario.IsolatedModifier(Status(901, "DotDamage", 4, 0.1, 4, 0));
+            var status = ready.Friendly[0] with
+                { Damage = null, Repeats = 2, Self = [], Team = [], Hostile = [dot], StatusAttack = true };
+            var applied = BattleSequence.Open(ready with { Friendly = [status] }, [new(3, 0, true)]);
+            Assert(applied.Final.Buffs.Single(b => b.Effect.Id == 291300105).Stacks == 2);
+        });
+        check("永久连锁上限与受击回血分别按施法者和受击者结算", () =>
+        {
+            var limit = BattleScenario.ExternalModifier(Permanent(280300801, "ChainLimit", 2));
+            var wounded = Permanent(290400001, "WoundedAddBuff", 0, magic: 1);
+            wounded["BuffMakerType"] = 2;
+            wounded["AddBuffId"] = 290400005;
+            wounded["wounded"] = Status(290400005, "Heal", 1, 0.1, 0, 2);
+            var heal = BattleScenario.ExternalModifier(wounded);
+            var b = Duel((_, _) => { });
+            var prepared = BattleSequence.Resume(b with { ExternalEffects = [limit, heal] },
+                [new(limit.Effect, 5, 5, 0), new(heal.Effect, 3, 3, 0)]);
+            var turn = CastEnemy(prepared);
+            Assert(turn.Hits.Length == 4 && turn.Final.Units.Single(u => u.Id == 3).Chain == 1);
+            Assert(turn.Hits[1].Before > turn.Hits[0].After);
+        });
+        check("永久攻击类型变更按真实和纯粹伤害分别匹配增伤，段数与普通选敌独立判断", () =>
+        {
+            var duel = Duel((_, _) => { });
+            var basic = duel.Opposing[0].Basic!;
+            long Hit(int type, int boost, int repeats = 0)
+            {
+                var change = BattleScenario.ExternalModifier(Permanent(831, "AttackTypeChange", 0, type));
+                var bonus = BattleScenario.ExternalModifier(Permanent(832, "EnhancedDamage", 1, boost, repeats));
+                var b = BattleSequence.Resume(duel with { ExternalEffects = [change, bonus] },
+                    [new(change.Effect, 5, 5, 0), new(bonus.Effect, 5, 5, 0)]);
+                return CastEnemy(b).Hits.First().Value;
+            }
+            long normal = Hit(1, 8);
+            Assert(normal > 0 && Hit(1, 7) == 2 * normal && Hit(2, 8) == 2 * Hit(2, 7));
+            Assert(Hit(1, 13, 4) == 2 * normal && Hit(1, 13, 3) == normal);
+            Assert(Hit(1, basic.Skip ? 10 : 9) == 2 * normal && Hit(1, basic.Skip ? 9 : 10) == normal);
+        });
         check("同号效果按施法角色区分后续行为，来源不明时拒绝歧义", () =>
         {
             var b = Duel((_, _) => { });
@@ -79,7 +189,11 @@ internal static partial class FieldTests
             var shield = Status(822, "EnergyGuard", 1, 1, 10, 2);
             shield["BuffMakerType"] = 2;
             shield["BuffCountType"] = 2;
-            var d = Duel((_, enemy) => enemy[0] = Status(823, "BuffGroupCancel", 0, 0, 0, 0, 1));
+            var d = Duel((_, enemy) =>
+            {
+                enemy[0] = Status(823, "BuffGroupCancel", 0, 0, 0, 0, 1);
+                enemy[0]!["groups"] = new JArray(100, 0);
+            });
             var guard = d.Friendly[0].Self.First(m => m.Effect.Duration > 0);
             var b = d with { ExternalEffects = new[] { immune, pure, shield }.Select(BattleScenario.ExternalModifier).ToArray() };
             var active = b.ExternalEffects.Select(m => new Buff(m.Effect, 3, 3, 0,
@@ -129,6 +243,24 @@ internal static partial class FieldTests
             try { BattleScenario.Extract(new JObject(), data, data).ReadPreparation(1); }
             catch (NotSupportedException e) when (e.Message.Contains("来源")) { return; }
             throw new Exception("误用战斗编号 0 还原来源");
+        });
+        check("实战计划用下一我方准备阶段的关卡增伤核对续算盘面", () =>
+        {
+            var data = Load("StackedBoost");
+            data["deathTime"] = JObject.FromObject(new DeathTimeRule(7, 100, 1, 0.5));
+            var plan = FieldPlan.Solve(data, default, new(), 5);
+            var ready = BattleScenario.Extract(new JObject(), data, data).ReadPreparation(5);
+            var battle = ready.Build();
+            int Character(int id) => (int)ready.Roster[id]["character"]!;
+            var order = plan.Turns[0].Moves.Select(m => new Placement(
+                battle.Allies.Single(u => Character(u.Id) == m.Character).Id, m.Cell, m.Costume > 0, m.Burst, m.Costume == 0)).ToArray();
+            var random = plan.CriticalSeed is int seed ? new Random(seed) : null;
+            var attack = BattleSequence.Advance(battle, BattleSequence.Initial(battle), 5, order, random);
+            var end = BattleSequence.Advance(battle, attack.Final, 6, null, random).Final;
+            var next = BattleSequence.Prepare(battle, end, 7);
+            Assert(next.Buffs.Any(b => b.Effect.Id == 100));
+            Assert(plan.Turns[1].Evidence.Matches(TurnEvidence.From(next, battle, Character)));
+            Assert(!plan.Turns[1].Evidence.Matches(TurnEvidence.From(end, battle, Character)));
         });
         check("续算备用服装的两层增伤，合计倍率只应用一次并校验有效层数", () =>
         {

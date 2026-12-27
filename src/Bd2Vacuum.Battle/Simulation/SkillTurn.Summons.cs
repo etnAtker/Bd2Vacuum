@@ -20,11 +20,11 @@ internal sealed partial class SkillTurn
         return battle.FindSkill(id, summons);
     }
 
-    private void Retire(int id)
+    private void Retire(int id, Skill? action = null)
     {
         buffs.RemoveAll(b => b.Target == id);
         if (buffs.Any(b => b.Source == id))
-            retired = [.. retired, new RetiredCaster(units[id] with { Hp = 0 }, SourceSkill(id))];
+            retired = [.. retired, new RetiredCaster(units[id] with { Hp = 0 }, action ?? SourceSkill(id))];
         EnsureSpawnId();
         units.Remove(id);
         foreach (var key in turns.Keys.Where(k => k.Actor == id).ToArray()) turns.Remove(key);
@@ -109,8 +109,7 @@ internal sealed partial class SkillTurn
         if (summons.Any(p => p.Skill.Actor == pet.Skill.Actor) || previous.Units.Any(u => u.Id == pet.Skill.Actor))
             pet = pet.ForActor(NextSpawnId());
         summons = [.. summons, pet];
-        var owner = units[pet.Owner];
-        var unit = owner with { Id = pet.Skill.Actor, Cell = cell, Hp = owner.MaxHp, Chain = 0, Element = pet.Element };
+        var unit = pet.CreateUnit(units[pet.Owner], cell);
         units.Add(unit.Id, unit);
         team = [.. team, unit];
         RefreshAuras();

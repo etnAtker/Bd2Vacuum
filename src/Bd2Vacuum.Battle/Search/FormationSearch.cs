@@ -98,7 +98,7 @@ public static class FormationSearch
                 var push = byId[move.Actor];
                 int from = Targeting.Main(grid, rules.Width, move.Cell, push.Skip);
                 int to;
-                try { to = Targeting.Push(grid, rules.Width, from, push.Direction, push.Distance); }
+                try { to = Targeting.Push(grid, rules.Width, from, push); }
                 catch (CollisionException) { break; }
                 (grid[from], grid[to]) = (grid[to], grid[from]);
             }

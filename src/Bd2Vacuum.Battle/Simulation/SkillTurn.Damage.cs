@@ -14,8 +14,9 @@ internal sealed partial class SkillTurn
             {
                 if (m.WoundedTarget == 2)
                 {
-                    foreach (var member in player ? battle.Enemies : team)
-                        if (units.TryGetValue(member.Id, out var u) && u.Hp > 0 && u.OnDestroyed == null) Apply(extra, b.Source, u.Id, origin: b.SourceAction);
+                    var recipients = (player ? battle.Enemies : team)
+                        .Where(member => units.TryGetValue(member.Id, out var u) && u.Hp > 0 && u.OnDestroyed == null).ToArray();
+                    foreach (var member in recipients) Apply(extra, b.Source, member.Id, recipients.Length, b.SourceAction);
                 }
                 else
                 {
@@ -60,13 +61,14 @@ internal sealed partial class SkillTurn
         return true;
     }
 
-    private (long Value, bool Immortal, double? Vampire) DamageValue(Skill skill, int id, Effect effect,
-        Buff? dot, Modifier? counter, long? crashHp, long? received, bool? trueOverride, bool reactive = false)
+    private (long Value, bool Immortal) DamageValue(Skill skill, int id, Effect effect,
+        Buff? dot, Modifier? counter, long? crashHp, long? received, bool? trueOverride, bool reactive = false, double? vampire = null)
     {
         var actor = SourceUnit(skill.Actor);
         var target = units[id];
         // 普通持续伤害取创建者结算时的服装攻型。倍率与分组仍取施放时的档位。
         bool magic = dot == null ? skill.Magic : SourceSkill(skill.Actor).ForCostume(actor.ActiveCostume).Magic;
+        bool trueDamage = trueOverride ?? (!reactive && counter == null && (dot == null ? skill.TrueDamage : Mod(dot).SubType == 1));
         double vulnerable = 0, boost = 0, barrier = 1;
         bool immune = false, immortal = false;
         foreach (var b in buffs)
@@ -94,14 +96,27 @@ internal sealed partial class SkillTurn
             if (b.Target != skill.Actor) continue;
             if (m.Kind == ModifierKind.DotBoost && dot != null)
                 boost += b.TotalRate;
-            if (m.Kind == ModifierKind.NormalBoost && skill.Costume == 0 && dot == null && counter == null ||
-                m.Kind == ModifierKind.DamageBoost && (m.SubType == 0 ||
-                    m.SubType == 3 && target.Chain >= m.MagicRate ||
-                    m.SubType == 4 && target.Chain <= m.MagicRate ||
-                    m.SubType == 6 && buffs.Any(mark => mark.Target == id && Mod(mark).Groups.Contains((int)m.MagicRate)) ||
-                    m.SubType == 11 && (double)target.Hp / target.MaxHp >= m.MagicRate ||
-                    m.SubType == 12 && (double)target.Hp / target.MaxHp <= m.MagicRate))
-                boost += m.Kind == ModifierKind.DamageBoost ? b.TotalRate : b.Effect.Rate;
+            if (m.Kind == ModifierKind.NormalBoost && skill.Costume == 0 && dot == null && counter == null)
+                boost += b.Effect.Rate;
+            if (m.Kind != ModifierKind.DamageBoost) continue;
+            bool enhanced = m.SubType switch
+            {
+                0 => true,
+                3 => target.Chain >= m.MagicRate,
+                4 => target.Chain <= m.MagicRate,
+                6 => buffs.Any(mark => mark.Target == id && Mod(mark).Groups.Contains((int)m.MagicRate)),
+                7 => trueDamage,
+                8 => effect.Pure,
+                9 or 10 => (SourceSkill(actor.Id).ForCostume(actor.ActiveCostume).Basic ??
+                    throw new NotSupportedException("增伤判定缺少普攻选敌配置")).Skip == (m.SubType == 10),
+                11 => (double)target.Hp / target.MaxHp >= m.MagicRate,
+                12 => (double)target.Hp / target.MaxHp <= m.MagicRate,
+                13 => (skill.BurstLevel > 0 && dot == null && counter == null ? skill :
+                    SourceSkill(actor.Id).ForCostume(actor.ActiveCostume)).Repeats == m.MagicRate,
+                15 => counter != null,
+                _ => throw new NotSupportedException($"未支持增伤子类 {m.SubType}")
+            };
+            if (enhanced) boost += b.TotalRate;
         }
         // 普通增减益按状态条目计数。指定状态组按层数计，未叠层的每个状态计一层。
         long shieldBonus = 0;
@@ -120,8 +135,6 @@ internal sealed partial class SkillTurn
                     _ => throw new NotSupportedException("未知的伤害倍率条件")
                 } };
         }
-        var vampire = !reactive && dot == null && counter == null && effect == skill.Damage ? skill.VampireHealRate : null;
-        bool trueDamage = !reactive && counter == null && (dot == null ? trueOverride ?? skill.TrueDamage : Mod(dot).SubType == 1);
         bool rolled = !trueDamage && vampire == null && critical != null && (!player || battle.AllowPlayerCritical) &&
             dot == null && counter == null && skill.Costume >= 0 &&
             actor.CritChance is > 0 and < 1 && critical.NextDouble() < actor.CritChance;
@@ -136,7 +149,7 @@ internal sealed partial class SkillTurn
             vulnerable, barrier, Math.Max(1, dot?.Stacks ?? 0), trueDamage,
             counter?.UseAttackerStat == true, rolled, deathLevel > 0 && Has(id, ModifierKind.DeathTime)
                 ? deathLevel * battle.Rules.DeathTime!.MagicValue : 0, boost, received, shieldBonus);
-        return (immune ? 0 : value, immortal, vampire);
+        return (immune ? 0 : value, immortal);
     }
 
     private long Strike(Skill skill, int id, Effect effect, int repeat, Buff? dot = null, Modifier? counter = null,
@@ -144,13 +157,14 @@ internal sealed partial class SkillTurn
     {
         var actor = SourceUnit(skill.Actor);
         var target = units[id];
+        var vampire = dot == null && counter == null && crashHp == null && effect == skill.Damage ? skill.VampireHealRate : null;
         if (Has(skill.Actor, ModifierKind.DamageType))
         {
             int type = Mod(Active(skill.Actor, ModifierKind.DamageType).Last()).SubType;
             effect = effect with { Pure = type == 2 };
             trueOverride = type == 1;
         }
-        var (value, immortal, vampire) = DamageValue(skill, id, effect, dot, counter, crashHp, received, trueOverride);
+        var (value, immortal) = DamageValue(skill, id, effect, dot, counter, crashHp, received, trueOverride, vampire: vampire);
         // 追加伤害使用标记施加者的面板，先结算普通伤害再乘系数。合并扣血，只触发一次连锁与受击。
         if (hasReactiveDamage && dot == null && counter == null && crashHp == null)
             foreach (var mark in Active(id, ModifierKind.ReactiveDamage))
@@ -171,7 +185,7 @@ internal sealed partial class SkillTurn
         }
         long hp = Math.Max(0, target.Hp - loss);
         if (hp == 0 && target.Hp > 0 && immortal) hp = 1;
-        hits?.Add(new Hit(steps!.Count + (dot == null ? 1 : 0), skill.Actor, id, effect.Id, repeat,
+        hits?.Add(new Hit(steps!.Count + (ending ? 0 : 1), skill.Actor, id, effect.Id, repeat,
             dot != null, value, target.Hp, hp, counter != null, crashHp != null));
         int chain = target.Chain;
         if (hp == 0)
@@ -180,7 +194,7 @@ internal sealed partial class SkillTurn
         }
         if (dot == null && counter == null && crashHp == null && actor.OnDestroyed == null)
         {
-            chain += ChainGain(skill.Actor, id);
+            chain = NextChain(skill.Actor, id, chain);
         }
         units[id] = units[id] with { Hp = hp, Chain = chain };
         if (loss >= target.Hp)
@@ -212,12 +226,20 @@ internal sealed partial class SkillTurn
                 else if (explosion.Team.Length != 0) Apply(explosion.Team.Single(), id, other.Id);
                 else if (other.OnDestroyed == null) ApplyHostile(explosion, other.Id, 0, beforeHit: false);
             }
-            units.Remove(id);
+            Retire(id, explosion);
         }
         return value;
     }
 
-    private int ChainGain(int actor, int target) => 1 + (int)ChainBonus(actor, target, ModifierKind.Chain);
+    private int NextChain(int actor, int target, int current)
+    {
+        int next = current + 1 + (int)ChainBonus(actor, target, ModifierKind.Chain);
+        if (hasChainLimit)
+            foreach (var b in buffs)
+                if (b.Target == actor && Mod(b).Kind == ModifierKind.ChainLimit)
+                    next = Math.Min(next, Math.Max(0, (int)b.TotalRate - 1));
+        return next;
+    }
 
     private double ChainBonus(int actor, int target, ModifierKind kind)
     {

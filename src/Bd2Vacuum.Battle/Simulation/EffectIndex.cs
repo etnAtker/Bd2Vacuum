@@ -17,7 +17,7 @@ internal sealed class EffectIndex
         this.battle = battle;
         retired = board?.Retired ?? [];
         if (deathLevel > 0 && battle.Rules.DeathTime is { } rule) Add(new(0, 0, 0, DeathTime(rule)));
-        foreach (var m in battle.ExternalEffects) Add(new(0, 0, 0, m));
+        foreach (var m in battle.ExternalEffects.SelectMany(Expand)) Add(new(0, 0, 0, m));
         var roots = battle.Friendly.Concat(battle.Opposing).Concat(battle.Pets.Select(p => p.Skill))
             .Concat(battle.Enemies.Where(u => u.OnDestroyed != null).Select(u => u.OnDestroyed!));
         if (board != null)
@@ -59,14 +59,14 @@ internal sealed class EffectIndex
             foreach (var item in Expand(m)) yield return item;
         if (skill.Trigger != null)
             foreach (var item in Expand(skill.Trigger.Bonus)) yield return item;
+    }
 
-        static IEnumerable<Modifier> Expand(Modifier current)
-        {
-            yield return current;
-            foreach (var m in new[] { current.Replacement, current.OnRevive, current.OnHit, current.Aura?.Child })
-                if (m != null)
-                    foreach (var item in Expand(m)) yield return item;
-        }
+    private static IEnumerable<Modifier> Expand(Modifier current)
+    {
+        yield return current;
+        foreach (var m in new[] { current.Replacement, current.OnRevive, current.OnHit, current.Aura?.Child })
+            if (m != null)
+                foreach (var item in Expand(m)) yield return item;
     }
 
     internal static bool CanExtend(Modifier extension, int source, Buff b, Modifier m) =>

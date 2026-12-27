@@ -4,9 +4,10 @@ namespace Bd2Vacuum.Battle;
 
 internal sealed partial class BattleScenario
 {
-    private static Effect Value(JToken e) => new((int)e["Id"]!, (int)e["StatType"]!, (double)e["BuffValue"]!, (int)e["BuffTurn"]!)
+    internal static Effect Value(JToken e) => new((int)e["Id"]!, (int)e["StatType"]!, (double)e["BuffValue"]!, (int)e["BuffTurn"]!)
         {
-            Groups = (string?)e["ClassType"] is "DotDamage" or "HitCountReactiveBuff" ? e["groups"]?.Values<int>().ToArray() : null,
+            ClassType = (string?)e["ClassType"], SubType = (int?)e["SubType"] ?? 0, CountType = (int?)e["BuffCountType"] ?? 0,
+            Groups = (string?)e["ClassType"] is "KnockBack" or "DotDamage" or "HitCountReactiveBuff" ? e["groups"]?.Values<int>().ToArray() : null,
             TargetBasis = (int?)e["OwnerType"] == 1 && (string?)e["ClassType"] is "DotDamage" or "EnergyGuard" or "Heal",
             Pure = (string?)e["ClassType"] == "DotDamage" && (int?)e["SubType"] is 2 or 12
         };
@@ -33,7 +34,9 @@ internal sealed partial class BattleScenario
     // 已在场的系统效果以实例号对应的配置还原，不重新判定施放时的替换条件。
     internal static Modifier ExternalModifier(JObject row)
     {
-        if ((int?)row["BuffMakerType"] is not (2 or 6) || (int?)row["BuffTurn"] is not > 0 || (int?)row["AddBuffId"] != 0)
+        if ((int?)row["BuffMakerType"] is not (2 or 6) ||
+            (int?)row["BuffTurn"] is not > 0 && !Permanent(row) ||
+            (int?)row["AddBuffId"] != 0 && (string?)row["ClassType"] is not ("WoundedAddBuff" or "ChainAddBuff"))
             throw new NotSupportedException($"未支持的外部持续效果 {row["Id"]}");
         var active = (JObject)row.DeepClone();
         active["ConditionAddBuffId"] = 0;
@@ -43,15 +46,23 @@ internal sealed partial class BattleScenario
     internal static Modifier IsolatedModifier(JObject row) =>
         (int?)row["BuffMakerType"] is 2 or 6 ? ExternalModifier(row) : Mod(row);
 
+    internal static bool Permanent(JToken e) => (int?)e["BuffMakerType"] is 2 or 6 &&
+        (int?)e["BuffCountType"] == 2 && (int?)e["BuffTurn"] == 0;
+
     private static Modifier Mod(JToken e, bool auraChild = false)
     {
         var effect = Value(e);
         int sub = (int)e["SubType"]!;
+        bool permanent = Permanent(e);
+        bool ongoing = effect.Duration > 0 || permanent;
         var kind = (string)e["ClassType"]! switch
         {
-            "ChainBonusBuff" when sub is 0 or 1 && effect.Duration > 0 && (int)e["AddBuffId"]! == 0 &&
+            "ChainLimit" when permanent && sub == 0 && effect.Rate > 0 && effect.Rate == (int)effect.Rate => ModifierKind.ChainLimit,
+            // 永久生命加成已计入快照的最大生命。
+            "StatBuff" when permanent && sub == 0 && effect.Stat == 1 => ModifierKind.Marker,
+            "ChainBonusBuff" when sub is 0 or 1 && ongoing && (int)e["AddBuffId"]! == 0 &&
                 (int)e["ConditionAddBuffId"]! == 0 => ModifierKind.ChainBonus,
-            "ChainBuff" when sub is 0 or 1 && effect.Duration > 0 && (int)e["AddBuffId"]! == 0 &&
+            "ChainBuff" when sub is 0 or 1 && ongoing && (int)e["AddBuffId"]! == 0 &&
                 (int)e["ConditionAddBuffId"]! == 0 => ModifierKind.Chain,
             "BuffGroupCancel" when sub == 6 && effect.Duration == 0 && (int)e["ConditionAddBuffId"]! == 0 &&
                 (int)e["OwnerType"]! == 0 && (int)e["AddBuffId"]! > 0 && (int)e["BuffApplyType"]! == 3 => ModifierKind.Dispel,
@@ -62,14 +73,14 @@ internal sealed partial class BattleScenario
                 (int?)e["AddBuffId"] == 0 && (int?)e["ConditionAddBuffId"] == 0 => ModifierKind.Marker,
             "StatBuff" when (sub == 0 && (effect.Stat is >= 3 and <= 10 or 12 or 14 || auraChild && effect.Stat == 11) || sub == 10 && effect.Stat is 3 or 11) &&
                 (int)e["ConditionAddBuffId"]! == 0 && (int)e["AddBuffId"]! == 0 => ModifierKind.Stat,
-            "SpReduction" when sub is 0 or 10 => ModifierKind.SpReduction,
+            "SpReduction" when sub is 0 or 10 && (int)e["ConditionAddBuffId"]! == 0 => ModifierKind.SpReduction,
             "SkillPointBuff" when sub == 0 && effect.Duration > 0 && effect.Rate > 0 && effect.Rate == (int)effect.Rate &&
                 (int)e["OwnerType"]! == 0 && (int)e["BuffCountType"]! == 0 && (double)e["MagicValue"]! == 0 &&
                 (int)e["ConditionAddBuffId"]! == 0 && (int)e["AddBuffId"]! == 0 => ModifierKind.SpRegen,
             "Aura" when sub == 0 && effect.Duration > 0 && (int)e["ConditionAddBuffId"]! == 0 => ModifierKind.Aura,
-            "Barrier" when sub is 0 or 1 or 2 && (auraChild ? effect.Duration == 0 : effect.Duration > 0) && (int)e["AddBuffId"]! == 0 &&
+            "Barrier" when sub is 0 or 1 or 2 && (auraChild ? effect.Duration == 0 : ongoing) && (int)e["AddBuffId"]! == 0 &&
                 (int)e["ConditionAddBuffId"]! == 0 => ModifierKind.Barrier,
-            "Dodge" when sub is 0 or 1 && effect.Duration > 0 && effect.Rate > 0 &&
+            "Dodge" when sub is 0 or 1 && ongoing && effect.Rate > 0 &&
                 (int)e["AddBuffId"]! == 0 && (int)e["ConditionAddBuffId"]! == 0 => ModifierKind.Dodge,
             "Heal" when sub == 0 && effect.Stat is >= 1 and <= 4 && effect.Duration >= 0 &&
                 (int)e["OwnerType"]! is 0 or 1 && (int)e["AddBuffId"]! == 0 && (int)e["ConditionAddBuffId"]! == 0 => ModifierKind.Heal,
@@ -77,16 +88,16 @@ internal sealed partial class BattleScenario
                 (int)e["ConditionAddBuffId"]! == 0 => sub == 10 ? ModifierKind.Immortal : ModifierKind.Immunity,
             "BloodBlessing" when sub == 0 && effect.Stat is >= 3 and <= 10 && effect.Duration > 0 && (int)e["AddBuffId"]! == 0 &&
                 (int)e["ConditionAddBuffId"]! == 0 && (double)e["MagicValue"]! is > 0 and < 1 => ModifierKind.Stat,
-            "Pressure" when sub == 0 && effect.Stat == 0 && effect.Duration > 0 && effect.Rate >= 0 &&
+            "Pressure" when sub == 0 && effect.Stat == 0 && ongoing && effect.Rate >= 0 &&
                 (int)e["AddBuffId"]! == 0 && (int)e["ConditionAddBuffId"]! == 0 => ModifierKind.Pressure,
-            "AttackTypeChange" when sub is 1 or 2 && effect.Duration > 0 && (int?)e["BuffMakerType"] == 5 =>
+            "AttackTypeChange" when sub is 1 or 2 && (permanent || effect.Duration > 0 && (int?)e["BuffMakerType"] == 5) =>
                 ModifierKind.DamageType,
             "InitialCoolTime" when sub == 0 && effect.Duration == 0 && (int)e["ConditionAddBuffId"]! == 0 &&
                 (int)e["AddBuffId"]! == 0 => ModifierKind.ResetCooldown,
             "CoolTimeChange" when sub is 10 or 11 && effect.Duration == 0 && effect.Rate < 0 &&
                 effect.Rate == (int)effect.Rate && (int)e["AddBuffId"]! == 0 && (int)e["ConditionAddBuffId"]! == 0 =>
                 ModifierKind.Cooldown,
-            "WoundedAddBuff" when sub is 0 or 10 && effect.Duration > 0 && (int)e["ConditionAddBuffId"]! == 0 =>
+            "WoundedAddBuff" when sub is 0 or 10 && ongoing && (int)e["ConditionAddBuffId"]! == 0 =>
                 ModifierKind.Wounded,
             "EnergyGuard" when sub is 0 or 1 && effect.Stat is >= 1 and <= 4 && effect.Rate > 0 &&
                 (auraChild ? sub == 1 && effect.Duration == 0 && (double)e["MagicValue"]! > 0 : effect.Duration > 0) &&
@@ -94,8 +105,9 @@ internal sealed partial class BattleScenario
             "BuffTurnChange" when sub is 1 or 2 or 3 && effect.Duration == 0 && effect.Rate > 0 &&
                 effect.Rate == (int)effect.Rate && (int)e["BuffCountType"]! == 0 && (int)e["OwnerType"]! == 0 &&
                 (int)e["AddBuffId"]! == 0 && (int)e["ConditionAddBuffId"]! == 0 => ModifierKind.ExtendDuration,
-            "EnhancedDamage" when (sub is 0 or 3 or 4 or 11 or 12 || sub == 6 &&
-                (double)e["MagicValue"]! > 0 && (double)e["MagicValue"]! == (int)e["MagicValue"]!) && effect.Duration > 0 &&
+            "EnhancedDamage" when (sub is 0 or 3 or 4 or 11 or 12 ||
+                permanent && sub is 7 or 8 or 9 or 10 or 13 or 15 || sub == 6 &&
+                (double)e["MagicValue"]! > 0 && (double)e["MagicValue"]! == (int)e["MagicValue"]!) && ongoing &&
                 (int)e["AddBuffId"]! == 0 && (int)e["ConditionAddBuffId"]! == 0 => ModifierKind.DamageBoost,
             "EnhancedDamage" when sub == 14 => ModifierKind.NormalBoost,
             "EnhancedDamage" when sub == 16 => ModifierKind.DotBoost,
@@ -103,12 +115,8 @@ internal sealed partial class BattleScenario
             "DotDamage" when sub is 0 or 1 || sub == 2 && (int?)e["BuffMakerType"] == 6 => ModifierKind.Dot,
             "CoolTimeChange" when sub == 2 && (int?)e["BuffMakerType"] == 2 && effect.Rate > 0 &&
                 effect.Rate == (int)effect.Rate => ModifierKind.MaxCooldownReduction,
-            "Immune" when sub == 0 && (int?)e["BuffMakerType"] == 2 && e["immunity"] is JObject group &&
-                (int?)group["Id"] == effect.Rate && group["BuffClassType"] is JArray classes &&
-                classes.Values<string>().SequenceEqual(new[] { "BuffGroupCancel", "BuffGroupCancel" }) &&
-                group["BuffSubType"] is JArray types && types.Values<int>().OrderBy(i => i).SequenceEqual(new[] { 0, 1 }) &&
-                group["BuffGroupType"] is JArray { Count: 2 } targets && targets.Values<int>().All(i => i == 0) =>
-                ModifierKind.DispelImmunity,
+            "Immune" when sub == 0 && ongoing && (int?)e["BuffMakerType"] is 2 or 6 &&
+                e["immunity"] is JObject group && (int?)group["Id"] == effect.Rate => ModifierKind.GroupImmunity,
             "Transformation" when sub == 0 && effect.Duration > 0 && effect.Rate > 0 && effect.Rate == (int)effect.Rate &&
                 (int)e["OwnerType"]! == 0 && (int)e["AddBuffId"]! == 0 && (int)e["ConditionAddBuffId"]! == 0 =>
                 ModifierKind.Transformation,
@@ -119,7 +127,7 @@ internal sealed partial class BattleScenario
                 (int)e["AddBuffId"]! == 0 => ModifierKind.ReactiveDamage,
             "ChainKeeperBuff" when sub == 0 && effect.Duration > 0 && effect.Rate > 0 && effect.Rate == (int)effect.Rate &&
                 (int)e["ConditionAddBuffId"]! == 0 && (int)e["AddBuffId"]! == 0 => ModifierKind.ChainKeeper,
-            "ChainAddBuff" when sub == 0 && effect.Duration > 0 && (int)e["ConditionAddBuffId"]! == 0 => ModifierKind.ChainAdd,
+            "ChainAddBuff" when sub == 0 && ongoing && (int)e["ConditionAddBuffId"]! == 0 => ModifierKind.ChainAdd,
             "Vulnerable" when sub is >= 0 and <= 8 || sub == 9 && (double)e["MagicValue"]! > 0 => ModifierKind.Vulnerable,
             "BuffParent" when sub is 0 or 1 && effect.Duration > 0 && (int)e["AddBuffId"]! == 0 &&
                 (int)e["ConditionAddBuffId"]! == 0 => sub == 1 ? ModifierKind.Stun : ModifierKind.Marker,
@@ -139,7 +147,7 @@ internal sealed partial class BattleScenario
             throw new NotSupportedException($"效果 {effect.Id} 缺少分组或计数配置，需重新采样");
         int count = (int)e["BuffCountType"]!;
         bool permanentShield = count == 2 && kind == ModifierKind.Shield && sub == 0 && (int?)e["BuffMakerType"] == 2;
-        if ((auraChild ? count != 3 : !permanentShield && count is not (0 or 1 or 4 or 5)) || count == 4 && (kind != ModifierKind.Dodge || sub != 1) ||
+        if ((auraChild ? count != 3 : !permanent && !permanentShield && count is not (0 or 1 or 4 or 5)) || count == 4 && (kind != ModifierKind.Dodge || sub != 1) ||
             count == 5 && kind != ModifierKind.NormalBoost ||
             (int)e["OverLapRedeucePerTurn"]! != 0)
             throw new NotSupportedException($"效果 {effect.Id} 的计数方式尚未支持");
@@ -152,6 +160,19 @@ internal sealed partial class BattleScenario
             BuffType = (int?)e["BuffType"], Maker = (int?)e["BuffMakerType"],
             ExcludedGroup = kind == ModifierKind.Dispel ? (int)e["MagicValue"]! : 0
         };
+        if (kind is ModifierKind.GroupImmunity or ModifierKind.StatusImmunity)
+        {
+            var rules = OpeningReader.Immunities(e);
+            if (rules.Length == 0) throw new NotSupportedException($"缺少免疫组 {effect.Rate}");
+            return modifier with { Immunities = rules };
+        }
+        if (permanent && kind == ModifierKind.ChainAdd)
+        {
+            if (e["counted"] is not JObject bonus || (int?)bonus["Id"] != (int?)e["AddBuffId"] ||
+                (int?)bonus["BuffApplyType"] != 2 || (string?)bonus["ClassType"] != "EnhancedDamage" || !Permanent(bonus))
+                throw new NotSupportedException($"缺少永久连锁附加效果 {e["AddBuffId"]}");
+            return modifier with { OnHit = Mod(bonus) };
+        }
         return kind == ModifierKind.Wounded ? Wounded(e, modifier) : modifier;
     }
 
@@ -186,7 +207,7 @@ internal sealed partial class BattleScenario
             (double)child["BuffValue"]! > 0 && (double)child["BuffValue"]! == (int)child["BuffValue"]!)
             return parent with { SpOnHit = (int)child["BuffValue"]! };
         if ((string?)child["ClassType"] is "StatBuff" or "Vulnerable" or "Barrier" or "EnergyGuard" or "EnhancedDamage" &&
-            (int)child["BuffTurn"]! > 0)
+            ((int)child["BuffTurn"]! > 0 || Permanent(child)))
             return parent with { WoundedTarget = (int)target, OnHit = Mod(child) };
         throw new NotSupportedException($"未支持受击附加效果 {e["AddBuffId"]}");
     }

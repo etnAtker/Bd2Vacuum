@@ -218,6 +218,16 @@ internal static partial class FieldTests
                 throw new Exception($"受击增伤倍率或层数不符 {basic} / {boosted}");
             var resumed = BattleSequence.Resume(b, [Extra(0)]);
             Assert(BattleSequence.Initial(resumed).Buffs.Single().Effect.Rate == 0.2);
+            var squad = b with
+            {
+                Allies = [b.Allies[0], b.Allies[0] with { Id = 6 }, b.Allies[0] with { Id = 7 },
+                    b.Allies[0] with { Id = 8, Hp = 0, Cell = 11 }],
+                Friendly = [b.Friendly[0], b.Friendly[0] with { Actor = 6, Basic = b.Friendly[0].Basic! with { Actor = 6 } },
+                    b.Friendly[0] with { Actor = 7, Basic = b.Friendly[0].Basic! with { Actor = 7 } }]
+            };
+            var start = BattleSequence.Open(squad, [new(3, 0, true), new(6, 1, Normal: true), new(7, 2, Normal: true)]);
+            var applied = BattleSequence.EnemyTurn(squad, start.Final).Final.Buffs.Where(m => m.Effect.Id == 328).ToArray();
+            Assert(applied.Length == 3 && applied.All(m => m.TargetCount == 3));
         });
         check("我方自爆后保留阵亡格，双方同时全灭不算胜利", () =>
         {

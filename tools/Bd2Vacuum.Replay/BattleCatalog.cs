@@ -145,11 +145,16 @@ internal sealed class BattleCatalog
             .Select(p => p.Name + "=" + p.Value.ToString(Formatting.None)));
     }
 
-    private static JObject Rules(JObject c) => new()
+    private static JObject Rules(JObject c)
     {
-        ["attackType"] = c["AttackType"], ["targetType"] = c["TargetType"], ["range"] = c["AttackRange"],
-        ["rangeCount"] = c["AttackRangeCount"], ["spGain"] = c["SpAttackAddCount"]
-    };
+        var rules = new JObject
+        {
+            ["attackType"] = c["AttackType"], ["targetType"] = c["TargetType"], ["range"] = c["AttackRange"],
+            ["rangeCount"] = c["AttackRangeCount"], ["spGain"] = c["SpAttackAddCount"]
+        };
+        if (c.Property("immunity") != null) rules["immunity"] = c["immunity"];
+        return rules;
+    }
 
     internal JObject BasicRules(int costumeId) => Rules(costumes[costumeId]);
 
@@ -388,19 +393,31 @@ internal sealed class BattleCatalog
     internal object ParsingCoverage()
     {
         var rows = variants.Where(Classified).ToArray();
-        var extra = effects.Values.Where(e => (int?)e["BuffTurn"] > 0 &&
-            (string?)e["ClassType"] != "KnockBack" && !reached.Contains(Id(e)) && !persistent.ContainsKey(Id(e))).ToArray();
+        var extra = effects.Values.Where(e => !persistent.ContainsKey(Id(e)) &&
+            (BattleScenario.Permanent(e) || (int?)e["BuffTurn"] > 0 &&
+                (string?)e["ClassType"] != "KnockBack" && !reached.Contains(Id(e)))).ToArray();
         var all = persistent.Values.ToList();
         var unsupported = new Dictionary<int, string>();
         foreach (var e in extra)
         {
-            try { all.Add(BattleScenario.IsolatedModifier(e)); }
+            try
+            {
+                var row = e;
+                if (BattleScenario.Permanent(e) && (int?)e["AddBuffId"] is > 0 and var child)
+                {
+                    if (!effects.TryGetValue(child, out var nested))
+                        throw new NotSupportedException($"缺少永久附加效果 {child}");
+                    row = (JObject)e.DeepClone();
+                    row[(string?)e["ClassType"] == "ChainAddBuff" ? "counted" : "wounded"] = nested;
+                }
+                all.Add(BattleScenario.IsolatedModifier(row));
+            }
             catch (NotSupportedException ex) { unsupported.Add(Id(e), ex.Message); }
         }
         var generated = BattleAudit.Generate(all);
         foreach (var item in unsupported) generated.Errors.Add(item.Key, item.Value);
         GeneratedFailures = generated.Errors.Count;
-        var candidates = effects.Values.Where(e => (int?)e["BuffTurn"] > 0 || (int?)e["BuffCountType"] == 3);
+        var candidates = effects.Values.Where(e => (int?)e["BuffTurn"] > 0 || (int?)e["BuffCountType"] == 3 || BattleScenario.Permanent(e));
         return new
         {
             variants = variants.Count, eligible = rows.Length, parsed = rows.Count(v => v.Whole.Length == 0),
@@ -409,7 +426,8 @@ internal sealed class BattleCatalog
                 eligible = g.Count(), parsed = g.Count(v => v.Whole.Length == 0) }),
             effects = effects.Count,
             stacked = effects.Values.Count(e => (int?)e["OverLapMax"] > 1),
-            generated = new { cases = persistent.Count + extra.Length, unreferenced = extra.Length,
+            generated = new { cases = persistent.Count + extra.Length, unreferenced = extra.Count(e => !reached.Contains(Id(e))),
+                permanent = extra.Count(BattleScenario.Permanent),
                 passed = persistent.Count + extra.Length - generated.Errors.Count,
                 verifiedIds = generated.Passed.Count, errors = generated.Errors },
             groups = candidates.GroupBy(e => new { type = (string?)e["ClassType"], sub = (int?)e["SubType"],
@@ -468,6 +486,7 @@ internal sealed class BattleCatalog
             totals = new
             {
                 characters = characters.Count, costumes = costumes.Count, skills = allSkills.Length, effects = effects.Count,
+                missingImmunity = costumes.Values.Count(c => c.Property("immunity") == null),
                 bursts = data["bursts"]!.Count(), conditions = conditions.Count, fields = fields.Count, decks = data["decks"]!.Count(),
                 deckSkillsParsed = decks.Count(d => d.SkillsParsed), deckStaticPass = decks.Count(d => d.StaticPass),
                 reachableSkills = used.Count, reachableEffects = reached.Count, variants = rows.Length,

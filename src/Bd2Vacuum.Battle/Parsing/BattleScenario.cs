@@ -12,6 +12,13 @@ internal sealed partial class BattleScenario(JObject data)
     private JToken[] Enemies => Red["units"]!.ToArray();
     private static bool Destructible(JToken unit) => (bool?)unit["destructible"] == true;
 
+    private static void RemoveNullFields(JContainer copy)
+    {
+        foreach (var p in copy.Descendants().OfType<JProperty>().Where(p => p.Value.Type == JTokenType.Null &&
+            !(p.Name == "immunity" && p.Parent?.Parent is JProperty { Name: "rules" or "basic" })).ToArray())
+            p.Remove();
+    }
+
     // 客户端按首次出手顺序分配我方编号。核对事件保留原号，离线配置只保留编号集合。
     internal JObject Export()
     {
@@ -51,8 +58,7 @@ internal sealed partial class BattleScenario(JObject data)
                     u.Remove("burst");
                 }
                 u.Remove("effects");
-                foreach (var p in u.Descendants().OfType<JProperty>().Where(p => p.Value.Type == JTokenType.Null).ToArray())
-                    p.Remove();
+                RemoveNullFields(u);
                 result.Add(u);
             }
             return new JObject { ["sp"] = start["board"]![name]!["sp"], ["units"] = result };
@@ -74,6 +80,7 @@ internal sealed partial class BattleScenario(JObject data)
     {
         CritChance = (double)u["stats"]!["CST_CRITICALCHANCE"]!,
         CritDamage = (double?)u["stats"]!["CST_CRITICALDAMAGERATE"] ?? 0,
+        MagicAttack = (int?)u["rules"]!["attackType"] switch { 0 => false, 1 => true, _ => null },
         Spawned = !player && (bool?)u["spawned"] == true,
         OnDestroyed = !player && Destructible(u) ? Destruction(u) : null
     };
@@ -123,7 +130,8 @@ internal sealed partial class BattleScenario(JObject data)
                 throw new NotSupportedException("召唤物仅支持自爆或范围属性强化");
             if (matching.Any(u => (int?)u["costume"] != skill.Costume))
                 throw new NotSupportedException($"场上召唤物 {character} 的服装与配置不符");
-            var pet = new Summon((int)owner["id"]!, character, (int)rules["element"]!, skill, OpeningReader.Push(id, rules));
+            var pet = new Summon((int)owner["id"]!, character, (int)rules["element"]!, skill, OpeningReader.Push(id, rules))
+                { Immunities = OpeningReader.Immunities(rules) };
             pets.Add(pet);
             foreach (var unit in matching) present?.Add(pet.ForActor((int)unit["id"]!));
         }
@@ -314,7 +322,8 @@ internal sealed partial class BattleScenario(JObject data)
             Stat("MagicPowerValue"), Stat("PhysicalDefenseValue"), Stat("MagicDefenseValue"),
             Stat("ElementPowerValue"), Stat("ElementDefenseValue"))
         {
-            Spawned = true, CritChance = Stat("CriticalChanceValue"), CritDamage = Stat("CriticalDamageRateValue")
+            Spawned = true, Immunities = OpeningReader.Immunities(rules),
+            CritChance = Stat("CriticalChanceValue"), CritDamage = Stat("CriticalDamageRateValue")
         };
         var action = Ability(template, false, petId: 0);
         if (action.Basic == null) throw new NotSupportedException("敌方召唤物普攻范围未支持");

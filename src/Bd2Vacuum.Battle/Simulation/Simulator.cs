@@ -36,7 +36,7 @@ public static class Simulator
             long amount = Damage(rules, allies[move.Actor], target, move.Magic, effect,
                 stacks: dot ? Math.Max(1, move.DotStacks) : 1);
             if (amount >= target.Hp) throw new NotSupportedException($"目标 {target.Id} 触发死亡结算");
-            int dest = move.Direction == 0 ? cell : Targeting.Push(grid, rules.Width, cell, move.Direction, move.Distance);
+            int dest = move.Direction == 0 ? cell : Targeting.Push(grid, rules.Width, cell, move);
             grid[cell] = null;
             grid[dest] = target with { Cell = dest, Hp = target.Hp - amount, Chain = target.Chain + (dot ? 0 : 1) };
             hits.Add(new Hit(action, move.Actor, target.Id, effect.Id, repeat, dot, amount, target.Hp, target.Hp - amount));
@@ -58,8 +58,9 @@ public static class Simulator
                 foreach (int cell in cells)
                 {
                     if (grid[cell] is not { } enemy) continue;
-                    Strike(move, cell, move.Damage, steps.Count + 1, repeat, false);
-                    if (move.Dot == null) continue;
+                    if (move.Direction != 0 || !enemy.ImmuneTo(move.Damage))
+                        Strike(move, cell, move.Damage, steps.Count + 1, repeat, false);
+                    if (move.Dot == null || enemy.ImmuneTo(move.Dot)) continue;
                     if (move.Repeats != 1 || buffs.Any(b => b.Target == enemy.Id))
                         throw new NotSupportedException("尚未支持重复附加持续伤害");
                     buffs.Add(new Buff(move.Dot, actor.Id, enemy.Id, 0, move.DotStacks));

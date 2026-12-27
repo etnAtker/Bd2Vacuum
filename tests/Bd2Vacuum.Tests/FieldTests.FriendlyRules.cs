@@ -30,6 +30,34 @@ internal static partial class FieldTests
             Assert(Cast(1).Hits.Select(h => h.Value).SequenceEqual([200L, 220L, 120L]));
             Assert(Cast(2).Hits.Select(h => h.Value).SequenceEqual([100L, 110L, 120L]));
         });
+        check("固定站位与顺序时按敌方当前攻型选择削攻效果，无需敌方技能队列", () =>
+        {
+            var data = Load("Support");
+            var board = data["board"]!;
+            var actor = board["blue"]!["units"]!.Single(u => (int)u["id"]! == 4);
+            var enemy = board["red"]!["units"]!.Single(u => (int)u["id"]! == 5);
+            board["blue"]!["units"] = new JArray(actor);
+            board["red"]!["units"] = new JArray(enemy);
+            board["blue"]!["order"] = new JArray(4);
+            board["red"]!["order"] = new JArray(5);
+            actor = board["blue"]!["units"]![0]!;
+            enemy = board["red"]!["units"]![0]!;
+            var stat = Status(604003, "StatBuff", 3, -0.35, 2, 0);
+            stat["ConditionAddBuffId"] = 604012;
+            stat["condition"] = JObject.FromObject(new { LogicalType = 0, AttackType = new[] { 1 } });
+            stat["alternate"] = Status(604012, "StatBuff", 4, -0.35, 2, 0);
+            actor["rules"]!["effects"] = new JArray(Status(604001, "DotDamage", 3, 0.25, 0, 0), stat);
+            actor["rules"]!["bursts"] = new JArray();
+            actor["skill"]!["RepeatCount"] = 7;
+            foreach (int type in new[] { 0, 1 })
+            {
+                enemy["rules"]!["attackType"] = type;
+                var battle = BattleScenario.Extract(new JObject(), data, data).OpeningOnly([]);
+                var cast = BattleSequence.Open(battle, [new(4, 7, true)]);
+                Assert(cast.Final.Buffs.Any(b => b.Effect.Id == (type == 1 ? 604012 : 604003)));
+                FieldPlan.Solve(data, default, new() { Reposition = false, Reorder = false }, 1);
+            }
+        });
         check("我方范围强化按每个队友的攻魔类型替换，爆发同时延长两个分支", () =>
         {
             var b = Duel((guard, _) =>

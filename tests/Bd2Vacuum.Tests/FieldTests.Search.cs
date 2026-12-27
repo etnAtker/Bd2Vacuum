@@ -235,6 +235,10 @@ internal static partial class FieldTests
             Assert(enemy.Magic == 187 && enemy.MagicDefense == 0);
             var fourth = BattleSequence.Advance(battle, third.Final, 4, null);
             Assert(fourth.Hits.Single().Value == 280);
+            var ready = BattleSequence.Prepare(battle, fourth.Final, 5);
+            var resumed = BattleSequence.Resume(battle with { FirstTurn = 5 }, ready.Buffs, ready with { Buffs = [] });
+            Assert(ready.Units.SequenceEqual(BattleSequence.Initial(resumed).Units));
+            Assert(ready.Units.Single(u => u.Id == 5).Magic == 281);
             var fifth = BattleSequence.Advance(battle, fourth.Final, 5, order);
             Assert(fifth.Hits.Single().Value == 600 && fifth.Final.Buffs.Count(b => b.Effect.Id == 777) == 2);
             foreach (var disabled in new DeathTimeRule?[] { null, rule with { StartTurn = -1 }, rule with { StartTurn = 15 } })
@@ -388,18 +392,29 @@ internal static partial class FieldTests
             var opening = BattleSequence.Open(battle, [new(1, 1, Normal: true), new(2, 0, Normal: true),
                 new(3, 4, Normal: true), new(4, 2, Normal: true)]);
             Assert(opening.RedActions[10] == 705101);
-            Turn Reply(long hp, long ownerHp, double limit, int element = 0)
+            Turn Reply(long hp, long ownerHp, double limit, int element = 0, int conversion = 0)
             {
                 var board = opening.Final with
                 {
                     Units = opening.Final.Units.Select(u => u.Id == 10 ? u with { Hp = ownerHp } :
                         u with { Hp = hp, Element = element, MagicDefense = 0.9 }).ToArray()
                 };
+                if (conversion != 0)
+                {
+                    var type = new Modifier(new Effect(280700501, 0, 0), ModifierKind.DamageType, conversion, [], 2, 0, 0, null);
+                    board = board with { Buffs = [.. board.Buffs, new Buff(type.Effect, 10, 10, 0) { Definition = type }] };
+                }
                 return BattleSequence.EnemyTurn(battle with { Rules = battle.Rules with { HpLimit = limit } }, board);
             }
             var reply = Reply(101, 100, 50000);
             Assert(reply.Hits.Length == 4 && reply.Hits.All(h => h is { Value: 80, Before: 101, After: 21, Effect: 705101001 }));
             Assert(reply.Final.Units.Single(u => u.Id == 10).Hp == 180);
+            foreach (int conversion in new[] { 1, 2 })
+            {
+                var converted = Reply(101, 600, 50000, conversion: conversion);
+                Assert(converted.Hits.Length == 4 && converted.Hits.All(h => h.Value == 80));
+                Assert(converted.Final.Units.Single(u => u.Id == 10).Hp == 680);
+            }
             Assert(reply.Final.SkillTurns[(10, 705100)] == 2 && reply.Final.SkillTurns[(10, 705101)] == 4);
             Assert(BattleSequence.Reserve(main, 20, reply.Final.SkillTurns, 5) == null);
             var capped = Reply(200, 1620, 51);

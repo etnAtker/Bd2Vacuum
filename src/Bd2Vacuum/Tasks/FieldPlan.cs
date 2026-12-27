@@ -172,6 +172,7 @@ internal sealed record FieldPlan(FieldTurn[] Turns, string[] Notices)
             turns.Add(new FieldTurn(board.BlueSp, board.RedSp, fighters, moves, evidence));
             if (turns.Count == solution.Orders.Length) break;
             board = BattleSequence.Advance(battle, attack.Final, number + 1, null, critical).Final;
+            board = BattleSequence.Prepare(battle, board, number + 2);
         }
         return new FieldPlan(turns.ToArray(), notices.ToArray()) { CriticalSeed = criticalSeed };
     }

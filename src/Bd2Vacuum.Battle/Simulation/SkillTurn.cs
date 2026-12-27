@@ -38,6 +38,7 @@ internal sealed partial class SkillTurn
     private Dictionary<int, int>? pendingPetCosts;
     private readonly Board previous;
     private readonly bool player;
+    private bool ending;
     private readonly int number;
     private readonly int deathLevel;
     private readonly Random? critical;
@@ -51,6 +52,8 @@ internal sealed partial class SkillTurn
     private readonly Placement[]? order;
     private bool hasAura;
     private bool hasChainAdd;
+    private bool hasChainLimit;
+    private bool hasImmunity;
     private Dictionary<(int Actor, int Costume), int>? reductions;
     private DeathCell[] deathCells;
     private bool hasReactiveDamage;
@@ -142,6 +145,28 @@ internal sealed partial class SkillTurn
         return false;
     }
 
+    internal Board Prepare()
+    {
+        UpdateDeathTime();
+        return Snapshot(final: true);
+    }
+
+    private void UpdateDeathTime()
+    {
+        if (deathLevel > 0 && battle.Rules.DeathTime is { } rule)
+        {
+            // 关卡效果独立于服装。准备快照可能已有此效果，后续只更新倍率。
+            var definition = EffectIndex.DeathTime(rule);
+            foreach (var u in previous.Units)
+            {
+                if (u.Hp <= 0 || u.OnDestroyed != null) continue;
+                if (!buffs.Any(b => b.Target == u.Id && b.Effect.Id == rule.Id))
+                    buffs.Add(new Buff(definition.Effect, u.Id, u.Id, 0) { Definition = definition });
+                RefreshStats(u.Id);
+            }
+        }
+    }
+
     internal Turn Resolve(Skill[] skills)
     {
         if (player)
@@ -178,18 +203,7 @@ internal sealed partial class SkillTurn
             if (u.Chain > cap) units[u.Id] = units[u.Id] with { Chain = cap };
         }
         RefreshAuras();
-        if (player && deathLevel > 0 && battle.Rules.DeathTime is { } rule)
-        {
-            // 关卡效果独立于服装。准备快照可能已有此效果，后续只更新倍率。
-            var definition = EffectIndex.DeathTime(rule);
-            foreach (var u in previous.Units)
-            {
-                if (u.Hp <= 0 || u.OnDestroyed != null) continue;
-                if (!buffs.Any(b => b.Target == u.Id && b.Effect.Id == rule.Id))
-                    buffs.Add(new Buff(definition.Effect, u.Id, u.Id, 0) { Definition = definition });
-                RefreshStats(u.Id);
-            }
-        }
+        if (player) UpdateDeathTime();
         if (player && battle.Pets.Length > 0)
             pendingPetCosts = skills.Where(s => s.Cost > 0 && battle.FindPet(s.Actor, summons) != null)
                 .ToDictionary(s => s.Actor, s => s.Cost);
@@ -260,22 +274,28 @@ internal sealed partial class SkillTurn
         return count;
     }
 
-    private bool Magic(int id) => battle.Enemies.Any(u => u.Id == id)
-        ? (units[id].OnDestroyed ?? battle.Opposing.Single(s => s.Actor == id)).ForCostume(units[id].ActiveCostume).Magic
-        : battle.FindSkill(id, summons).Magic;
+    private bool Magic(int id)
+    {
+        if (!battle.Enemies.Any(u => u.Id == id)) return battle.FindSkill(id, summons).Magic;
+        var unit = units[id];
+        // 本回合击杀搜索没有敌方行动队列，攻型直接来自当前服装。
+        if (battle.Opposing.Length == 0 && unit.OnDestroyed == null)
+            return unit.MagicAttack ?? throw new NotSupportedException($"缺少敌方角色 {id} 的攻型");
+        return (unit.OnDestroyed ?? battle.Opposing.Single(s => s.Actor == id)).ForCostume(unit.ActiveCostume).Magic;
+    }
 
     private void Kill(int id, int actor, bool purge)
     {
         if (units[id].Hp == 0)
         {
-            units[id] = units[id] with { Chain = ChainGain(actor, id) };
+            units[id] = units[id] with { Chain = NextChain(actor, id, 0) };
             return;
         }
         if (purge) Dispel(1, 0, -1, id);
         var target = units[id];
         int chain = target.Chain;
         long hp = Has(id, ModifierKind.Immortal) ? 1 : ResolveDeath(target, ref chain);
-        units[id] = units[id] with { Hp = hp, Chain = chain + ChainGain(actor, id) };
+        units[id] = units[id] with { Hp = hp, Chain = NextChain(actor, id, chain) };
         if (hp > 0) RefreshStats(id);
         else if (battle.FindPet(id, summons) != null) RemovePet(id);
         else RemoveSummons(id);
@@ -308,18 +328,22 @@ internal sealed partial class SkillTurn
         {
             var owner = battle.FindSkill(move.Actor, summons);
             var push = (owner.Basic ?? owner) with { Costume = -1, Magic = move.Magic, TrueDamage = false, VampireHealRate = null };
+            int chain = grid[from]!.Chain;
             long received = Strike(push, id, move.Damage, 0);
-            Displace(push, id, move.Direction, move.Distance, move.CrashRate, 0);
+            int gain = hasChainAdd && units.TryGetValue(id, out var hit) ? hit.Chain - chain : 0;
+            Displace(push, id, move.Damage, move.Direction, move.Distance, move.CrashRate, 0);
             if (units.TryGetValue(id, out var survivor) && survivor.Hp > 0) Wounded(id, move.Actor, 0, received);
+            ApplyChainGain(move.Actor, gain);
         }
         blue = Math.Clamp(blue + move.SpGain, 0, rules.MaxSp);
         steps?.Add(new Step(move.Actor, [id], Snapshot()));
     }
 
     // 首段伤害致死时不再移动。碰撞停在障碍前一格，按被推者的最大生命计算对阻挡者的伤害。
-    private void Displace(Skill skill, int id, int direction, int distance, double crashRate, int repeat)
+    private void Displace(Skill skill, int id, Effect effect, int direction, int distance, double crashRate, int repeat)
     {
-        if (!units.TryGetValue(id, out var pushed) || pushed.Hp == 0 || pushed.OnDestroyed != null) return;
+        // 击退免疫保留已结算的直接伤害和连锁，不移动目标，也不触发碰撞。
+        if (!units.TryGetValue(id, out var pushed) || pushed.Hp == 0 || pushed.OnDestroyed != null || Immune(pushed, effect)) return;
         var grid = EmptyGrid();
         foreach (var u in player ? battle.Enemies : team)
             if (units.TryGetValue(u.Id, out var occupant)) grid[occupant.Cell] = occupant;
@@ -390,14 +414,18 @@ internal sealed partial class SkillTurn
         {
             if (skill.Team.Length == 0) return [skill.Actor];
             var ids = new int[rules.Cells];
+            bool around = skill.Team.All(m => m.AroundOwner);
             foreach (var u in player ? team : battle.Enemies)
-                if (u.OnDestroyed == null && units[u.Id].Hp > 0) ids[units[u.Id].Cell] = u.Id;
+                if (u.OnDestroyed == null && (around || units[u.Id].Hp > 0)) ids[units[u.Id].Cell] = u.Id;
+            if (around)
+                return Area(units[skill.Actor].Cell, skill.Range, skill.Radius).Select(cell => ids[cell]).ToArray();
             return ids;
         }
         var grid = EmptyGrid();
         var side = player ? battle.Enemies : team;
+        // 主目标只从存活单位选择，范围格保留本回合刚阵亡的单位。
         foreach (var u in side)
-            if (units.TryGetValue(u.Id, out var unit) && (unit.Hp > 0 || WasDead(u.Id)))
+            if (units.TryGetValue(u.Id, out var unit))
                 grid[unit.Cell] = unit;
         int main = skill.FixedCell ?? MainTarget(grid, side, skill.Actor, skill.Skip);
         if ((uint)main >= (uint)rules.Cells) throw new NotSupportedException($"固定目标格 {main} 超出当前棋盘");
@@ -408,13 +436,6 @@ internal sealed partial class SkillTurn
         var targets = new int[cells.Length];
         for (int i = 0; i < cells.Length; i++) targets[i] = grid[cells[i]]?.Id ?? 0;
         return targets;
-    }
-
-    private bool WasDead(int id)
-    {
-        foreach (var u in previous.Units)
-            if (u.Id == id) return u.Hp == 0;
-        return false;
     }
 
     private int MainTarget(Fighter?[] grid, Fighter[] side, int actor, bool skip)
@@ -466,6 +487,7 @@ internal sealed partial class SkillTurn
 
     private void EndTurn()
     {
+        ending = true;
         if (deathCells.Length != 0)
             deathCells = deathCells.Where(z => z.Remaining != 1)
                 .Select(z => z.Remaining < 0 ? z : z with { Remaining = z.Remaining - 1 }).ToArray();

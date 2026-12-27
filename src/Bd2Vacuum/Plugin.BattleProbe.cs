@@ -130,6 +130,7 @@ public sealed partial class Plugin
                 if (BattleProbe.Active) error = "请先结束当前采样";
                 else if (!CanReload) error = "请等待任务及输入结束";
                 else if (command == "arm") BattleProbe.Start();
+                else if (command == "export-immunity") GameReader.ExportCostumeImmunity();
                 else if (command == "export-tables") GameReader.ExportBattleTables();
                 else if (command == "export-all-tables")
                 {

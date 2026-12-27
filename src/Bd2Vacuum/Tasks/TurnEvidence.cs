@@ -38,9 +38,12 @@ internal sealed class TurnEvidence
         foreach (var c in casters)
         {
             // 模拟中新退场的角色没有可核对的战斗编号，进入准备回合时重新绑定实机来源。
-            var key = new Unit(!c.Unit.Spawned, c.Character, Instance: c.BattleId > 0 ? c.BattleId : -c.Unit.Id);
+            var key = new Unit(!c.Unit.Spawned && c.Unit.OnDestroyed == null, c.Character,
+                Instance: c.BattleId > 0 ? c.BattleId : -c.Unit.Id);
             keys.Add(c.Unit.Id, key);
-            retired.Add(key, (c.Unit with { Id = 0, Cell = -1 }, c.Skill.Costume, c.Skill.Magic));
+            // 退场后只核对施法面板。免疫组和退场技能不会再次触发，也不能按数组引用比较。
+            var stats = c.Unit with { Id = 0, Cell = -1, Immunities = [], OnDestroyed = null };
+            retired.Add(key, (stats, c.Skill.Costume, c.Skill.Magic));
         }
     }
 

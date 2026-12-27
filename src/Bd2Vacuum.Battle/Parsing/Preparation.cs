@@ -31,12 +31,13 @@ internal sealed partial class BattleScenario
     private static RetiredCaster ReadRetired(JToken u)
     {
         bool ally = (bool?)u["pet"] == true;
-        if (ally == ((bool?)u["spawned"] == true) || (int?)u["character"] is not > 0 ||
-            (int?)u["costume"] is not > 0 || u["skill"] is not JObject || u["rules"] is not JObject ||
-            u["stats"] is not JObject || Destructible(u))
-            throw new NotSupportedException("退场召唤物缺少来源配置");
+        bool spawned = (bool?)u["spawned"] == true;
+        if ((ally ? 1 : 0) + (spawned ? 1 : 0) + (Destructible(u) ? 1 : 0) != 1 ||
+            (int?)u["character"] is not > 0 || (int?)u["costume"] is not > 0 || u["skill"] is not JObject ||
+            u["rules"] is not JObject || u["stats"] is not JObject)
+            throw new NotSupportedException("退场单位缺少来源配置");
         var unit = WithCombatStats(u, OpeningReader.ReadFighter(u, -1), ally);
-        var skill = Ability(u, ally, unit.Id);
+        var skill = unit.OnDestroyed ?? Ability(u, ally, unit.Id);
         return new RetiredCaster(unit, skill, (int)u["battleId"]!, (int)u["character"]!);
     }
 
@@ -57,14 +58,17 @@ internal sealed partial class BattleScenario
             var ids = roster.Where(p => (int?)p.Value["battleId"] > 0)
                 .ToDictionary(p => (int)p.Value["battleId"]!, p => p.Key);
             if (copy["retired"] is JArray sources)
+            {
+                RemoveNullFields(sources);
                 foreach (var source in sources)
                 {
                     int local = (int?)source["id"] ?? 0, number = (int?)source["battleId"] ?? 0;
                     if (local <= 0 || number <= 0 || roster.ContainsKey(local) || retired.ContainsKey(local) ||
                         !ids.TryAdd(number, local))
-                        throw new NotSupportedException("退场召唤物的来源编号缺失或冲突");
+                        throw new NotSupportedException("退场单位的来源编号缺失或冲突");
                     retired.Add(local, ReadRetired(source));
                 }
+            }
             foreach (var u in roster.Values)
             {
                 int id = (int)u["id"]!;

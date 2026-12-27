@@ -70,8 +70,32 @@ public static class BattleSequence
             { DeathCells = battle.Rules.DeathCells, CooldownReductions = battle.InitialReductions,
                 SkillTurns = battle.InitialSkillTurns, Summons = battle.InitialSummons };
 
-    public static Encounter Resume(Encounter battle, IEnumerable<Buff> active, Board? initial = null) =>
-        battle with { Prepared = new SkillTurn(battle, initial ?? Initial(battle), null, battle.FirstTurn, false, null).Restore(active) };
+    public static Encounter Resume(Encounter battle, IEnumerable<Buff> active, Board? initial = null)
+    {
+        var board = initial ?? Initial(battle);
+        var turn = new SkillTurn(WithSpawns(battle, board), board, null, battle.FirstTurn, false, null);
+        return battle with { Prepared = turn.Restore(active) };
+    }
+
+    internal static Board Prepare(Encounter battle, Board board, int number) =>
+        battle.Rules.DeathTime?.Level(number) > 0
+            ? new SkillTurn(WithSpawns(battle, board), board, null, number, false, null).Prepare()
+            : board;
+
+    internal static Encounter WithSpawns(Encounter battle, Board previous)
+    {
+        // 先把上回合已落地的召唤物接到队尾。当前行动中新生成的单位下轮才预约。
+        if (previous.Spawns.Length != 0 || battle.Enemies.Any(u => u.Spawned))
+        {
+            bool Present(int id) => previous.Units.Any(u => u.Id == id);
+            battle = battle with
+            {
+                Enemies = [.. battle.Enemies.Where(u => !u.Spawned || Present(u.Id)), .. previous.Spawns.Select(p => p.Unit)],
+                Opposing = [.. battle.Opposing.Where(s => Present(s.Actor)), .. previous.Spawns.Select(p => p.Skill)]
+            };
+        }
+        return battle;
+    }
 
     // 从准备盘面重放，不复用搜索缓存。持续伤害可以在最后一轮敌方响应时结束战斗。
     public static Board VerifyVictory(Encounter battle, Placement[][] orders, int? criticalSeed = null)
@@ -102,16 +126,7 @@ public static class BattleSequence
     {
         if (order != null && battle.Metrics != null) battle.Metrics.Expansions++;
         if (number < 1 || (number % 2 == 1) != (order != null)) throw new ArgumentException("回合与行动方不一致");
-        // 先把上回合已落地的召唤物接到队尾。当前行动中新生成的单位下轮才预约。
-        if (previous.Spawns.Length != 0 || battle.Enemies.Any(u => u.Spawned))
-        {
-            bool Present(int id) => previous.Units.Any(u => u.Id == id);
-            battle = battle with
-            {
-                Enemies = [.. battle.Enemies.Where(u => !u.Spawned || Present(u.Id)), .. previous.Spawns.Select(p => p.Unit)],
-                Opposing = [.. battle.Opposing.Where(s => Present(s.Actor)), .. previous.Spawns.Select(p => p.Skill)]
-            };
-        }
+        battle = WithSpawns(battle, previous);
         Skill Basic(Skill s) => s.Basic ?? throw new NotSupportedException($"角色 {s.Actor} 缺少普攻配置");
         Skill Blue(Placement m)
         {

@@ -101,7 +101,7 @@ internal sealed partial class BattleScenario
             if (!player && apply is 0 or 1 or 2 && (int)e["ConditionAddBuffId"]! > 0 &&
                 ((string?)e["ClassType"] == "DotDamage" && value.Duration > 0 ||
                 (string?)e["ClassType"] is "StatBuff" or "BuffParent" or "Vulnerable" or "HitCountReactiveBuff" or
-                    "ChainBuff" or "Barrier" or "Dodge" or "BuffGroupCancel" or "EnhancedDamage"))
+                    "ChainBuff" or "Barrier" or "Dodge" or "BuffGroupCancel" or "EnhancedDamage" or "SpReduction"))
             {
                 var status = EnemyCondition(e);
                 (apply == 0 ? hostile : apply == 1 ? team : self).Add(status with { BeforeHit = apply == 0 && damage == null });
