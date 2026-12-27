@@ -3,10 +3,10 @@ using Bd2Vacuum.Replay;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-if (args is not ["bench-openings", _, _, _] && args is not ["audit", _, _, ..] && args is not ["cards", _, _, _, _] && args is not ["scan", _, _] && (args.Length != 2 ||
+if (args is not ["bench-dynamic", _, _] && args is not ["bench-openings", _, _, _] && args is not ["audit", _, _, ..] && args is not ["cards", _, _, _, _] && args is not ["scan", _, _] && (args.Length != 2 ||
     args[0] is not ("bench" or "bench-openings" or "predict" or "verify" or "export" or "solve" or "verify-battle" or "diff" or "coverage" or "scan")))
 {
-    Console.Error.WriteLine("用法：Bd2Vacuum.Replay predict|verify|export|verify-battle|diff <采样文件>，solve|coverage <配置文件>，cards <战斗表> <野外快照> <章节号> <新目录>，bench <样本文件或目录>，bench-openings <角色章节文件或目录> [次数 种子]，scan <战斗表文件> [样本目录]，audit <战斗表文件> <样本目录> [整场记录 ...]");
+    Console.Error.WriteLine("用法：Bd2Vacuum.Replay predict|verify|export|verify-battle|diff <采样文件>，solve|coverage <配置文件>，cards <战斗表> <野外快照> <章节号> <新目录>，bench <样本文件或目录>，bench-dynamic <样本文件或目录> <每场次数>，bench-openings <角色章节文件或目录> [次数 种子]，scan <战斗表文件> [样本目录]，audit <战斗表文件> <样本目录> [整场记录 ...]");
     return 2;
 }
 
@@ -18,6 +18,11 @@ try
         return CharacterPack.Export(tables, reference, packId, directory);
     }
     if (args[0] == "bench") return Benchmark.Run(args[1]);
+    if (args[0] == "bench-dynamic")
+    {
+        if (!int.TryParse(args[2], out int count) || count < 1) throw new InvalidDataException("动态评测次数须为正整数");
+        return Benchmark.Run(args[1], dynamicSamples: count);
+    }
     if (args[0] == "bench-openings")
     {
         int draws = 12, seed = 0;

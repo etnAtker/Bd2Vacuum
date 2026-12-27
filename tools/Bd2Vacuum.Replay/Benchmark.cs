@@ -7,7 +7,7 @@ namespace Bd2Vacuum.Replay;
 
 internal static class Benchmark
 {
-    internal static int Run(string path, BattleAudit? audit = null, int draws = 0, int seed = 0)
+    internal static int Run(string path, BattleAudit? audit = null, int draws = 0, int seed = 0, int dynamicSamples = 0)
     {
         string[] files = Directory.Exists(path) ? Directory.GetFiles(path, "*.json", SearchOption.AllDirectories) : [path];
         Array.Sort(files, StringComparer.Ordinal);
@@ -24,6 +24,10 @@ internal static class Benchmark
                 if (data["board"] == null && (data["rules"] == null || data["blue"] == null || data["red"] == null))
                     throw new InvalidDataException("需要战斗快照或独立战斗配置");
                 var raw = data["board"] ?? data;
+                var slots = ((JObject)raw).Descendants().OfType<JProperty>()
+                    .Where(p => p.Name is "rules" or "basic" && p.Value is JObject rules && rules["attackType"] != null)
+                    .Select(p => (JObject)p.Value).ToArray();
+                var coverage = (slots.Length, slots.Count(s => s.Property("immunity") == null));
                 if (sample != null)
                     sample.Active = raw.SelectTokens("*.units[*].buffs[*].id").Values<int>().ToArray();
                 var scenario = data["board"] == null ? new BattleScenario(data) : BattleScenario.Extract(new JObject(), data, data);
@@ -34,14 +38,14 @@ internal static class Benchmark
                     throw new InvalidDataException("多开局评测需要角色章节首回合配置");
                 if (draws == 0)
                 {
-                    if (!Measure(name, battle, sample)) failures++;
+                    if (!Measure(name, battle, sample, coverage, dynamicSamples: dynamicSamples, group: (int?)data["group"] ?? 0)) failures++;
                     continue;
                 }
                 foreach (var (current, weight) in CharacterPack.Openings(battle, draws, seed))
                 {
                     try
                     {
-                        if (!Measure(name, current, null, weight, seed)) failures++;
+                        if (!Measure(name, current, null, coverage, weight, seed)) failures++;
                     }
                     catch (Exception ex) when (ex is OperationCanceledException or NotSupportedException or
                         InvalidOperationException or InvalidDataException or ArgumentException)
@@ -65,7 +69,8 @@ internal static class Benchmark
         return failures == 0 && files.Length > 0 ? 0 : 1;
     }
 
-    private static bool Measure(string name, Encounter current, BattleAudit.Sample? sample, int? weight = null, int seed = 0)
+    private static bool Measure(string name, Encounter current, BattleAudit.Sample? sample,
+        (int Slots, int Missing) coverage, int? weight = null, int seed = 0, int dynamicSamples = 0, int group = 0)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var stats = new SearchMetrics();
@@ -85,12 +90,15 @@ internal static class Benchmark
             }
             return trial != null;
         }
-        int? wins = trial == null ? null : FormationTrials.Validate(current, trial.Plan, 512);
+        int winningRounds = 0;
+        int? wins = trial == null ? null : FormationTrials.Validate(current, trial.Plan, 512, out winningRounds);
         var row = JObject.FromObject(new
         {
             name, ms = timer.ElapsedMilliseconds, stats.FirstWinMs, stats.Expansions, allocated,
-            rounds = trial?.Plan.Orders.Length, wins, samples = 512
+            rounds = trial?.Plan.Orders.Length, wins, samples = 512, winningRounds,
+            immunitySlots = coverage.Slots, missingImmunity = coverage.Missing
         });
+        if (dynamicSamples > 0) row["dynamic"] = JObject.FromObject(DynamicBenchmark.Run(current, trial, dynamicSamples, group));
         if (weight.HasValue)
         {
             row["actions"] = new JArray(current.Opposing.Select(s => s.InitialAction));

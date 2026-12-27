@@ -117,6 +117,22 @@ internal static partial class FieldTests
             JToken RulesFor(int index) => exported.Single(u => (int)u["character"]! == (int)units[index]!["character"]!)["rules"]!;
             Assert(RulesFor(0)["immunity"]?.Type == JTokenType.Null && RulesFor(1)["immunity"] == null);
         });
+        check("闪避使预览失配时在新盘面复核剩余行动，全胜无需另搜或回退", () =>
+        {
+            var data = Load("Dodge");
+            var battle = BattleScenario.Extract(new JObject(), data, data).ReadPreparation(1).Build();
+            var trial = FormationTrials.Solve(battle)!;
+            Assert(FormationTrials.Validate(battle, trial.Plan, 16) == 16);
+            var result = DynamicBenchmark.Run(battle, trial, 2);
+            Assert(result.checks > result.matches && result.continued == 2 && result.replans == 0);
+            Assert(result.wins == 2 && result.noSolutions == 0 && result.rollbacks == 0);
+            var failed = DynamicBenchmark.Run(duel, null, 1);
+            Assert(failed.wins == 0 && failed.rounds == 0 && failed.replans == 0);
+            var book = duel with { Opposing = [Cast(2) with { Reservations = [new(1002, 0, 0) { SkillUseRate = 0.5 }] }] };
+            Assert(BattleSequence.OpeningReservations(book).Single() is { RandomUse: true });
+            Assert(DynamicBenchmark.Run(book, null, 1, group: 11).restarts == 0);
+        });
+
         check("服装免疫组 12 保留击退伤害、连锁和 SP，横推不移位，后推不碰撞", () =>
         {
             var target = Unit(2, 1, 5145, 70) with
@@ -198,6 +214,7 @@ internal static partial class FieldTests
             Assert(after.Units.All(u => u.Id != 3) && after.Retired.Single().Unit.Id == 3);
             var resume = BattleSequence.Resume(battle with { FirstTurn = 3 }, after.Buffs, after with { Buffs = [] });
             Assert(BattleSequence.Initial(resume).Buffs.Single() is { Target: 2, Source: 3, Silence: true });
+            Assert(DynamicBenchmark.NeedsBinding(battle, after) && !DynamicBenchmark.NeedsBinding(resume, after));
             var source = after.Retired.Single();
             var copy = source.Unit with { OnDestroyed = explosion with { Hostile = [status] } };
             var same = after with { Retired = [source with { Unit = copy }] };
@@ -468,6 +485,15 @@ internal static partial class FieldTests
                 Units = [new TacticsUnit(5030, "召唤物", 3, 0, null, 0, true, BattleId: 18)]
             };
             Assert(plan.Matches(live));
+            var pet = new Summon(1, 5030, 0, Cast(5), new Move(5, false, false, new Effect(206, 3, 1)));
+            var start = BattleSequence.Initial(duel);
+            var solo = start with { Summons = [pet], Units = [.. start.Units, Unit(5, 1, 10, 10)] };
+            var pair = solo with { Summons = [pet, pet.ForActor(6)], Units = [.. solo.Units, Unit(6, 2, 10, 10)] };
+            Assert(!DynamicBenchmark.NeedsBinding(duel, pair with { Units = solo.Units }));
+            Assert(!DynamicBenchmark.NeedsBinding(duel with { Prepared = solo },
+                pair with { Units = pair.Units.Where(u => u.Id != 5).ToArray() }));
+            Assert(!DynamicBenchmark.NeedsBinding(duel, solo) && DynamicBenchmark.NeedsBinding(duel, pair));
+            Assert(!DynamicBenchmark.NeedsBinding(duel with { Prepared = pair }, pair));
             var bound = plan.BindInstances(live);
             Assert(bound.Moves[0].PetBattleId == 18 && bound.Fighters[0].PetBattleId == 18);
             live.Units = [live.Units[0], live.Units[0] with { BattleId = 19 }];
@@ -591,6 +617,30 @@ internal static partial class FieldTests
             var swapped = RoundSearch.SwapFront(order, rules.Width, 1)!;
             long Hp(Placement[] actions) => BattleSequence.Open(battle, actions).Final.Units.Single(u => u.Id == 2).Hp;
             Assert(Hp(order) == 439 && Hp(swapped) == 479);
+        });
+        check("动态续算按在场召唤物重建基础面板，主人冷却时允许单独自爆收尾", () =>
+        {
+            var pet = new Summon(1, 5, 0, Cast(5) with { SelfDestruct = true, Damage = new(201, 3, 4) },
+                new Move(5, false, false, new Effect(206, 3, 0.1), 4, 1, 1));
+            var battle = duel with
+            {
+                Enemies = [Unit(2, 0, 350, 5000)], Pets = [pet],
+                Pushes = [new(1, false, false, new(200, 3, 0.1), 4, 1, 1)],
+                Friendly = [Cast(1) with { Cooldown = 9 }],
+                Opposing = [Cast(2) with { Damage = null, InitialAction = 1002, Reservations = [new(1002, 0, 9)] }]
+            };
+            var complete = FormationTrials.Solve(battle);
+            Assert(complete is { Plan.Orders.Length: 2 } && complete.Plan.Second.Single(m => m.Cast).Actor == 5);
+            BattleSequence.VerifyVictory(battle, complete!.Plan.Orders, complete.CriticalSeed);
+            var opening = BattleSequence.Open(battle, [new(1, 0, true)]);
+            var board = BattleSequence.EnemyTurn(battle, opening.Final).Final;
+            var current = DynamicBenchmark.Next(battle, board, new Random(0));
+            Assert(current.InitialPets.Single() is { Id: 5, Physical: 100 } && current.InitialSummons.Single() == pet);
+            var plan = FormationTrials.Solve(current)!.Plan;
+            Assert(plan.Orders.Length == 1 && plan.First.Single(m => m.Cast).Actor == 5);
+            var final = BattleSequence.VerifyVictory(current, plan.Orders);
+            var retired = DynamicBenchmark.Next(current, final, new Random(0));
+            Assert(retired.InitialPets.Length == 0 && retired.InitialSummons.Length == 0);
         });
         check("单只自爆召唤物重试时优先选择未尝试的首轮", () =>
         {

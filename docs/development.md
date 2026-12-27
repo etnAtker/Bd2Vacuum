@@ -379,11 +379,16 @@ foreach ($pack in 1003, 1004) {
 }
 dotnet run --project tools/Bd2Vacuum.Replay -c Release -- bench artifacts/agent/cards
 dotnet run --project tools/Bd2Vacuum.Replay -c Release -- bench-openings artifacts/agent/cards
+dotnet run --project tools/Bd2Vacuum.Replay -c Release -- bench-dynamic artifacts/agent/cards 4
 ```
 
 `cards` 读取 `PackChar` 章节中 `ConditionType = 3` 且 `MagicValue` 只指定一个编队的任务。按 `CharGroupId` 取队员和等级，核对 `UsePackTemporary`，以默认服装、零级技能和满血开局。敌方站位、行动顺序、倍率和系统效果取自编队表。需要剧情服装、禁用角色或无法确定服装顺序的任务会报告原因。概率预约以编队号为随机种子。生成的配置只用于离线评测，起始 SP 和敌方预约需另用实机快照核对。
 
 `bench-openings` 只接受角色章节首回合配置。默认每场用种子 0 抽取 12 次敌方预约，按技能顺序、使用概率、冷却、控制状态和共享 SP 确定开局。相同预约只求解一次，每种开局输出一行，`seed` 为种子，`actions` 为按敌方出手顺序排列的服装编号（0 表示普攻），`weight` 为出现次数。各开局分别求解，均用相同的 512 组独立于求解的随机序列复测固定行动。每场按权重统计有解和全胜比例，未找到胜局记零胜，异常或超时另列。报告时同时列出抽样总数和去重后的开局数。抽样不保证覆盖全部组合，频数不代表实机重试成功率。在目录后追加正整数次数和整数种子（如 `bench-openings artifacts/agent/cards 64 42`）可扩大或更换样本。固定输入对照仍用 `bench`。
+
+`bench-dynamic` 的末参数为每场模拟次数。首轮使用输入预约，后续从种子 75577 生成的独立随机序列抽取预约与战斗结果。每次出手前对照预览中的双方 SP、存活阵容、HP、敌方位置、预约和持续状态。盘面不符时复核剩余行动。无法沿用或计划用尽时重新搜索。无解时可退回上一轮，优先避开相同盘面已提交的操作。非教材战斗首轮无解且有概率预约时尝试重开，预约未变化时停止。重开和回退共用默认 5 次上限。有持续效果的来源新退场或新召唤物与同号实例并存时，下一轮重算以确认实例。离线模拟以推演编号识别实例，不模拟画面、输入、加载等待和客户端实际回退时的随机状态。
+
+`dynamic` 中 `matches/checks` 是已有计划后续轮的预览匹配比例，`continued` 是预览不匹配后验算通过并沿用剩余路线的次数。`replans` 统计重新搜索和采用替代路线的次数，不含沿用原路线时的候选比较。`replannedRuns/samples` 是发生重新搜索或采用替代路线的场次比例，`noSolutions/replans` 是其中无解的次数占比。分母为零表示没有对应事件。`rollbacks` 和 `restarts` 分别统计回退和首轮重开次数。`wins/samples` 是含初始无解的最终胜率，`rounds` 累计所有出手轮数，包含回退前的尝试。
 
 `bench` 每场输出一行 JSON。失败时检查 `error` 或空的 `rounds`。任一场失败或目录为空时退出码为 1。
 
@@ -393,7 +398,9 @@ dotnet run --project tools/Bd2Vacuum.Replay -c Release -- bench-openings artifac
 | `Expansions` | 推演的我方行动组合次数，包含搜索内部复测 |
 | `allocated` | 求解期间当前线程累计分配的字节数，不含盘面解析和外部复测，不能用作峰值内存 |
 | `rounds` | 方案需要的我方回合数 |
+| `immunitySlots`、`missingImmunity` | 样本内服装规则及备用普攻规则总数和缺少 `immunity` 字段的数量。显式 `null` 表示已知无固有免疫。`scan` 按战斗表服装统计缺失数 |
 | `wins`、`samples` | 固定方案用独立的 512 组随机序列重放的胜局数与总次数，只描述模型内的结果 |
+| `winningRounds` | 独立复测中所有胜局实际使用的我方行动轮数之和。除以非零的 `wins` 得到胜局平均轮数，提前获胜时只计到获胜当轮 |
 
 #### 分项核对
 

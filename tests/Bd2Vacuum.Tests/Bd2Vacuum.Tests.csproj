@@ -3,7 +3,7 @@
   <ItemGroup>
     <ProjectReference Condition="'$(PluginAssembly)' == ''" Include="../../src/Bd2Vacuum.Battle/Bd2Vacuum.Battle.csproj" />
     <Compile Include="../../tools/Bd2Vacuum.Replay/BattleCatalog.cs;../../tools/Bd2Vacuum.Replay/CharacterPack.cs" Link="Replay/%(Filename)%(Extension)" />
-    <Compile Include="../../tools/Bd2Vacuum.Replay/BattleDiff.cs;../../tools/Bd2Vacuum.Replay/BattleAudit.cs" Link="Replay/%(Filename)%(Extension)" />
+    <Compile Include="../../tools/Bd2Vacuum.Replay/DynamicBenchmark.cs;../../tools/Bd2Vacuum.Replay/BattleDiff.cs;../../tools/Bd2Vacuum.Replay/BattleAudit.cs" Link="Replay/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Cases/Tactics/11/*.json" LogicalName="Battle.11.%(Filename).json" />
     <EmbeddedResource Include="Cases/Field/Opening.json" LogicalName="Battle.Field.json" />
     <EmbeddedResource Include="Cases/Field/Destructible.json" LogicalName="Battle.Destructible.json" />
