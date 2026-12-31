@@ -165,6 +165,8 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --battle-trace $sample.
 
 ### 扫描战斗表
 
+版本适配时按[采集战斗表并适配服装与效果](probe-adaptation.md#5-采集战斗表并适配服装与效果)核对全表、实机盘面和回归结果。以下文件名中的客户端显示号以本次采样为准。
+
 按[战斗采样](#战斗采样)加载开发采样包。在已加载的章节地图发送 `status`，确认没有加载、任务和采样，再发送 `export-all-tables`。保持地图和输入空闲，收到同名 `response.json` 后核对 `error`。采集期间不要再写入请求。批量文件为 `tables-1231-all.json`（格式 2），单章命令 `export-tables` 写入 `tables-1231.json`（格式 1）。同名文件在写完后替换。
 
 [导出器](../src/Bd2Vacuum/Game/GameReader.BattleTables.cs)从公共库读取角色、队伍、成长、等级、服装、技能、效果、条件、场地和爆发表。角色章节还读取 `QuestTable{章节号}`，用于[还原默认队伍](#角色章节与批量评测)。批量采集按 `PackTable` 的正数 ID 检查本地文件，每帧最多读取一章。客户端 1231 在 `ServerGameData` 模式下可按库名同步打开本地文件。采集复用打开的连接，临时打开的连接在本帧内释放，保留原有的已关闭对象。当前章节或连接变化时停止。编队保留角色、等级、位置、配置顺序、主备服装、生命与伤害倍率、系统效果起始回合 `DeathTimeStartTurnPvE`。技能表的 `SkillUseRate` 用于核对概率预约。

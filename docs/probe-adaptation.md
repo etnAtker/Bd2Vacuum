@@ -65,7 +65,52 @@ dotnet run --project tools/Bd2Vacuum.Build -- --agent --test --game-directory "$
 
 构建工具检查稳定壳版本、BepInEx 声明、业务程序集版本与内嵌的游戏 MVID。清单的 `gameMvid` 要与第 1 步读取的游戏程序集 MVID 一致，`buildId` 标识业务程序集。磁盘版本看 `current.zip` 内的 `manifest.json`，实际加载版本看控制台标题及 BepInEx 日志。正式构建再按[发布流程](development.md#发布到-github)核对三个附件。
 
-## 5. 游戏内验证
+## 5. 采集战斗表并适配服装与效果
+
+每次客户端适配都核对当前服装、技能、爆发、效果、免疫和章节编队。只更新战斗数据时也可从本节开始，先按第 1 步确认程序集。相同 MVID 的客户端可能加载不同批次的表，记录采集时间、客户端版本、MVID 和代码提交。
+
+### 实机采集
+
+1. 核对[导出器](../src/Bd2Vacuum/Game/GameReader.BattleTables.cs)和[战斗快照](../src/Bd2Vacuum/Game/BattleSnapshot.cs)读取的字段、类型、枚举和关联表。公共表与实战盘面都要能提供求解所需的子效果、条件、备用服装和召唤物配置。新增混淆引用按第 2、3 步维护。
+2. 经授权在本机投递采样包。下列命令会写入游戏目录。任务和输入结束后，从本次启动日志核对实际加载的业务版本、构建标识和游戏 MVID。保留已有采样，导出会覆盖同名文件。
+
+```powershell
+dotnet run --project tools/Bd2Vacuum.Build -- --agent --test --dev --battle-probe --deploy
+if ($LASTEXITCODE) { throw '采样包构建或投递失败' }
+$dir = 'artifacts/agent/battle'
+$version = dotnet msbuild src/Bd2Vacuum/Bd2Vacuum.csproj -nologo -getProperty:GameVersion
+$tables = "$dir/tables-$version-all.json"
+```
+
+3. 由玩家进入已加载的章节地图。按[战斗采样](development.md#战斗采样)先发 `status`，确认任务和采样空闲、画面未加载或遮挡。再发 `export-all-tables`，保持章节和画面不变。每条指令都等到 `response.json` 更新且 `command` 匹配，检查 `error` 和 `captureError`。全表包含服装免疫，单独核对免疫可发 `export-immunity`。单章 `export-tables` 无法覆盖其他章节。
+4. 核对文件的 `schema` 为 2，`gameVersion`、`gameMvid` 与目标一致。检查 `missing`、`packs[].status` 和编队数。区分空表、缺少本地文件和读取失败，记录未覆盖的章节。缺表时先核对游戏数据下载情况和导出入口。
+5. 在涉及新机制的战斗准备界面重新检查 `status`，用 `snapshot-field` 读取 `field.json`，按场次分开保存。需要核对实际伤害时，由玩家在首个我方准备回合开始前确认记录范围，发送 `arm-field` 后由玩家操作，等回合表现结束后发 `off`。完整记录从首回合持续到胜利。准备快照只用于复现输入，不能证明客户端结算一致。
+
+### 扫描与实现
+
+先在当前代码上运行[全表扫描](development.md#扫描战斗表)和[分项核对](development.md#分项核对)，保留基线。修改后用同一份原始表和同一批样本复测，把 `$phase` 改成 `checked`。审计非零时查看报告中的失败项。
+
+```powershell
+$phase = 'baseline'
+$cases = 'tests/Bd2Vacuum.Tests/Cases'
+dotnet run --project tools/Bd2Vacuum.Replay -c Release -- scan $tables $cases > "$dir/catalog-$version-$phase.json"
+if ($LASTEXITCODE) { throw '扫描失败' }
+dotnet run --project tools/Bd2Vacuum.Replay -c Release -- audit $tables $cases > "$dir/audit-$version-$phase.json"
+if ($LASTEXITCODE) { throw '请核对审计报告和错误输出' }
+```
+
+1. 有上期表时按服装号、技能组与等级、爆发档位、效果号和章节编队比较内容。同号配置也要检查数值、子类、目标、条件和子效果。缺少上期表时按当前全表排查，不能据此确定某个机制首次出现的版本。
+2. 检查 `issues`、`variants`、`priorities`、`deckPriorities` 和 `kindCoverage`。逐项区分整场解析、首轮限制、待核对的驱散、未归类、无技能效果和缺失引用。对照 `parsing.groups[].untested`，区分持续状态、位移距离、死亡区域、即时结算和表现效果。
+3. 从技能引用追到客户端的目标选择、结算顺序、条件边界、免疫、叠层、驱散与到期规则。核对主备服装、爆发、召唤物和退场物件。按机制维护[解析](../src/Bd2Vacuum.Battle/Parsing/)、[推演与恢复](../src/Bd2Vacuum.Battle/Simulation/)及离线工具，避免按服装号或关卡号特判。无法确认的规则保留诊断。
+4. 按[样本收录规则](../tests/Bd2Vacuum.Tests/Cases/README.md#收录与更新)添加最小回归，覆盖触发与不触发、边界、逐段结果和续算。对受影响的角色章节用 [`cards` 与 `bench`](development.md#角色章节与批量评测)检查临时队伍、服装、预约和整场重放。对照实际准备快照核对基础面板、站位和 SP。检查技能表的 `AttackType`，对有预施法的敌人分别核对开场费用、已生效的强化、冷却和空预约，覆盖存在可用备用服装的情况。有概率预约时用 `bench-openings` 分开统计。
+
+### 验证与交付
+
+核对两次报告的分母、通过数、剩余原因及受影响范围。分别报告静态解析、独立效果、胜局重放、状态还原和实机记录。完整胜局用 [`verify-battle`](development.md#教材配置与求解) 和 `--battle-trace` 分别核对逻辑与表现。没有实机记录时明确标注。运行离线测试和第 4 步的完整构建。
+
+按授权投递普通开发包或保留采样功能的开发包，核对 `pending.zip` 的交接和日志中的新构建标识。采样版可再用 `status` 核对指令响应。正式包按[发版指南](release.md)独立构建。清理本轮临时采样和报告，保留用户指定的资料。
+
+## 6. 游戏内验证
 
 按授权[部署开发包](development.md#本地开发)。首次安装或稳定壳变更时退出游戏。用户启动游戏，核对加载版本和调试工具中的 MVID。真实操作由用户完成，记录哪些行为已实测，区分离线测试与实机结果。
 
