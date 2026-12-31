@@ -28,6 +28,20 @@ internal sealed class CharacterPack
         groups = Rows("members").ToLookup(Group);
     }
 
+    // cards 保存预施法前的配置。实战准备快照已经包含结算结果，只走 ReadPreparation。
+    internal static Encounter Prepare(BattleScenario scenario)
+    {
+        if (scenario.Data["red"]!["units"]!.Any(u => (bool?)u["destructible"] != true &&
+            (u["skill"]?["AttackType"] == null || u["rules"]!["reservations"]!.Any(r =>
+                r["alternate"] is JObject alt && alt["AttackType"] == null))))
+            throw new InvalidDataException("技能缺少 AttackType，请用采样包重新导出全部战斗表并生成角色章节配置");
+        var battle = scenario.Encounter();
+        if (battle.Opposing.Any(s => s.Alternatives.Any(a => a.PriorityUse)))
+            throw new NotSupportedException("备用服装预施法需实机核对");
+        if (!battle.Opposing.Any(s => s.PriorityUse)) return battle;
+        return new SkillTurn(battle, BattleSequence.Initial(battle), null, 1, false, null).PrecastEnemies();
+    }
+
     // 只用于角色章节离线评测。保留抽样频数，重复的预约只求解一次。
     internal static IEnumerable<(Encounter Battle, int Weight)> Openings(Encounter battle, int draws, int seed = 0)
     {
@@ -63,7 +77,7 @@ internal sealed class CharacterPack
             try
             {
                 var scenario = source.Create(pack, quest, sample);
-                _ = scenario.Encounter();
+                _ = Prepare(scenario);
                 File.WriteAllText(Path.Combine(directory, $"{pack}-{Id(quest)}.json"), scenario.Data.ToString(Formatting.Indented));
                 count++;
             }
@@ -78,8 +92,9 @@ internal sealed class CharacterPack
 
     internal BattleScenario Create(int pack, JToken quest, JObject sample)
     {
-        if ((int)quest["StoryCharGroupId"]! != 0 || quest["MagicValue"] is not JArray { Count: 1 } targets)
-            throw new NotSupportedException("需要核对剧情服装或编队条件");
+        // StoryCharGroupId 指定地图剧情展示的服装。战斗临时队伍由 CharGroupId 决定。
+        if ((int?)quest["CharGroupId"] is not > 0 || quest["MagicValue"] is not JArray { Count: 1 } targets)
+            throw new NotSupportedException("需要核对临时队伍或编队条件");
         int stage = (int)targets[0];
         var deck = data["decks"]!.SingleOrDefault(d => (int)d["Pack"]! == pack && Id(d) == stage)
             ?? throw new InvalidDataException($"找不到编队 {stage}");
@@ -108,7 +123,19 @@ internal sealed class CharacterPack
             if ((int)c["UsePackTemporary"]! != pack) throw new NotSupportedException($"角色 {id} 不是本章临时队员");
             allies.Add(Unit(++serial, c, (int)c["DefaultCostumeId"]!, (int)member["Level"]!, null));
         }
-        int sp = (int)sample["board"]!["red"]!["sp"]!;
+        var reference = sample["board"]!["red"]!;
+        int initialSp = (int)reference["sp"]!;
+        // 参考盘面可能已经施放过开场技能，先还原编队分配预约前的 SP。
+        foreach (var unit in reference["units"] ?? new JArray())
+        {
+            if (unit["skillTurns"] is not JObject { Count: > 0 } records) continue;
+            if (records.Count != 1 || (int?)records[(string)unit["costume"]!] != 1 ||
+                (int?)unit["skill"]?["AttackType"] != 0 || (int?)unit["burst"] > 0 ||
+                (int?)unit["skill"]?["SpReqCount"] is not int cost)
+                throw new InvalidDataException("无法还原参考快照的起始 SP，请使用无预施法的首回合快照");
+            initialSp += cost;
+        }
+        int sp = initialSp;
         var red = new JArray();
         var random = new Random(stage);
         var history = new Dictionary<(int, int), int>();
@@ -154,7 +181,7 @@ internal sealed class CharacterPack
             }
             red.Add(enemy);
         }
-        JObject Team(string side, JArray units) => new() { ["sp"] = sample["board"]![side]!["sp"], ["units"] = units };
+        JObject Team(string side, JArray units) => new() { ["sp"] = side == "red" ? initialSp : sample["board"]![side]!["sp"], ["units"] = units };
         return new BattleScenario(new JObject { ["gameMvid"] = data["gameMvid"], ["pack"] = pack, ["quest"] = Id(quest),
             ["deck"] = stage, ["rules"] = rules, ["blue"] = Team("blue", allies), ["red"] = Team("red", red) });
     }

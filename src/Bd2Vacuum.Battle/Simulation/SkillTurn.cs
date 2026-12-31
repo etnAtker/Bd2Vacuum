@@ -167,6 +167,31 @@ internal sealed partial class SkillTurn
         }
     }
 
+    // 角色章节配置从开战前开始。预施法结算召唤、强化和费用，不推进回合或持续时间。
+    internal Encounter PrecastEnemies()
+    {
+        foreach (var skill in battle.Opposing)
+        {
+            if (!skill.PriorityUse || skill.InitialAction != skill.Costume) continue;
+            if (skill.Damage != null || skill.InstantDeath || skill.StatusAttack || skill.DeathZoneTurns != null ||
+                skill.Hostile.Length != 0 || skill.CooldownChange != 0 || skill.SpGain != 0)
+                throw new NotSupportedException($"敌方预施法 {skill.Costume} 需实机核对");
+            foreach (var template in skill.Spawns) SpawnEnemies(template);
+            var ids = Targets(skill, out _, out _, out _);
+            Strengthen(skill, ids.Count(id => id != 0 && units[id].Hp > 0), ids);
+            red -= skill.Cost;
+            turns[(skill.Actor, skill.Costume)] = 1;
+        }
+        // SpawnEnemies 已将召唤物加入队尾，首轮直接用剩余 SP 预约，避免下一回合重复入队。
+        var ready = battle with
+        {
+            RedSp = red, Prepared = Snapshot(final: true) with { Spawns = [] }, InitialSkillTurns = turns
+        };
+        var observed = battle.Opposing.ToDictionary(s => s.Actor, s => s.InitialAction ?? s.Costume);
+        var opening = BattleSequence.OpeningReservations(ready, observed: u => observed[u.Id]);
+        return ready with { Opposing = opening.Select((r, i) => ready.Opposing[i] with { InitialAction = r?.Costume ?? 0 }).ToArray() };
+    }
+
     internal Turn Resolve(Skill[] skills)
     {
         if (player)

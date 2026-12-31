@@ -231,6 +231,27 @@ internal static partial class FieldTests
             catch (NotSupportedException e) when (e.Message.Contains("敌方预约")) { return; }
             throw new Exception("预施法后仍接受冲突的预约");
         });
+        check("角色章节配置从预施法前推演，强化、SP、冷却与实机首轮一致，多次抽样不重复结算", () =>
+        {
+            var data = Load("PrecastBackup");
+            var scenario = BattleScenario.Extract(new JObject(), data, data);
+            var live = BattleSequence.Initial(scenario.ReadPreparation(1).Build());
+            var red = scenario.Data["red"]!;
+            red["sp"] = 15;
+            var enemy = red["units"]![0]!;
+            enemy["stats"] = enemy["baseStats"]!;
+            enemy["skillTurns"] = new JObject();
+            enemy["buffs"] = new JArray();
+            enemy["action"] = 720600;
+            enemy["rules"]!["reservations"]![1]!["alternate"]!["AttackType"] = 1;
+            var battle = Bd2Vacuum.Replay.CharacterPack.Prepare(scenario);
+            var (sample, weight) = Bd2Vacuum.Replay.CharacterPack.Openings(battle, 12).Single();
+            var board = BattleSequence.Initial(sample);
+            Assert(weight == 12 && sample.Opposing.Single().InitialAction == 0 && battle.Opposing.Single().InitialAction == 0 &&
+                board.RedSp == live.RedSp && board.RedSp == 14 && board.SkillTurns[(3, 720600)] == 1 &&
+                board.Units.Single(u => u.Id == 3).Physical == live.Units.Single(u => u.Id == 3).Physical &&
+                board.Buffs.Single() is { Elapsed: 0, Effect: { Id: 720600001, Duration: 8, Rate: 2 } });
+        });
         check("角色章节首回合预施法，双方战斗编号均为零时保留嘲讽、减伤和服装冷却", () =>
         {
             var data = Load("Precast");

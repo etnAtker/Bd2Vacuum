@@ -388,7 +388,9 @@ dotnet run --project tools/Bd2Vacuum.Replay -c Release -- bench-openings artifac
 dotnet run --project tools/Bd2Vacuum.Replay -c Release -- bench-dynamic artifacts/agent/cards 4
 ```
 
-`cards` 读取 `PackChar` 章节中 `ConditionType = 3` 且 `MagicValue` 只指定一个编队的任务。按 `CharGroupId` 取队员和等级，核对 `UsePackTemporary`，以默认服装、零级技能和满血开局。敌方站位、行动顺序、倍率和系统效果取自编队表。需要剧情服装、禁用角色或无法确定服装顺序的任务会报告原因。概率预约以编队号为随机种子。生成的配置只用于离线评测，起始 SP 和敌方预约需另用实机快照核对。
+`cards` 读取 `PackChar` 章节中 `ConditionType = 3` 且 `MagicValue` 只指定一个编队的任务。按 `CharGroupId` 取队员和等级，核对 `UsePackTemporary`，以默认服装、零级技能和满血开局。`StoryCharGroupId` 指定地图剧情展示服装，不参与战斗编队。敌方站位、行动顺序、倍率和系统效果取自编队表。缺少战斗队伍、有禁用角色或无法确定服装顺序时报告原因。概率预约以编队号为随机种子。生成的配置只用于离线评测，起始 SP 和敌方预约需另用实机快照核对。
+
+`cards` 保存预施法前的编队。参考快照中的敌方已使用当前服装的零爆发预施法时，起始 SP 加回该技能的基础费用。评测先结算敌方已预约的开场强化和召唤，扣除费用并记录使用回合，持续时间从零开始计时。开场召唤物在首轮加入队尾，按剩余 SP 预约。实战快照直接还原已生效的状态。敌方备用服装为预施法或开场效果超出支持范围时需实机核对。技能表缺少 `AttackType` 时，用采样包重新执行 `export-all-tables` 和 `cards`。
 
 `bench-openings` 只接受角色章节首回合配置。默认每场用种子 0 抽取 12 次敌方预约，按技能顺序、使用概率、冷却、控制状态和共享 SP 确定开局。相同预约只求解一次，每种开局输出一行，`seed` 为种子，`actions` 为按敌方出手顺序排列的服装编号（0 表示普攻），`weight` 为出现次数。各开局分别求解，均用相同的 512 组独立于求解的随机序列复测固定行动。每场按权重统计有解和全胜比例，未找到胜局记零胜，异常或超时另列。报告时同时列出抽样总数和去重后的开局数。抽样不保证覆盖全部组合，频数不代表实机重试成功率。在目录后追加正整数次数和整数种子（如 `bench-openings artifacts/agent/cards 64 42`）可扩大或更换样本。固定输入对照仍用 `bench`。
 

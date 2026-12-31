@@ -40,15 +40,25 @@ internal static class BattleCatalogTests
                 HealthRate = 1.2, Sequence = new[] { 1 }, Position = new[] { 3 }, Level = new[] { 12 } }));
             var quest = JObject.FromObject(new { Id = 9, MagicValue = new[] { 1 }, StoryCharGroupId = 0, CharGroupId = 8 });
             var sample = JObject.FromObject(new { board = new { blue = new { sp = 15 }, red = new { sp = 15 } } });
+            data["storyCostumes"] = JArray.FromObject(new[] { new { Id = 2, GroupId = 1, CostumeId = 12 } });
             var pack = new CharacterPack(data);
             var generated = pack.Create(1, quest, sample);
             Assert((string?)generated.Data["gameMvid"] == (string?)data["gameMvid"]);
             Assert(generated.Fighters(true).Single() is { Hp: 316, Magic: 57 });
             Assert(generated.Fighters(false).Single() is { Hp: 379, Magic: 65, Cell: 3 });
+            var reference = sample["board"]!["red"]!;
+            reference["sp"] = 14;
+            reference["units"] = new JArray(new JObject
+            {
+                ["costume"] = 15, ["skillTurns"] = new JObject { ["15"] = 1 },
+                ["skill"] = new JObject { ["AttackType"] = 0, ["SpReqCount"] = 1 }
+            });
             quest["StoryCharGroupId"] = 1;
+            Assert(JToken.DeepEquals(generated.Data, pack.Create(1, quest, sample).Data));
+            quest["CharGroupId"] = 0;
             try { pack.Create(1, quest, sample); }
             catch (NotSupportedException) { return; }
-            throw new Exception("错误沿用普通服装");
+            throw new Exception("缺少战斗队伍时不能用剧情服装代替");
         });
         check("战斗表扫描按组号和等级去重，保留备用服装、效果顺序和未引用记录", () =>
         {

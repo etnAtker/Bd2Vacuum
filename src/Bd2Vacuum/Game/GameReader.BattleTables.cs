@@ -174,7 +174,7 @@ internal sealed partial class GameReader
                     immunity = BattleSnapshot.Immunity(c.BuffImmuneGroupID),
                     c.AttackType, c.AttackRange, c.AttackRangeCount, c.TargetType, c.SpAttackAddCount, c.NorSubAttackBuffId }));
                 Write("skills", Rows<SkillTable>().Select(s => new { s.GroupId, s.Id, s.SpReqCount, s.Cooldown, s.SkillUseRate,
-                    s.AttackRange, s.AttackRangeCount, s.TargetType, s.MainTargetType, s.MainTargetValue, s.RepeatCount, s.BuffId }));
+                    s.AttackType, s.AttackRange, s.AttackRangeCount, s.TargetType, s.MainTargetType, s.MainTargetValue, s.RepeatCount, s.BuffId }));
                 Write("effects", Rows<BuffTable>().Select(e => new { e.Id, e.ClassType, e.SubType, e.BuffTurn, e.StatType,
                     e.BuffCountType, e.OverLapCount, e.OverLapMax, e.OverLapRedeucePerTurn, e.BuffValue, e.MagicValue,
                     e.OwnerType, e.AddBuffId, e.BuffApplyType, e.ConditionAddBuffId, e.BuffConditionId,

@@ -259,6 +259,18 @@ internal static partial class FieldTests
             }
             Assert(Damage(0) == 60 && Damage(1) == 150 && Damage(2) == 200);
         });
+        check("敌方预施法召唤在首轮就按剩余 SP 预约，后续回合不重复入队", () =>
+        {
+            var b = EnemySummoner();
+            var caster = b.Opposing.Single() with { PriorityUse = true, Cost = 1 };
+            b = b with { RedSp = 2, Opposing = [caster with { InitialAction = caster.Costume }] };
+            var ready = new SkillTurn(b, BattleSequence.Initial(b), null, 1, false, null).PrecastEnemies();
+            Assert(ready.RedSp == 1 && ready.Opposing.Select(s => s.InitialAction).SequenceEqual([0, 3000, 0]));
+            var first = BattleSequence.Open(ready, [new(3, 0, Normal: true)]);
+            Assert(first.Final.RedSp == 0 && first.Final.Units.Count(u => u.Spawned) == 2 &&
+                first.RedReservations!.Count == 3 && first.Final.Spawns.Length == 0);
+            Assert(BattleSequence.EnemyTurn(ready, first.Final).Steps.Length == 3);
+        });
         check("敌方召唤按空格和编队倍率入场，队尾预约，SP 不足改普攻", () =>
         {
             var b = EnemySummoner();

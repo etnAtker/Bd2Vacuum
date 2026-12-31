@@ -30,7 +30,8 @@ internal static class Benchmark
                     sample.Active = raw.SelectTokens("*.units[*].buffs[*].id").Values<int>().ToArray();
                 var scenario = data["board"] == null ? new BattleScenario(data) : BattleScenario.Extract(new JObject(), data, data);
                 int turn = (int?)data["turn"] ?? 1;
-                var battle = scenario.ReadPreparation(turn).Build();
+                var battle = data["pack"] != null && data["board"] == null
+                    ? CharacterPack.Prepare(scenario) : scenario.ReadPreparation(turn).Build();
                 if (sample != null) sample.Prepared = true;
                 if (draws > 0 && (data["pack"] == null || data["board"] != null || turn != 1))
                     throw new InvalidDataException("多开局评测需要角色章节首回合配置");
