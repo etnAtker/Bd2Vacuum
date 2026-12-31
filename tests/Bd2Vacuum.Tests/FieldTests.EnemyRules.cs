@@ -7,6 +7,84 @@ internal static partial class FieldTests
 {
     private static void EnemyRulesTests(Action<string, Action> check)
     {
+        check("敌方范围吸收只清除范围内的普通减益，增伤按清除总数叠给范围内队员", () =>
+        {
+            var b = Duel((guard, enemy) =>
+            {
+                guard.Clear();
+                guard.Add(Status(510, "DotDamage", 4, 1, 0, 0));
+                var debuff = Status(511, "Vulnerable", 0, 0.2, 4, 0);
+                debuff["BuffType"] = 1;
+                guard.Add(debuff);
+                enemy.Clear();
+                enemy.Add(Status(512, "EnhancedDamage", 0, 1, 4, 3));
+                var cancel = Status(513, "BuffGroupCancel", 0, 0, 0, 3, 6, 9000);
+                var bonus = Status(514, "EnhancedDamage", 0, 0.1, 4, 3);
+                bonus["OverLapCount"] = 1;
+                bonus["OverLapMax"] = 10;
+                cancel["AddBuffId"] = 514;
+                cancel["counted"] = bonus;
+                enemy.Add(cancel);
+            }, 12);
+            b = b with
+            {
+                Enemies = [b.Enemies[0], b.Enemies[0] with { Id = 6, Cell = 1 }, b.Enemies[0] with { Id = 7, Cell = 8 }],
+                Opposing = [b.Opposing[0] with { Range = 12 }]
+            };
+            b = BattleSequence.Resume(b, new[] { 5, 6, 7 }.Select(id => new Buff(new Effect(511, 0, 0.2, 4), 3, id, 0)));
+            var board = CastEnemy(b).Final;
+            Assert(board.Buffs.Single(m => m.Effect.Id == 511).Target == 7);
+            Assert(board.Buffs.Count(m => m.Effect.Id == 512) == 2);
+            Assert(board.Buffs.Where(m => m.Effect.Id == 514 && m.Stacks == 2 && m.Source == 5)
+                .Select(m => m.Target).Order().SequenceEqual([5, 6]));
+            Assert(board.Buffs.All(m => m.Target != 3));
+        });
+        check("敌方自身吸收按普通减益条目附加易伤，检查叠层上限与续算", () =>
+        {
+            var b = Duel((guard, enemy) =>
+            {
+                guard.Clear();
+                guard.Add(Status(515, "DotDamage", 4, 1, 0, 0));
+                for (int id = 516; id < 520; id++)
+                {
+                    var debuff = Status(id, "Vulnerable", 0, 0.1, 4, 0);
+                    debuff["BuffType"] = 1;
+                    guard.Add(debuff);
+                }
+                enemy.Clear();
+                var cancel = Status(520, "BuffGroupCancel", 0, 0, 0, 2, 6, 9000);
+                var bonus = Status(521, "Vulnerable", 0, 5, 4, 2);
+                bonus["BuffType"] = 1;
+                bonus["OverLapCount"] = 1;
+                bonus["OverLapMax"] = 3;
+                cancel["AddBuffId"] = 521;
+                cancel["counted"] = bonus;
+                enemy.Add(cancel);
+            }, 0);
+            Assert(CastEnemy(b).Final.Buffs.Length == 0);
+            var board = Respond(b).Final;
+            var mark = board.Buffs.Single();
+            Assert(mark.Effect.Id == 521 && mark.Target == 5 && mark.Stacks == 3);
+            var resumed = BattleSequence.Resume(b, [new(mark.Effect, 5, 5, mark.Elapsed, mark.Stacks)]);
+            Assert(BattleSequence.Open(resumed, [new(3, 0, true)]).Hits.First().Value == 1600);
+        });
+        check("敌方攻击给自身队伍施加连锁保留，下一次我方命中延续连锁", () =>
+        {
+            var b = Duel((guard, enemy) =>
+            {
+                guard.Clear();
+                guard.Add(Status(522, "DotDamage", 4, 1, 0, 0));
+                enemy.Add(Status(523, "ChainBuff", 0, 2, 6, 1, 1));
+                enemy.Add(Status(524, "ChainKeeperBuff", 0, 100, 7, 1));
+            });
+            var reply = CastEnemy(b);
+            Assert(reply.Final.Buffs.Count(m => m.Target == 5) == 2);
+            var first = BattleSequence.Finish(b, reply.Final, [new(3, 0, true)]);
+            int chain = first.Final.Units.Single(u => u.Id == 5).Chain;
+            Assert(chain == 3 * b.Friendly[0].Repeats);
+            var next = BattleSequence.Advance(b, first.Final, 4, null);
+            Assert(next.Final.Units.Single(u => u.Id == 5).Chain == chain);
+        });
         check("战斗求解尊重固定站位与顺序、禁用爆发和后续回合冷却", () =>
         {
             var data = Load();

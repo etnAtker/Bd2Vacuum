@@ -7,6 +7,37 @@ internal static partial class FieldTests
 {
     private static void FriendlyRulesTests(Action<string, Action> check)
     {
+        check("连锁属性强化逐段检查命中前连锁，边界生效且不改面板，续算保留判定", () =>
+        {
+            foreach (int sub in new[] { 21, 22 })
+            {
+                var b = Duel((guard, _) =>
+                {
+                    guard.Clear();
+                    guard.Add(Status(160600001, "StatBuff", 9, 3.2, 6, 1, sub, 5));
+                    guard.Add(Status(160600002, "Barrier", 0, 0.3, 6, 1));
+                }, prepare: data => data["board"]!["blue"]!["units"]!.Single(u => (int)u["id"]! == 3)["skill"]!["AttackRange"] = 6);
+                var attack = b.Friendly[0] with { Actor = 4, Team = [], Range = 0, Cost = 0, Repeats = 7,
+                    Magic = true, Damage = new Effect(326, 4, 1) };
+                b = b with
+                {
+                    Rules = b.Rules with { ChainRate = 0 }, Friendly = [b.Friendly[0], attack],
+                    Allies = [b.Allies[0], b.Allies[0] with { Id = 4, Cell = 1, ElementDamage = 0.5 }],
+                    Enemies = [b.Enemies[0] with { Element = 1, Hp = 5000, MaxHp = 5000 }]
+                };
+                var turn = BattleSequence.Open(b, [new(3, 0, true), new(4, 1, true)]);
+                long[] expected = sub == 22 ? [470, 470, 470, 470, 470, 470, 150] : [150, 150, 150, 150, 150, 470, 470];
+                Assert(turn.Hits.Select(h => h.Value).SequenceEqual(expected));
+                var board = turn.Steps[0].Board;
+                Assert(board.Units.Single(u => u.Id == 4).ElementDamage == 0.5);
+                var resumed = BattleSequence.Resume(b, board.Buffs.Select(m => new Buff(m.Effect, m.Source, m.Target, 0)));
+                Assert(BattleSequence.Initial(resumed).Units.Single(u => u.Id == 4).ElementDamage == 0.5);
+                Assert(BattleSequence.Open(resumed, [new(4, 1, true), new(3, 0, Normal: true)]).Hits
+                    .Where(h => h.Actor == 4).Select(h => h.Value).SequenceEqual(expected));
+                var neutral = b with { Enemies = [b.Enemies[0] with { Element = 0 }] };
+                Assert(BattleSequence.Open(neutral, [new(3, 0, true), new(4, 1, true)]).Hits.All(h => h.Value == 100));
+            }
+        });
         check("我方范围强化按施法者位置选取队友，连锁增伤读取命中前层数", () =>
         {
             var b = Duel((guard, _) =>

@@ -94,6 +94,10 @@ internal sealed partial class SkillTurn
                 immortal |= m.Kind == ModifierKind.Immortal;
             }
             if (b.Target != skill.Actor) continue;
+            // 属性强化随目标本段命中前的连锁数生效，不改变角色面板。
+            if (m.Kind == ModifierKind.Stat && (m.SubType == 21 && target.Chain >= m.MagicRate ||
+                m.SubType == 22 && target.Chain <= m.MagicRate))
+                actor = actor with { ElementDamage = actor.ElementDamage + b.Effect.Rate };
             if (m.Kind == ModifierKind.DotBoost && dot != null)
                 boost += b.TotalRate;
             if (m.Kind == ModifierKind.NormalBoost && skill.Costume == 0 && dot == null && counter == null)

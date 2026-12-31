@@ -65,13 +65,15 @@ internal sealed partial class BattleScenario
             "ChainBuff" when sub is 0 or 1 && ongoing && (int)e["AddBuffId"]! == 0 &&
                 (int)e["ConditionAddBuffId"]! == 0 => ModifierKind.Chain,
             "BuffGroupCancel" when sub == 6 && effect.Duration == 0 && (int)e["ConditionAddBuffId"]! == 0 &&
-                (int)e["OwnerType"]! == 0 && (int)e["AddBuffId"]! > 0 && (int)e["BuffApplyType"]! == 3 => ModifierKind.Dispel,
+                (int)e["OwnerType"]! == 0 && (int)e["AddBuffId"]! > 0 && (int)e["BuffApplyType"]! is 2 or 3 => ModifierKind.Dispel,
             "BuffGroupCancel" when sub is 0 or 1 or 2 or 3 && effect.Duration == 0 &&
                 (int)e["AddBuffId"]! == 0 && (int)e["ConditionAddBuffId"]! == 0 &&
                 (int)e["OwnerType"]! == 0 && (sub != 0 || effect.Rate >= 0) => ModifierKind.Dispel,
             "StatBuff" when sub == 0 && effect.Stat == 0 && effect.Duration > 0 &&
                 (int?)e["AddBuffId"] == 0 && (int?)e["ConditionAddBuffId"] == 0 => ModifierKind.Marker,
-            "StatBuff" when (sub == 0 && (effect.Stat is >= 3 and <= 10 or 12 or 14 || auraChild && effect.Stat == 11) || sub == 10 && effect.Stat is 3 or 11) &&
+            "StatBuff" when (sub == 0 && (effect.Stat is >= 3 and <= 10 or 12 or 14 || auraChild && effect.Stat == 11) ||
+                sub == 10 && effect.Stat is 3 or 11 || sub is 21 or 22 && effect.Stat == 9 && effect.Duration > 0 &&
+                (int)e["OverLapCount"]! == 0 && (double)e["MagicValue"]! >= 0) &&
                 (int)e["ConditionAddBuffId"]! == 0 && (int)e["AddBuffId"]! == 0 => ModifierKind.Stat,
             "SpReduction" when sub is 0 or 10 && (int)e["ConditionAddBuffId"]! == 0 => ModifierKind.SpReduction,
             "SkillPointBuff" when sub == 0 && effect.Duration > 0 && effect.Rate > 0 && effect.Rate == (int)effect.Rate &&
@@ -160,6 +162,15 @@ internal sealed partial class BattleScenario
             BuffType = (int?)e["BuffType"], Maker = (int?)e["BuffMakerType"],
             ExcludedGroup = kind == ModifierKind.Dispel ? (int)e["MagicValue"]! : 0
         };
+        if (kind == ModifierKind.Dispel && sub == 6)
+        {
+            if (e["counted"] is not JObject bonus || (int?)bonus["Id"] != (int)e["AddBuffId"]! ||
+                (int?)bonus["BuffApplyType"] != (int)e["BuffApplyType"]! ||
+                (string?)bonus["ClassType"] is not ("EnhancedDamage" or "Vulnerable") || (int?)bonus["SubType"] != 0 ||
+                (int?)bonus["OverLapCount"] is not > 0 || (int?)bonus["OverLapMax"] is not > 0)
+                throw new NotSupportedException($"未支持的驱散附加效果 {e["AddBuffId"]}");
+            return modifier with { OnHit = Mod(bonus) };
+        }
         if (kind is ModifierKind.GroupImmunity or ModifierKind.StatusImmunity)
         {
             var rules = OpeningReader.Immunities(e);

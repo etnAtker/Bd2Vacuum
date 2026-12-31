@@ -247,7 +247,7 @@ internal sealed partial class SkillTurn
             if (!player) actions[skill.Actor] = 0;
             foreach (var template in skill.Spawns) SpawnEnemies(template);
             // 客户端先分离自身和队伍效果，再逐段遍历目标效果。两组各自保留表内顺序。
-            Strengthen(skill, count);
+            Strengthen(skill, count, ids);
             if (skill.DeathZoneTurns is int duration)
                 CreateDeathZone(skill, zoneCells, ids, mainCell, duration);
             if (skill.StatusAttack) ResolveStatuses(skill, ids, mainTarget);

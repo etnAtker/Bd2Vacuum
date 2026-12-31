@@ -214,15 +214,10 @@ internal sealed partial class BattleScenario
                     (range is 4 or 12 or 21 || petId != null && range == 5) && damage == null:
                 case "ChainBuff" when player && apply == 3 && range is 4 or 12 && (int)e["SubType"]! == 0:
                 case "SpReduction" when player && apply == 3 && range is 4 or 12 && (int)e["SubType"]! == 0:
-                case "BuffGroupCancel" when apply == 3 && range == 21 && (int)e["SubType"]! != 6:
-                case "Barrier" when !player && apply == 3 && range is 12 or 21:
+                case "BuffGroupCancel" when apply == 3 && range == 21:
+                case "EnhancedDamage" or "Barrier" or "ChainBuff" or "Vulnerable" or "BuffGroupCancel"
+                    when !player && apply == 3 && range is 4 or 5 or 6 or 12 or 21:
                     team.Add(Mod(e) with { AroundOwner = true });
-                    break;
-                case "BuffGroupCancel" when player && apply == 3 && range == 21 && (int)e["SubType"]! == 6 &&
-                    e["counted"] is JObject counted && (int?)counted["Id"] == (int)e["AddBuffId"]! &&
-                    (int?)counted["BuffApplyType"] == 3 && (string?)counted["ClassType"] == "EnhancedDamage" &&
-                    (int?)counted["SubType"] == 0 && (int?)counted["OverLapCount"] > 0 && (int?)counted["OverLapMax"] > 0:
-                    team.Add(Mod(e) with { AroundOwner = true, OnHit = Mod(counted) });
                     break;
                 case "EnhancedDamage" or "EnergyGuard" or "CoolTimeChange" when player && apply == 4 && range == 0 &&
                     damage == null && ((string?)e["ClassType"] != "CoolTimeChange" || (int)e["SubType"]! == 11):
@@ -231,7 +226,7 @@ internal sealed partial class BattleScenario
                 case "BuffParent" when !player && apply == 1 && (int)e["SubType"]! is 1 or 9:
                 case "DotDamage" when !player && apply == 1 && value.Duration > 0 && (int)e["AddBuffId"]! == 0 &&
                     (int)e["ConditionAddBuffId"]! == 0 && value.Stat is >= 1 and <= 4:
-                case "Barrier" or "Vulnerable" or "ChainBonusBuff" or "ChainBuff" or "EnhancedDamage" or
+                case "Barrier" or "Vulnerable" or "ChainBonusBuff" or "ChainBuff" or "ChainKeeperBuff" or "EnhancedDamage" or
                     "EnergyGuard" or "Dodge" or "InitialCoolTime" or "BuffTurnChange" when !player && apply == 1 &&
                     (int)e["ConditionAddBuffId"]! == 0:
                     team.Add(Mod(e));

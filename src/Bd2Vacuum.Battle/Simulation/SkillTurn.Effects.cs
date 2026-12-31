@@ -265,7 +265,7 @@ internal sealed partial class SkillTurn
         return matches != gate.InvertCondition ? gate : m.Replacement == null ? null : m;
     }
 
-    private void Strengthen(Skill skill, int count)
+    private void Strengthen(Skill skill, int count, int[] targets)
     {
         if (skill.Team.Length == 0 && skill.Self.Length == 0 && !skill.Hostile.Any(m => m.Maker == 5)) return;
         if (skill.Team.Any(m => m.Maker == 5) || skill.Hostile.Any(m => m.Maker == 5))
@@ -288,8 +288,22 @@ internal sealed partial class SkillTurn
         }
         int[]? cells = skill.Team.Any(m => m.AroundOwner)
             ? Area(units[skill.Actor].Cell, skill.Range, skill.Radius) : null;
-        int removed = 0;
-        Modifier? reward = null;
+        void ApplySupport(Modifier m, int source, int id)
+        {
+            if (SelectStatus(m, id) is not { } selected) return;
+            if (selected is not { Kind: ModifierKind.Dispel, SubType: 6, OnHit: { } reward })
+            {
+                Apply(selected, source, id, count, skill);
+                return;
+            }
+            if (Immune(units[id], selected.Effect, selected.Groups)) return;
+            int removed = Dispel(selected, id);
+            // 每移除一条减益，向本次行动的全部存活目标各施加一次附加效果。
+            if (removed == 0) return;
+            foreach (int target in targets)
+                if (target != 0 && units[target].Hp > 0 && units[target].OnDestroyed == null)
+                    for (int i = 0; i < removed; i++) Apply(reward, skill.Actor, target, origin: skill);
+        }
         foreach (var original in player ? team : battle.Enemies)
         {
             int id = original.Id;
@@ -297,22 +311,12 @@ internal sealed partial class SkillTurn
             foreach (var m in skill.Team)
             {
                 if (m.NextActor && next != id || m.AroundOwner && !cells!.Contains(units[id].Cell)) continue;
-                if (m.Kind == ModifierKind.Dispel && m.SubType == 6)
-                {
-                    if (Immune(units[id], m.Effect, m.Groups)) continue;
-                    removed += Dispel(m, id);
-                    reward = m.OnHit;
-                }
-                else if (SelectStatus(m, id) is { } selected) Apply(selected, player && m.Kind == ModifierKind.Stat ? id : skill.Actor, id, count, skill);
+                ApplySupport(m, player && m.Kind == ModifierKind.Stat ? id : skill.Actor, id);
             }
             if (id == skill.Actor)
                 foreach (var m in skill.Self)
-                    if (SelectStatus(m, id) is { } selected) Apply(selected, id, id, count, skill);
+                    ApplySupport(m, id, id);
         }
-        if (removed > 0 && reward != null)
-            foreach (var ally in team)
-                if (units[ally.Id].Hp > 0 && cells!.Contains(units[ally.Id].Cell))
-                    for (int i = 0; i < removed; i++) Apply(reward, skill.Actor, ally.Id);
         if (skill.Hostile.Any(m => m.Maker == 5))
             foreach (var u in player ? battle.Enemies : team)
                 if (u.OnDestroyed == null && units.TryGetValue(u.Id, out var victim) && victim.Hp > 0)
@@ -340,10 +344,9 @@ internal sealed partial class SkillTurn
             double positive = 0, negative = 0;
             foreach (var b in buffs)
             {
-                if (b.Target != id || Mod(b).Kind != ModifierKind.Stat) continue;
+                if (b.Target != id || Mod(b) is not { Kind: ModifierKind.Stat } mod || mod.SubType is 21 or 22) continue;
                 if (b.Effect.Stat != stat && !(stat is 3 or 4 && b.Effect.Stat == 12) &&
                     !(stat is 5 or 6 && b.Effect.Stat == 14) && !(stat is 7 or 9 && b.Effect.Stat == 11)) continue;
-                var mod = Mod(b);
                 double rate = stat is 4 or 6 && b.Effect.Stat is 12 or 14 || stat == 7 && b.Effect.Stat == 11
                     ? mod.MagicRate : b.Effect.Rate;
                 rate *= mod.SubType == 10 ? b.TargetCount : Math.Max(1, b.Stacks);
