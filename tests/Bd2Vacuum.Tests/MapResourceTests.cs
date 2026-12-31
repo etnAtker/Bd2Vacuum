@@ -5,6 +5,21 @@ internal static class MapResourceTests
 {
     public static void Run(Action<string, Action> check)
     {
+        check("一次性调查点高亮覆盖收藏品和纯道具，排除无奖励和已调查对象", () =>
+        {
+            Assert(ResearchPoint.Uncollected(12, 0, false) && ResearchPoint.Uncollected(0, 3, false) &&
+                ResearchPoint.Uncollected(12, 3, false), "漏掉未收集的一次性奖励");
+            Assert(!ResearchPoint.Uncollected(0, 0, false) && !ResearchPoint.Uncollected(12, 0, true) &&
+                !ResearchPoint.Uncollected(0, 3, true) && !ResearchPoint.Uncollected(12, 3, true),
+                "无奖励或已调查对象仍有高亮");
+        });
+        check("普通调查点靠近时保留游戏描边，特殊调查点由探查状态决定", () =>
+        {
+            Assert(ResearchPoint.NativeHighlight(false, true, false) && !ResearchPoint.NativeHighlight(false, false, true),
+                "普通调查点没有按交互距离判定");
+            Assert(ResearchPoint.NativeHighlight(true, false, true) && !ResearchPoint.NativeHighlight(true, true, false),
+                "特殊调查点没有按探查状态判定");
+        });
         check("章节标签按类型区分同号章节，拖动顺序不改变章号", () =>
         {
             MapResourcePack[] packs = [

@@ -10,6 +10,7 @@ public sealed partial class Plugin : IRuntime
     private IHost host = null!;
     private readonly GameReader reader = new();
     private readonly FocusAudio audio = new();
+    private CollectibleHighlight collectibles = null!;
     private readonly TaskRunner runner = new();
     private readonly BackgroundWork<MapLeg[]> search = new();
     private readonly BackgroundWork<FieldPlan> solving = new();
@@ -47,6 +48,7 @@ public sealed partial class Plugin : IRuntime
             settingsChanged = true;
         }
         tab = Math.Clamp(state.Tab, 0, Tabs.Length - 1);
+        collectibles = new(host.Error);
         input = new UnityInput(reader, Complete, Log, OverPanel, () => number != null);
         input.Bind(OverlayVisible);
         CounselingHint.Bind(settings.CounselingHint, host.Error);
@@ -171,6 +173,7 @@ public sealed partial class Plugin : IRuntime
             if (!Application.isFocused) recording = Shortcut.None;
             else if (recording != Shortcut.None) RecordShortcut();
             SaveChanges();
+            collectibles.Update(now, settings.CollectibleHighlight);
             if (listen && Input.GetKeyDown(shortcuts.Stop))
             {
                 request = null;
@@ -373,6 +376,7 @@ public sealed partial class Plugin : IRuntime
             try { BattleProbe.Unbind(); }
             catch (Exception error) { host.Error(error); }
 #endif
+            collectibles.Update(0, false);
             try { CounselingHint.Unbind(); }
             finally { input.Dispose(); }
             input = null;

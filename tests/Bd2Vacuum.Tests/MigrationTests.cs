@@ -8,18 +8,22 @@ internal static class MigrationTests
         {
             var settings = AppSettings.Parse("{\"gameDirectory\":\"D:/game\"}");
             Assert(settings.AutoCheckUpdates && settings.Execution.StableFrames == 2 &&
-                !settings.MuteOnFocusLoss && !settings.RightClickBack && settings.CounselingHint &&
+                !settings.MuteOnFocusLoss && !settings.RightClickBack && settings.CounselingHint && settings.CollectibleHighlight &&
                 settings.Execution.HoldMs == 150 && settings.MainStory.StoryTimeoutSeconds == 180 && !settings.MainStory.UseBattleSolver && !settings.WriteLog &&
                 settings.Fishing is { MaxCasts: 0, AutoSell: true, SellAtPercent: 90 }, "旧配置加载失败");
         });
-        check("便利性功能独立保存，谈心答案提示默认开启", () =>
+        check("便利性功能独立保存，谈心答案提示和调查点高亮默认开启", () =>
         {
             var mute = AppSettings.Parse("""{"muteOnFocusLoss":true}""");
             var back = AppSettings.Parse("""{"rightClickBack":true}""");
+            var noHighlight = AppSettings.Parse("""{"collectibleHighlight":false}""");
+            Assert(!noHighlight.CollectibleHighlight && noHighlight.CounselingHint,
+                "关闭调查点高亮时影响了谈心答案提示");
             Assert(mute.MuteOnFocusLoss && !mute.RightClickBack && !back.MuteOnFocusLoss && back.RightClickBack,
                 "便利性功能开关相互影响");
             var json = Newtonsoft.Json.Linq.JObject.Parse(mute.Serialize());
             Assert(new AppSettings().CounselingHint && (bool?)json["counselingHint"] == true &&
+                new AppSettings().CollectibleHighlight && (bool?)json["collectibleHighlight"] == true &&
                 (bool?)json["muteOnFocusLoss"] == true && (bool?)json["rightClickBack"] == false,
                 "便利性配置键与配置文件不符");
         });
@@ -40,11 +44,11 @@ internal static class MigrationTests
                 var fishing = new FishingSettings { MaxCasts = 12, AutoSell = false, SellAtPercent = 85,
                     ChargeMinPercent = 80, ChargeMaxPercent = 93, WeakMinPercent = 18, WeakMaxPercent = 62 };
                 new AppSettings { WriteLog = true, AutoCheckUpdates = false, MuteOnFocusLoss = true, RightClickBack = true,
-                    CounselingHint = false, Execution = new() { HoldMs = 250 },
+                    CounselingHint = false, CollectibleHighlight = false, Execution = new() { HoldMs = 250 },
                     MainStory = new() { StoryTimeoutSeconds = 240, UseBattleSolver = true }, Fishing = fishing }.Save(file);
                 var saved = AppSettings.Load(file);
                 Assert(!saved.AutoCheckUpdates && saved.WriteLog && saved.Execution.HoldMs == 250 &&
-                    saved.MuteOnFocusLoss && saved.RightClickBack && !saved.CounselingHint &&
+                    saved.MuteOnFocusLoss && saved.RightClickBack && !saved.CounselingHint && !saved.CollectibleHighlight &&
                     saved.MainStory.StoryTimeoutSeconds == 240 && saved.MainStory.UseBattleSolver && saved.Fishing == fishing, "统一配置往返失败");
             }
             finally { Directory.Delete(directory, true); }

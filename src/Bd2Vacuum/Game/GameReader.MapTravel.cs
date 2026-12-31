@@ -37,7 +37,7 @@ internal sealed partial class GameReader
         state.TravelMapIds = ids.Where(id => disabled == null || !disabled.Contains(id)).ToArray();
     }
 
-    private static PackTable? TravelPack()
+    internal static PackTable? TravelPack()
     {
         var pack = Singleton<PackManager>.m_Instance;
         var field = GameFieldManager.ὮὢὬὢὡὠὯὠὬὥὧ;

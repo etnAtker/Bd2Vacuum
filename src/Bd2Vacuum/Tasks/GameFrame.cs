@@ -201,6 +201,15 @@ public sealed class EquipmentCraftMaterial
     public int Owned { get; set; }
 }
 
+internal static class ResearchPoint
+{
+    // MapUI.GetOnceRewardInfos 同时统计收藏品和纯道具奖励。
+    public static bool Uncollected(int collectionId, int rewardType, bool researched) =>
+        !researched && (collectionId != 0 || rewardType != 0);
+
+    public static bool NativeHighlight(bool special, bool nearby, bool detected) => special ? detected : nearby;
+}
+
 public sealed class MapResourceState
 {
     public int PackId { get; set; }

@@ -546,6 +546,7 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --measure
 - [Tasks](../src/Bd2Vacuum/Tasks/) 包含会话、业务值和纯数据规划。[TaskRunner](../src/Bd2Vacuum/Tasks/TaskRunner.cs) 保证同一时刻最多有一个未完成动作，按后续帧确认。地图搜索和装备预估在后台读取已提取的 C# 数据，按条件复用结果，过期任务取消。
 - [战斗核心](../src/Bd2Vacuum.Battle/)负责配置解析、选敌、行动结算和方案搜索。[回放工具](../tools/Bd2Vacuum.Replay/)与业务模块共用配置解析逻辑。野外任务使用准备快照，教材任务按内嵌攻略执行。
 - [Game](../src/Bd2Vacuum/Game/) 在 Unity 主线程访问游戏对象、定位控件和执行通用模拟输入。游戏版本变化遵循[适配 SOP](probe-adaptation.md)。
+- [一次性调查点高亮](game-state.md#一次性调查点高亮)由 `Plugin.Tick` 在任务调度前独立刷新。收起控制台或没有任务运行时仍生效，关闭开关或卸载业务模块时释放插件控制的描边。
 - [失焦静音](../src/Bd2Vacuum/Game/FocusAudio.cs)记录 Unity 的 `AudioListener.volume` 并将其设为零。FMOD 主总线就绪后，若尚未静音，插件将其静音。恢复焦点、关闭选项或停用插件时，恢复 Unity 原音量，只解除插件设置的总线静音。
 - [UI](../src/Bd2Vacuum/UI/) 负责 IMGUI 界面。[表格](../src/Bd2Vacuum/UI/Tables.cs)中的表头与各行共用列坐标。战术教材和[战斗求解看板](../src/Bd2Vacuum/UI/BattleSolver.cs)用 `TurnRow` 展示出手顺序、站位和行动。传入的站位已经由 `GameReader.GuideCell` 转为画面格号。左栏按 `TaskOrder` 排列，用 `TaskKind` 标识选中的任务。开始、排序和测试操作提交到 Update。设置控件只在值发生变化时请求保存，Update 在处理任务操作前写入配置，失焦和停用时提交尚未完成的数字编辑。面板内真实点击和拖动通过游戏输入适配器隔离，虚拟指针仍交给游戏 UI。
 
