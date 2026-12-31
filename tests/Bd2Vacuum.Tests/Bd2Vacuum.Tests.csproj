@@ -13,6 +13,7 @@
     <EmbeddedResource Include="Cases/Field/Vampire.json" LogicalName="Battle.Vampire.json" />
     <EmbeddedResource Include="Cases/Field/EnemyCritical.json" LogicalName="Battle.EnemyCritical.json" />
     <EmbeddedResource Include="Cases/Field/Precast.json" LogicalName="Battle.Precast.json" />
+    <EmbeddedResource Include="Cases/Field/PrecastBackup.json" LogicalName="Battle.PrecastBackup.json" />
     <EmbeddedResource Include="Cases/Field/StackedBoost.json" LogicalName="Battle.StackedBoost.json" />
     <EmbeddedResource Include="Cases/Field/Dodge.json" LogicalName="Battle.Dodge.json" />
     <Reference Include="Bd2Vacuum.Runtime" Condition="'$(PluginAssembly)' != ''" HintPath="$(PluginAssembly)" />

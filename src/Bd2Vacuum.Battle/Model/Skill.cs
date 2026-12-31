@@ -90,6 +90,7 @@ public sealed record Skill(int Actor, int Costume, int Cost, bool Magic, bool Sk
     public double RatePerRemainingSp { get; init; }
     public GroupTrigger? Trigger { get; init; }
     public int? InitialAction { get; init; }
+    internal bool PriorityUse { get; init; }
     public Reservation[] Reservations { get; init; } = [];
     public Skill[] Alternatives { get; init; } = [];
     public EnemySpawn[] Spawns { get; init; } = [];

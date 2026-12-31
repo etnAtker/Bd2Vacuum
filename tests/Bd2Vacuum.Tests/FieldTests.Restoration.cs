@@ -211,6 +211,26 @@ internal static partial class FieldTests
             var result = Bd2Vacuum.Replay.BattleAudit.Generate([stat, invalid]);
             Assert(result.Passed.SetEquals([stat.Effect.Id]) && result.Errors.ContainsKey(824));
         });
+        check("敌方预施法后首回合不补选备用服装，下一次预约仍按各自冷却判断", () =>
+        {
+            var data = Load("PrecastBackup");
+            var scenario = BattleScenario.Extract(new JObject(), data, data);
+            var prepared = scenario.ReadPreparation(1);
+            var battle = prepared.Build();
+            var skill = battle.Opposing.Single();
+            Assert(BattleSequence.OpeningReservations(battle).Single() == null &&
+                BattleSequence.Reserve(skill, 14, prepared.History, 3)?.Costume == 720601 &&
+                BattleSequence.Reserve(skill, 14, prepared.History, 5)?.Costume == 720600);
+            Assert(BattleSequence.Reserve(skill with { PriorityUse = false }, 14, prepared.History, 1)?.Costume == 720601 &&
+                BattleSequence.Reserve(skill, 14, Board.NoTurns, 1)?.Costume == 720600);
+            var first = BattleSequence.Open(battle, [new(1, 11, Normal: true), new(2, 8, Normal: true)]);
+            Assert(first.RedReservations![3] == 0 && first.Final.RedSp == 14);
+            Assert(FieldPlan.Solve(data, default, new(), 1).Turns[0].Fighters.Single(u => !u.Ally).Reservation == 0);
+            scenario.Data["red"]!["units"]![0]!["action"] = 720601;
+            try { scenario.ReadPreparation(1).Build(); }
+            catch (NotSupportedException e) when (e.Message.Contains("敌方预约")) { return; }
+            throw new Exception("预施法后仍接受冲突的预约");
+        });
         check("角色章节首回合预施法，双方战斗编号均为零时保留嘲讽、减伤和服装冷却", () =>
         {
             var data = Load("Precast");

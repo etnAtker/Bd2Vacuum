@@ -76,6 +76,7 @@ internal sealed partial class BattleScenario
                 SelfDestruct = selfDestruct, VampireHealRate = vampireHealRate,
                 PurgeOnDeath = purgeOnDeath, InstantDeath = instantDeath, TargetSpGain = targetSp, StatusAttack = statusAttack,
                 TrueDamage = trueDamage, Basic = Basic(id, rules), SpGain = gainOnce, GainPerHit = gain, DrainPerHit = drain,
+                PriorityUse = (int?)skill["AttackType"] == 0,
                 Alternatives = Alternates(id, rules).ToArray(),
                 Reservations = rules["reservations"]?.ToObject<Reservation[]>() ?? []
             };

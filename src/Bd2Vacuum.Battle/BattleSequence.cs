@@ -223,6 +223,9 @@ public static class BattleSequence
     public static Reservation? Reserve(Skill skill, int sp, IReadOnlyDictionary<(int Actor, int Costume), int> turns,
         int turn, int? observed = null, Random? random = null, Board? board = null)
     {
+        // 首回合预施法已经结算并清空该单位的预约，不再用剩余 SP 补选备用服装。
+        if (turn == 1 && skill.PriorityUse && turns.TryGetValue((skill.Actor, skill.Costume), out int cast) && cast == 1)
+            return null;
         foreach (var r in skill.Reservations)
         {
             if (r.SpReqCount > sp || turns.TryGetValue((skill.Actor, r.Costume), out int used) && used + r.Cooldown > turn + (board == null ? 0 : Reduction(board, skill.Actor, r.Costume)))
