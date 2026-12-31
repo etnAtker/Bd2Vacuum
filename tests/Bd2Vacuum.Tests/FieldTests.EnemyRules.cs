@@ -444,6 +444,31 @@ internal static partial class FieldTests
             var fatal = Push(1);
             Assert(fatal.Hits.Length == 1 && fatal.Final.Units.Single(u => u.Id == 3).Cell == 0);
         });
+        check("存活物件击退后以新格为中心引爆，免疫击退时留在原格", () =>
+        {
+            var b = Duel((guard, _) =>
+            {
+                guard.Clear();
+                guard.Add(Status(525, "DotDamage", 4, 1, 0, 0));
+            });
+            var blast = b.Friendly[0] with { Actor = 6, Range = 5, Radius = 1, Repeats = 1, Magic = true };
+            var item = b.Enemies[0] with { Id = 6, Cell = 4, Hp = 7, MaxHp = 7, OnDestroyed = blast };
+            b = b with
+            {
+                Allies = [b.Allies[0], b.Allies[0] with { Id = 4, Cell = 4 }],
+                Friendly = [b.Friendly[0], b.Friendly[0] with { Actor = 4, Range = 0, Repeats = 1, Skip = false }],
+                Pushes = [new(3, false, false, new Effect(2011, 0, 1) { ClassType = "KnockBack", SubType = 4 }, 4, 1)],
+                Enemies = [b.Enemies[0] with { Cell = 3 }, item]
+            };
+            Placement[] order = [new(3, 1), new(4, 4, true)];
+            var moved = BattleSequence.Open(b, order);
+            Assert(moved.Steps[0].Board.Units.Single(u => u.Id == 6) is { Cell: 7, Hp: 6 });
+            Assert(moved.Hits.Any(h => h.Actor == 6 && h.Target == 5) && moved.Final.Units.All(u => u.Id != 6));
+            var fixedItem = item with { Immunities = [new(null, "KnockBack", 0, 0)] };
+            var blocked = BattleSequence.Open(b with { Enemies = [b.Enemies[0], fixedItem] }, order);
+            Assert(blocked.Steps[0].Board.Units.Single(u => u.Id == 6) is { Cell: 4, Hp: 6 });
+            Assert(blocked.Hits.All(h => h.Actor != 6));
+        });
         check("物件退场时按周围目标生命治疗，沉默取消邻近敌人的预约并退回 SP", () =>
         {
             Turn Break(JObject effect)

@@ -343,7 +343,7 @@ internal sealed partial class SkillTurn
     private void Displace(Skill skill, int id, Effect effect, int direction, int distance, double crashRate, int repeat)
     {
         // 击退免疫保留已结算的直接伤害和连锁，不移动目标，也不触发碰撞。
-        if (!units.TryGetValue(id, out var pushed) || pushed.Hp == 0 || pushed.OnDestroyed != null || Immune(pushed, effect)) return;
+        if (!units.TryGetValue(id, out var pushed) || pushed.Hp == 0 || Immune(pushed, effect)) return;
         var grid = EmptyGrid();
         foreach (var u in player ? battle.Enemies : team)
             if (units.TryGetValue(u.Id, out var occupant)) grid[occupant.Cell] = occupant;
