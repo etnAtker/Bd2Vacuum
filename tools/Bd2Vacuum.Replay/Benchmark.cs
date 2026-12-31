@@ -19,8 +19,6 @@ internal static class Benchmark
             try
             {
                 var data = JObject.Parse(File.ReadAllText(file));
-                if (data["gameMvid"] != null && (string?)data["gameMvid"] != BattleScenario.Mvid)
-                    throw new InvalidDataException("配置版本不匹配");
                 if (data["board"] == null && (data["rules"] == null || data["blue"] == null || data["red"] == null))
                     throw new InvalidDataException("需要战斗快照或独立战斗配置");
                 var raw = data["board"] ?? data;

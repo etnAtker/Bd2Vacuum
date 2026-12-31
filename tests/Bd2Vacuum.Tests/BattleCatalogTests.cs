@@ -42,6 +42,7 @@ internal static class BattleCatalogTests
             var sample = JObject.FromObject(new { board = new { blue = new { sp = 15 }, red = new { sp = 15 } } });
             var pack = new CharacterPack(data);
             var generated = pack.Create(1, quest, sample);
+            Assert((string?)generated.Data["gameMvid"] == (string?)data["gameMvid"]);
             Assert(generated.Fighters(true).Single() is { Hp: 316, Magic: 57 });
             Assert(generated.Fighters(false).Single() is { Hp: 379, Magic: 65, Cell: 3 });
             quest["StoryCharGroupId"] = 1;
@@ -211,13 +212,31 @@ internal static class BattleCatalogTests
             catch (InvalidDataException) { return; }
             throw new Exception("章节数量与编队数不符时应拒绝统计");
         });
-        check("战斗表扫描拒绝其他程序集的采样", () =>
+        check("战斗表扫描保留来源信息，按效果号关联其他客户端的样本", () =>
+        {
+            var tables = Tables();
+            var directory = TestFiles.CreateDirectory("battle-catalog");
+            try
+            {
+                var sample = new JObject { ["gameMvid"] = Guid.NewGuid().ToString(), ["effects"] = tables["effects"] };
+                File.WriteAllText(Path.Combine(directory, "sample.json"), sample.ToString());
+                var report = JObject.FromObject(new BattleCatalog(tables).Report(directory));
+                Assert((string?)report["gameMvid"] == (string?)tables["gameMvid"] &&
+                    (string?)report["gameVersion"] == (string?)tables["gameVersion"]);
+                Assert(report.SelectTokens("mechanisms[*].cases[*]").Any(file => (string?)file == "sample.json"));
+            }
+            finally { Directory.Delete(directory, true); }
+        });
+        check("战斗表可以缺少来源信息，未知格式仍拒绝扫描", () =>
         {
             var t = Tables();
-            t["gameMvid"] = "other";
+            t.Remove("gameMvid");
+            t.Remove("gameVersion");
+            Assert(Scan(t)["decks"]!.Any());
+            t["schema"] = 99;
             try { Scan(t); }
             catch (InvalidDataException) { return; }
-            throw new Exception("未拒绝错误版本");
+            throw new Exception("未拒绝未知战斗表格式");
         });
     }
 
@@ -242,7 +261,7 @@ internal static class BattleCatalogTests
         effects[2]["BuffValue"] = 5;
         return JObject.FromObject(new
         {
-            schema = 1, gameVersion = "1218", gameMvid = Bd2Vacuum.Battle.BattleScenario.Mvid, pack = 1, missing = new JArray(),
+            schema = 1, gameVersion = "test", gameMvid = Guid.NewGuid().ToString(), pack = 1, missing = new JArray(),
             characters = new[] { new { Id = 5, Type = 2, UniqueCharId = 5, DefaultCostumeId = 11, Element = 1 } },
             costumes = new[] { 11, 12 }.Select(id => new { Id = id, UseUniqueCharId = 5, SkillGroupId = 7,
                 AttackType = 1, AttackRange = 0, AttackRangeCount = 1, TargetType = 0, SpAttackAddCount = 1, NorSubAttackBuffId = 0 }),

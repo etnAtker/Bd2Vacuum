@@ -22,7 +22,7 @@ dotnet run --project tools/Bd2Vacuum.Replay -c Release -- solve $case
 | `Field/<场景名>.json` | [FieldTests](../FieldTests.cs) 调用 [FieldPlan.Solve](../../../src/Bd2Vacuum/Tasks/BattleSolverRoutine.cs) | 野外盘面解析、搜索约束、结果应用和执行状态机 |
 | 本地的 `.jsonl` 采样 | [回放工具](../../../docs/development.md#离线推演首回合)和 [战斗采样核对](../../../docs/development.md#战斗采样) | 对照客户端的实际行动与结算，取决于记录完整性和支持的机制 |
 
-`solve` 和 `coverage` 读取含 `gameMvid`、`rules`、`blue`、`red` 的配置。野外样本的战斗常量在顶层，两队在 `board` 内，不能直接传给这两个命令。
+`solve` 和 `coverage` 读取含 `rules`、`blue`、`red` 的配置。`gameMvid` 可省略，仅用于记录来源。野外样本的战斗常量在顶层，两队在 `board` 内，不能直接传给这两个命令。
 
 ## 战术教材
 

@@ -4,7 +4,6 @@ namespace Bd2Vacuum.Battle;
 
 internal sealed partial class BattleScenario(JObject data)
 {
-    public const string Mvid = "d4989ecc-d47f-415e-9a28-7a60b1293532";
     public JObject Data => data;
     private JToken Blue => data["blue"]!;
     private JToken Red => data["red"]!;

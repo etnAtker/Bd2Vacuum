@@ -173,7 +173,7 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --battle-trace $sample.
 
 缺少服装 `immunity` 的输入按无固有免疫推演。评测涉及免疫的队伍时，请用同一游戏程序集版本重新导出战斗表并生成角色章节配置，或按相同 MVID 的 `export-immunity` 结果补齐采样副本中的服装规则。
 
-以下命令在仓库根目录离线运行。可省略末尾的样本目录，此时不关联回归样本。
+以下命令在仓库根目录离线运行。战斗表支持 `schema` 1 和 2，`gameVersion` 和 `gameMvid` 仅用于记录来源。指定样本目录时，`scan` 按效果 ID 关联所有客户端的样本。跨版本的同一 ID 可能对应不同效果，核对机制时请对照具体配置。省略目录时不关联回归样本。
 
 ```powershell
 $dir = 'artifacts/agent/battle'
@@ -224,7 +224,7 @@ dotnet run --project tools/Bd2Vacuum.Replay -c Release -- diff $sample.FullName
 
 ### 离线推演首回合
 
-[计算库](../src/Bd2Vacuum.Battle/)面向 `netstandard2.1`，只使用传入的盘面和行动，不加载游戏程序集。[命令行程序](../tools/Bd2Vacuum.Replay/)使用 .NET 10，输入为客户端 1218 的格式 2 采样文件。业务模块直接编译战斗核心源码，发行包无须单独安装计算库或命令行工具。运行以下命令不操作游戏。
+[计算库](../src/Bd2Vacuum.Battle/)面向 `netstandard2.1`，只使用传入的盘面和行动，不加载游戏程序集。[命令行程序](../tools/Bd2Vacuum.Replay/)使用 .NET 10，读取 `schema` 为 2 的战斗采样，`gameMvid` 可省略。业务模块直接编译战斗核心源码，发行包无须单独安装计算库或命令行工具。运行以下命令不操作游戏。
 
 ```powershell
 dotnet run --project tools/Bd2Vacuum.Replay -c Release -- predict $sample.FullName
@@ -440,7 +440,7 @@ dotnet run --project tools/Bd2Vacuum.Replay -c Release -- coverage $case
 dotnet run --project tools/Bd2Vacuum.Replay -c Release -- solve $case
 ```
 
-导出配置或对照实机时，先按[战斗采样](#战斗采样)读取 `$sample`，确认是目标关卡的完整记录。以下命令读取格式 2 的 JSONL，要求 V2 我方先手。回放工具按 `gameMvid` 核对游戏程序集。
+导出配置或对照实机时，先按[战斗采样](#战斗采样)读取 `$sample`，确认是目标关卡的完整记录。以下命令读取格式 2 的 JSONL，要求 V2 我方先手。导出配置时保留采样中的 `gameMvid`，便于追溯数据来源。
 
 ```powershell
 dotnet run --project tools/Bd2Vacuum.Replay -c Release -- export $sample.FullName

@@ -155,7 +155,7 @@ internal sealed class CharacterPack
             red.Add(enemy);
         }
         JObject Team(string side, JArray units) => new() { ["sp"] = sample["board"]![side]!["sp"], ["units"] = units };
-        return new BattleScenario(new JObject { ["gameMvid"] = BattleScenario.Mvid, ["pack"] = pack, ["quest"] = Id(quest),
+        return new BattleScenario(new JObject { ["gameMvid"] = data["gameMvid"], ["pack"] = pack, ["quest"] = Id(quest),
             ["deck"] = stage, ["rules"] = rules, ["blue"] = Team("blue", allies), ["red"] = Team("red", red) });
     }
 

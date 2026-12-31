@@ -11,8 +11,7 @@ internal static class BattleTests
             for (int stage = 1; stage <= expected.Length; stage++)
             {
                 var scenario = Load(stage);
-                Assert((int)scenario.Data["stage"]! == stage && (int)scenario.Data["group"]! == 11 &&
-                    (string?)scenario.Data["gameMvid"] == BattleScenario.Mvid);
+                Assert((int)scenario.Data["stage"]! == stage && (int)scenario.Data["group"]! == 11);
                 var blue = scenario.Data["blue"]!;
                 Assert(blue["units"]!.Select(u => (int)u["id"]!).SequenceEqual(
                     blue["units"]!.Select(u => (int)u["id"]!).Order()));

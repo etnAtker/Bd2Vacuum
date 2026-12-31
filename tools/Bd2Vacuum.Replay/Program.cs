@@ -67,7 +67,8 @@ try
     if (args[0] is "solve" or "coverage")
     {
         var data = JObject.Parse(lines.ReadToEnd());
-        if ((string?)data["gameMvid"] != BattleScenario.Mvid) throw new InvalidDataException("配置版本不匹配");
+        if (data["rules"] is not JObject || data["blue"] is not JObject || data["red"] is not JObject)
+            throw new InvalidDataException("独立战斗配置需要 rules、blue 和 red");
         var scenario = new BattleScenario(data);
         if (args[0] == "coverage")
         {
@@ -111,8 +112,8 @@ static int Replay(string commandName, TextReader lines, TextWriter output, Battl
         return row["data"]!;
     }
     var session = Read("session", 0);
-    if ((int?)session["schema"] != 2 || (string?)session["gameMvid"] != BattleScenario.Mvid)
-        throw new NotSupportedException("仅支持客户端 1218 的版本 2 采样");
+    if ((int?)session["schema"] != 2)
+        throw new NotSupportedException("仅支持格式 2 的战斗采样");
     var start = Read("before", 1);
     if ((string?)start["engine"] != "V2" || (bool?)start["blue"] != true)
         throw new NotSupportedException("仅支持 V2 我方先手");

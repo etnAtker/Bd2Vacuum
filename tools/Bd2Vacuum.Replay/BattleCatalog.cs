@@ -50,9 +50,8 @@ internal sealed class BattleCatalog
 
     internal BattleCatalog(JObject input)
     {
-        if ((int?)input["schema"] is not (1 or 2) || (string?)input["gameMvid"] != BattleScenario.Mvid ||
-            (string?)input["gameVersion"] != "1218")
-            throw new InvalidDataException("仅支持客户端 1218 的版本 1 或 2 战斗表采样");
+        if ((int?)input["schema"] is not (1 or 2))
+            throw new InvalidDataException("仅支持格式 1 或 2 的战斗表采样");
         data = input;
         JObject[] Rows(string name)
         {
@@ -454,7 +453,6 @@ internal sealed class BattleCatalog
             foreach (string file in Directory.EnumerateFiles(caseDirectory, "*.json", SearchOption.AllDirectories).Order())
             {
                 var sample = JObject.Parse(File.ReadAllText(file));
-                if (sample["gameMvid"] != null && (string?)sample["gameMvid"] != BattleScenario.Mvid) continue;
                 foreach (var e in sample.Descendants().OfType<JObject>().Where(e => e["ClassType"] != null && e["Id"] != null))
                 {
                     if (!samples.TryGetValue(Id(e), out var files)) samples[Id(e)] = files = [];
