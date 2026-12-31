@@ -1,6 +1,6 @@
-using Side = ὤὨὡὠὮὣὦὩὮὤὮ;
-using Unit = ὩὥὢὣὯὣὧὫὠὫὭ;
-using BattleStatKind = ὦὫὨὡὢὦὫὢὩὭὤ;
+using Side = ὭὯὩὬὩὥὤὩὨὡὯ;
+using Unit = ὦὦὮὢὬὦὤὫὦὩὤ;
+using BattleStatKind = ὯὦὤὫὡὧὠὬὠὫὠ;
 
 namespace Bd2Vacuum.Game;
 
@@ -15,7 +15,7 @@ internal static class BattleSnapshot
     internal static object? Immunity(int group)
     {
         if (group <= 0) return null;
-        var rule = ὬὫὭὮὢὩὯὯὡὭὣ.ὤὪὩὢὧὡὬὯὧὪὮ(group)
+        var rule = ὭὬὥὥὩὫὭὩὫὡὠ.ὠὩὦὭὢὢὤὥὮὯὩ(group)
             ?? throw new InvalidDataException($"缺少免疫组 {group}");
         return new { rule.Id, rule.BuffClassType, rule.BuffSubType, rule.BuffGroupType };
     }
@@ -26,7 +26,7 @@ internal static class BattleSnapshot
         object? child = null;
         if (e.AddBuffId > 0 && e.ClassType is "WoundedAddBuff" or "ChainAddBuff")
         {
-            var linked = ὬὫὭὮὢὩὯὯὡὭὣ.ὦὢὤὭὯὬὭὢὥὢὮ(e.AddBuffId)
+            var linked = ὭὬὥὥὩὫὭὩὫὡὠ.ὭὫὭὤὣὤὤὢὦὩὢ(e.AddBuffId)
                 ?? throw new InvalidDataException($"缺少外部附加效果 {e.AddBuffId}");
             child = LinkedEffect(linked);
         }
@@ -52,11 +52,11 @@ internal static class BattleSnapshot
 
     internal static object? DeathTime(BattlePlayManager bpm)
     {
-        var world = bpm.ὢὬὦὫὬὪὢὮὧὠὪ;
+        var world = bpm.ὠὧὨὡὠὡὢὮὦὧὫ;
         if (world == null) throw new NotSupportedException("无法读取战斗逻辑处理器");
-        var deck = world.ὥὬὥὧὫὦὮὦὣὪὠ;
+        var deck = world.ὨὦὥὮὣὤὨὢὪὧὯ;
         if (deck == null || deck.DeathTimeStartTurnPvE == -1 || bpm.IsTotalWar() || bpm.IsPVPMode()) return null;
-        var effect = ὬὫὭὮὢὩὯὯὡὭὣ.ὦὢὤὭὯὬὭὢὥὢὮ(ὫὠὠὯὥὡὦὤὫὮὠ.ὬὡὥὥὢὣὣὧὤὬὠ);
+        var effect = ὭὬὥὥὩὫὭὩὫὡὠ.ὭὫὭὤὣὤὤὢὦὩὢ(ὭὩὫὨὤὤὣὣὠὠὩ.ὥὤὪὪὭὪὭὮὯὢὣ);
         if (effect == null || effect.ClassType != "DeathTime" || effect.BuffCountType != 2 || effect.BuffTurn != 0)
             throw new NotSupportedException("无法核对关卡的 DeathTime 效果配置");
         return new { deckId = deck.Id, startTurn = deck.DeathTimeStartTurnPvE,
@@ -65,12 +65,12 @@ internal static class BattleSnapshot
 
     internal static object[] DeathCells(BattlePlayManager bpm)
     {
-        var grid = bpm.ὢὬὦὫὬὪὢὮὧὠὪ?.ὥὭὡὭὯὩὯὩὫὣὯ;
+        var grid = bpm.ὠὧὨὡὠὡὢὮὦὧὫ?.ὦὤὭὥὡὬὢὤὨὣὥ;
         if (grid == null) throw new NotSupportedException("无法读取战斗格子效果");
         var result = new List<object>();
         for (int cell = 0; cell < bpm.GetMaxBattleGridCount(); cell++)
         {
-            var (permanent, turns) = grid.ὦὥὡὮὮὪὡὡὦὮὠ(Side.TT_BLUE, cell);
+            var (permanent, turns) = grid.ὯὥὫὠὡὭὫὧὡὣὯ(Side.TT_BLUE, cell);
             if (permanent || turns > 0) result.Add(new { cell, remaining = permanent ? -1 : turns });
         }
         return result.ToArray();
@@ -82,20 +82,20 @@ internal static class BattleSnapshot
         return Newtonsoft.Json.Linq.JObject.FromObject(new
         {
             turn = bpm.GetBattleTurn(), width = bpm.GetMaxBattleGridWidth(), cells = bpm.GetMaxBattleGridCount(),
-            maxSp = ὫὠὠὯὥὡὦὤὫὮὠ.ὣὬὧὥὧὬὨὯὡὡὯ, minDamage = ὫὠὠὯὥὡὦὤὫὮὠ.ὢὪὦὤὥὡὤὩὯὩὥ, chainRate = ὫὠὠὯὥὡὦὤὫὮὠ.ὠὮὥὣὣὢὫὮὧὧὨ,
-            hpLimit = ὫὠὠὯὥὡὦὤὫὮὠ.ὢὣὫὧὥὥὯὯὮὮὨ, maxDefense = ὫὠὠὯὥὡὦὤὫὮὠ.ὩὡὣὦὭὡὮὢὤὠὫ,
-            spReductionMin = ὫὠὠὯὥὡὦὤὫὮὠ.ὯὮὧὡὪὥὯὨὨὡὥ, spReductionMax = ὫὠὠὯὥὡὦὤὫὮὠ.ὯὫὭὣὡὯὢὨὠὢὨ,
-            damageRate = bpm.ὢὬὦὫὬὪὢὮὧὠὪ?.ὥὬὥὧὫὦὮὦὣὪὠ?.DamageRate,
-            healthRate = bpm.ὢὬὦὫὬὪὢὮὧὠὪ?.ὥὬὥὧὫὦὮὦὣὪὠ?.HealthRate,
+            maxSp = ὭὩὫὨὤὤὣὣὠὠὩ.ὭὢὫὨὬὩὨὪὭὢὬ, minDamage = ὭὩὫὨὤὤὣὣὠὠὩ.ὨὯὨὪὣὮὥὫὥὯὧ, chainRate = ὭὩὫὨὤὤὣὣὠὠὩ.ὣὮὥὧὦὬὡὪὭὩὯ,
+            hpLimit = ὭὩὫὨὤὤὣὣὠὠὩ.ὥὩὥὢὢὬὧὢὪὠὬ, maxDefense = ὭὩὫὨὤὤὣὣὠὠὩ.ὫὣὬὤὭὫὣὫὥὥὡ,
+            spReductionMin = ὭὩὫὨὤὤὣὣὠὠὩ.ὧὥὫὧὡὥὣὨὥὯὢ, spReductionMax = ὭὩὫὨὤὤὣὣὠὠὩ.ὬὢὥὬὭὧὨὪὬὭὮ,
+            damageRate = bpm.ὠὧὨὡὠὡὢὮὦὧὫ?.ὨὦὥὮὣὤὨὢὪὧὯ?.DamageRate,
+            healthRate = bpm.ὠὧὨὡὠὡὢὮὦὧὫ?.ὨὦὥὮὣὤὨὢὪὧὯ?.HealthRate,
             deathTime = DeathTime(bpm), deathCells = DeathCells(bpm), board = Board(bpm, false, true, preparing: true)
         });
     }
 
     internal static object Board(BattlePlayManager bpm, bool logic, bool input = false, bool preparing = false)
     {
-        var world = bpm.ὢὬὦὫὬὪὢὮὧὠὪ;
-        Unit[] Units(Side side) => (logic ? world.ὫὤὧὮὤὫὨὧὣὡὬ(side) : bpm.GetTeamBattleCharList(side))
-            .Where(c => c.ὢὧὥὬὤὦὡὪὨὮὡ != 0).ToArray();
+        var world = bpm.ὠὧὨὡὠὡὢὮὦὧὫ;
+        Unit[] Units(Side side) => (logic ? world.ὬὯὡὫὨὡὠὧὠὮὭ(side) : bpm.GetTeamBattleCharList(side))
+            .Where(c => c.ὨὮὠὢὧὣὯὫὨὢὭ != 0).ToArray();
         var blue = Units(Side.TT_BLUE);
         var red = Units(Side.TT_RED);
         // 首轮预施法时双方都可能尚无战斗编号，按效果创建者的对象引用定位。
@@ -113,12 +113,12 @@ internal static class BattleSnapshot
         {
             if (!input || source == null) return null;
             if (LocalId(source) is int current) return current;
-            int number = source.ὨὭὮὧὯὢὯὧὭὨὯ;
-            if (number <= 0 || !source.ὦὫὢὧὯὣὠὧὢὨὣ && source.ὡὬὤὣὡὠὣὩὯὡὥ.Type is not (3 or 5)) return null;
+            int number = source.ὪὦὮὢὢὯὡὭὤὪὭ;
+            if (number <= 0 || !source.ὣὧὨὩὨὨὩὯὭὪὣ && source.ὠὫὬὫὤὠὭὪὣὤὡ.Type is not (3 or 5)) return null;
             foreach (var member in blue.Concat(red))
-                if (member.ὨὭὮὧὯὢὯὧὭὨὯ == number)
+                if (member.ὪὦὮὢὢὯὡὭὤὪὭ == number)
                 {
-                    if (source.ὢὧὥὬὤὦὡὪὨὮὡ != member.ὢὧὥὬὤὦὡὪὨὮὡ || source.ὠὪὭὪὨὥὬὮὥὤὧ != member.ὠὪὭὪὨὥὬὮὥὤὧ)
+                    if (source.ὨὮὠὢὧὣὯὫὨὢὭ != member.ὨὮὠὢὧὣὯὫὨὢὭ || source.ὡὡὡὨὣὤὧὢὮὥὣ != member.ὡὡὡὨὣὤὧὢὮὥὣ)
                         throw new NotSupportedException("持续效果来源的战斗编号冲突");
                     return LocalId(member);
                 }
@@ -133,14 +133,14 @@ internal static class BattleSnapshot
 
         object Team(Side side)
         {
-            var sequence = (logic ? world.ὮὦὢὥὭὯὠὨὪὧὮ(side) : bpm.GetTeamBattleCharSequenceList(side))
-                .Where(c => c.ὢὧὥὬὤὦὡὪὨὮὡ != 0).ToArray();
+            var sequence = (logic ? world.ὭὩὫὦὧὪὭὠὨὩὤ(side) : bpm.GetTeamBattleCharSequenceList(side))
+                .Where(c => c.ὨὮὠὢὧὣὯὫὨὢὭ != 0).ToArray();
             var units = side == Side.TT_BLUE ? blue : red;
-            int Id(Unit unit) => !preparing ? unit.ὨὭὮὧὯὢὯὧὭὨὯ :
+            int Id(Unit unit) => !preparing ? unit.ὪὦὮὢὢὯὡὭὤὪὭ :
                 LocalId(unit) ?? throw new InvalidDataException("战斗队列与盘面角色不一致");
             var result = new
             {
-                sp = (logic ? world.ὭὧὤὢὬὬὯὯὦὠὩ(side) : bpm.GetPlayData(side)).ὧὭὭὠὩὪὢὨὥὤὩ,
+                sp = (logic ? world.ὭὧὠὮὢὩὡὮὠὫὣ(side) : bpm.GetPlayData(side)).ὥὭὮὦὡὥὩὠὢὬὫ,
                 order = sequence.Select(Id).ToArray(),
                 units = units.Select(c => Character(c, input, Id(c), SourceId)).ToArray()
             };
@@ -150,18 +150,18 @@ internal static class BattleSnapshot
         var enemies = Team(Side.TT_RED);
         return new { blue = allies, red = enemies,
             retired = retired.Select((c, i) => Character(c, true,
-                preparing ? blue.Length + red.Length + i + 1 : c.ὨὭὮὧὯὢὯὧὭὨὯ, SourceId, retired: true)).ToArray(),
-            result = logic ? world.ὥὡὨὤὯὣὮὣὥὥὡ.ὣὦὠὨὬὧὮὬὨὢὣ.ToString() : bpm.GetBattleResultType().ToString() };
+                preparing ? blue.Length + red.Length + i + 1 : c.ὪὦὮὢὢὯὡὭὤὪὭ, SourceId, retired: true)).ToArray(),
+            result = logic ? world.ὠὮὭὠὦὤὬὬὮὨὯ.ὠὬὤὫὡὧὦὪὢὡὭ.ToString() : bpm.GetBattleResultType().ToString() };
     }
 
     private static object RulesFor(Unit c, bool retired)
     {
-        var basic = c.ὩὪὨὡὭὤὨὤὧὬὤ;
+        var basic = c.ὩὬὮὧὨὪὤὦὫὯὫ;
         object Summon(int character)
         {
-            var table = ὠὤὫὠὪὢὭὢὯὫὬ.ὫὫὦὥὡὫὣὩὩὫὠ(character) ?? throw new InvalidDataException($"缺少召唤物 {character}");
-            var pet = ὥὩὭὯὯὠὤὦὩὣὯ.ὦὤὥὦὦὬὣὬὣὮὥ(table.DefaultCostumeId) ?? throw new InvalidDataException($"缺少召唤物 {character} 的默认服装");
-            var skill = ὬὫὭὮὢὩὯὯὡὭὣ.ὤὧὨὩὬὣὠὧὦὩὣ(pet.ὪὡὭὥὨὯὥὨὡὥὥ, 0) ?? throw new InvalidDataException($"缺少召唤物 {character} 的技能");
+            var table = ὡὡὠὠὤὡὧὭὧὨὮ.ὦὭὨὮὢὨὨὨὨὠὫ(character) ?? throw new InvalidDataException($"缺少召唤物 {character}");
+            var pet = ὢὠὥὠὫὩὨὬὤὬὥ.ὭὦὫὬὭὤὤὥὣὫὤ(table.DefaultCostumeId) ?? throw new InvalidDataException($"缺少召唤物 {character} 的默认服装");
+            var skill = ὭὬὥὥὩὫὭὩὫὡὠ.ὬὢὪὫὥὢὩὬὩὯὦ(pet.ὣὩὣὥὢὧὡὨὫὣὯ, 0) ?? throw new InvalidDataException($"缺少召唤物 {character} 的技能");
             return new
             {
                 character, costume = table.DefaultCostumeId, stats = table.Type == 5 ? SpawnStats(table) : null,
@@ -169,24 +169,24 @@ internal static class BattleSnapshot
                     skill.TargetType, skill.MainTargetType, skill.MainTargetValue, skill.RepeatCount },
                 rules = new
                 {
-                    immunity = Immunity(pet.ὤὠὨὮὧὭὨὤὦὬὭ),
-                    element = table.Element, targetType = pet.ὨὮὬὤὥὩὯὮὧὩὨ, spGain = pet.ὦὯὭὯὡὫὣὩὯὮὫ, attackType = pet.ὥὯὭὨὡὦὦὬὥὭὥ,
-                    range = pet.ὤὣὤὣὨὣὬὤὭὩὪ, rangeCount = pet.ὥὯὫὮὧὣὦὠὦὯὤ,
-                    knockback = pet.ὠὣὦὪὦὨὧὠὪὨὪ == 0 ? null : Effect(pet.ὠὣὦὪὦὨὧὠὪὨὪ, false),
+                    immunity = Immunity(pet.ὮὤὭὫὯὯὬὡὦὩὫ),
+                    element = table.Element, targetType = pet.ὦὭὢὯὮὧὨὯὮὢὬ, spGain = pet.ὮὣὣὮὣὧὦὦὬὭὤ, attackType = pet.ὫὡὨὯὨὨὨὭὯὣὯ,
+                    range = pet.ὭὠὭὧὫὮὭὨὪὬὥ, rangeCount = pet.ὧὥὭὦὨὬὣὮὥὥὢ,
+                    knockback = pet.ὦὩὪὥὬὡὨὫὮὦὣ == 0 ? null : Effect(pet.ὦὩὪὥὬὡὨὫὮὦὣ, false),
                     effects = skill.BuffId.Where(n => n > 0).Select(n => Effect(n, allowSummon: false)).ToArray()
                 }
             };
         }
         object Field(int id)
         {
-            var field = ὩὪὡὠὥὨὩὨὩὡὤ.ὭὥὯὫὯὯὦὮὠὮὨ(id) ?? throw new InvalidDataException($"缺少场地效果表 {id}");
+            var field = ὭὡὯὢὭὯὠὫὬὪὢ.ὢὩὨὮὭὤὩὩὬὨὤ(id) ?? throw new InvalidDataException($"缺少场地效果表 {id}");
             return new { field.Id, field.TeamType, effect = Effect(field.BuffID, false) };
         }
         object Effect(int id, bool includeCondition = true, bool allowSummon = true, bool allowAura = true)
         {
-            var effect = ὬὫὭὮὢὩὯὯὡὭὣ.ὦὢὤὭὯὬὭὢὥὢὮ(id) ?? throw new InvalidDataException($"缺少效果表 {id}");
+            var effect = ὭὬὥὥὩὫὭὩὫὡὠ.ὭὫὭὤὣὤὤὢὦὩὢ(id) ?? throw new InvalidDataException($"缺少效果表 {id}");
             var condition = includeCondition && effect.ConditionAddBuffId > 0
-                ? ὬὫὭὮὢὩὯὯὡὭὣ.ὡὭὢὥὫὦὣὭὥὣὨ(effect.BuffConditionId) : null;
+                ? ὭὬὥὥὩὫὭὩὫὡὠ.ὧὮὤὬὪὤὫὥὭὠὫ(effect.BuffConditionId) : null;
             return new { effect.Id, effect.ClassType, effect.SubType, effect.BuffTurn, effect.StatType,
                 effect.BuffType, effect.BuffMakerType, effect.BuffCountType, effect.OverLapCount, effect.OverLapMax, effect.OverLapRedeucePerTurn,
                 effect.BuffValue, effect.MagicValue, effect.OwnerType, effect.AddBuffId, effect.BuffApplyType,
@@ -207,7 +207,7 @@ internal static class BattleSnapshot
                     new[] { (int)effect.BuffValue, (int)effect.MagicValue }.Where(n => n > 0).Select(Field).ToArray(),
                 alternate = condition == null ? null : Effect(effect.ConditionAddBuffId, false) };
         }
-        object? BurstRules(int costume) => ὥὩὭὯὯὠὤὦὩὣὯ.ὥὮὢὠὫὯὨὪὥὤὢ(costume)
+        object? BurstRules(int costume) => ὢὠὥὠὫὩὨὬὤὬὥ.ὧὣὥὯὯὭὧὭὣὡὧ(costume)
             ?.OrderBy(b => b.Id).Select(b => new
             {
                 b.Id, b.SpReqCount, b.ModifyAttackRange, b.ModifyAttackRangeCount, b.ModifyRepeatCount,
@@ -216,75 +216,75 @@ internal static class BattleSnapshot
             }).ToArray();
         return new
         {
-            reservations = c.ὠὪὭὪὨὥὬὮὥὤὧ != Side.TT_RED ? null : c.ὪὭὣὬὨὤὦὭὫὫὦ?.Where(id => id > 0).Select(id =>
+            reservations = c.ὡὡὡὨὣὤὧὢὮὥὣ != Side.TT_RED ? null : c.ὦὧὢὫὮὢὪὤὫὡὪ?.Where(id => id > 0).Select(id =>
             {
-                var costume = ὥὩὭὯὯὠὤὦὩὣὯ.ὦὤὥὦὦὬὣὬὣὮὥ(id) ?? throw new InvalidDataException($"缺少服装 {id}");
-                var skill = ὬὫὭὮὢὩὯὯὡὭὣ.ὤὧὨὩὬὣὠὧὦὩὣ(costume.ὪὡὭὥὨὯὥὨὡὥὥ, ὥὩὭὯὯὠὤὦὩὣὯ.ὣὠὯὫὯὡὯὥὢὩὭ)
+                var costume = ὢὠὥὠὫὩὨὬὤὬὥ.ὭὦὫὬὭὤὤὥὣὫὤ(id) ?? throw new InvalidDataException($"缺少服装 {id}");
+                var skill = ὭὬὥὥὩὫὭὩὫὡὠ.ὬὢὪὫὥὢὩὬὩὯὦ(costume.ὣὩὣὥὢὧὡὨὫὣὯ, ὢὠὥὠὫὩὨὬὤὬὥ.ὩὣὪὡὫὠὢὮὥὦὤ)
                     ?? throw new InvalidDataException($"缺少服装 {id} 的技能");
                 return new { costume = id, skill.SpReqCount, skill.Cooldown, skill.SkillUseRate,
-                    alternate = id == c.ὥὤὩὢὩὯὢὧὮὢὬ ? null : new
+                    alternate = id == c.ὩὯὬὨὧὩὠὭὨὭὬ ? null : new
                     {
                         skill.AttackRange, skill.AttackRangeCount, skill.TargetType, skill.MainTargetType, skill.MainTargetValue, skill.RepeatCount,
                         basic = new
                         {
-                            immunity = Immunity(costume.ὤὠὨὮὧὭὨὤὦὬὭ),
-                            targetType = costume.ὨὮὬὤὥὩὯὮὧὩὨ, spGain = costume.ὦὯὭὯὡὫὣὩὯὮὫ, attackType = costume.ὥὯὭὨὡὦὦὬὥὭὥ,
-                            range = costume.ὤὣὤὣὨὣὬὤὭὩὪ, rangeCount = costume.ὥὯὫὮὧὣὦὠὦὯὤ
+                            immunity = Immunity(costume.ὮὤὭὫὯὯὬὡὦὩὫ),
+                            targetType = costume.ὦὭὢὯὮὧὨὯὮὢὬ, spGain = costume.ὮὣὣὮὣὧὦὦὬὭὤ, attackType = costume.ὫὡὨὯὨὨὨὭὯὣὯ,
+                            range = costume.ὭὠὭὧὫὮὭὨὪὬὥ, rangeCount = costume.ὧὥὭὦὨὬὣὮὥὥὢ
                         },
                         bursts = retired ? BurstRules(id) : null,
-                        attackType = costume.ὥὯὭὨὡὦὦὬὥὭὥ, effects = skill.BuffId.Where(n => n > 0).Select(n => Effect(n)).ToArray()
+                        attackType = costume.ὫὡὨὯὨὨὨὭὯὣὯ, effects = skill.BuffId.Where(n => n > 0).Select(n => Effect(n)).ToArray()
                     } };
             }).ToArray(),
-            bursts = retired || c.ὠὪὭὪὨὥὬὮὥὤὧ == Side.TT_BLUE ? BurstRules(c.ὥὤὩὢὩὯὢὧὮὢὬ) : null,
-            immunity = Immunity(basic.ὤὠὨὮὧὭὨὤὦὬὭ),
-            targetType = basic.ὨὮὬὤὥὩὯὮὧὩὨ, spGain = basic.ὦὯὭὯὡὫὣὩὯὮὫ, attackType = basic.ὥὯὭὨὡὦὦὬὥὭὥ,
-            range = basic.ὤὣὤὣὨὣὬὤὭὩὪ, rangeCount = basic.ὥὯὫὮὧὣὦὠὦὯὤ,
-            element = c.ὡὬὤὣὡὠὣὩὯὡὥ.Element, knockback = basic.ὠὣὦὪὦὨὧὠὪὨὪ == 0 ? null : Effect(basic.ὠὣὦὪὦὨὧὠὪὨὪ),
-            effects = c.ὤὦὦὬὤὤὧὣὮὭὠ.Where(id => id > 0).Select(id => Effect(id)).ToArray()
+            bursts = retired || c.ὡὡὡὨὣὤὧὢὮὥὣ == Side.TT_BLUE ? BurstRules(c.ὩὯὬὨὧὩὠὭὨὭὬ) : null,
+            immunity = Immunity(basic.ὮὤὭὫὯὯὬὡὦὩὫ),
+            targetType = basic.ὦὭὢὯὮὧὨὯὮὢὬ, spGain = basic.ὮὣὣὮὣὧὦὦὬὭὤ, attackType = basic.ὫὡὨὯὨὨὨὭὯὣὯ,
+            range = basic.ὭὠὭὧὫὮὭὨὪὬὥ, rangeCount = basic.ὧὥὭὦὨὬὣὮὥὥὢ,
+            element = c.ὠὫὬὫὤὠὭὪὣὤὡ.Element, knockback = basic.ὦὩὪὥὬὡὨὫὮὦὣ == 0 ? null : Effect(basic.ὦὩὪὥὬὡὨὫὮὦὣ),
+            effects = c.ὯὨὭὩὬὧὬὮὬὭὯ.Where(id => id > 0).Select(id => Effect(id)).ToArray()
         };
     }
 
-    internal static bool IsDestructible(Unit c) => c.ὡὬὤὣὡὠὣὩὯὡὥ.Type == 3;
+    internal static bool IsDestructible(Unit c) => c.ὠὫὬὫὤὠὭὪὣὤὡ.Type == 3;
 
-    internal static int Reservation(Unit c) => c.ὡὡὣὥὡὥὧὧὫὤὫ ? -1 : c.ὫὥὮὨὢὭὬὦὮὢὡ;
+    internal static int Reservation(Unit c) => c.ὥὡὨὡὪὠὨὨὬὠὩ ? -1 : c.ὯὪὦὢὨὦὯὠὪὧὮ;
 
     private static object Character(Unit c, bool input, int id, Func<Unit?, int?> localId, bool retired = false)
     {
-        var skill = c.ὧὭὣὣὪὦὠὨὧὫὡ;
-        var basis = input && !retired ? c.ὧὩὤὯὬὣὪὨὩὨὨ : null;
+        var skill = c.ὤὨὥὥὢὨὬὣὪὬὨ;
+        var basis = input && !retired ? c.ὧὥὠὤὣὯὢὢὠὢὪ : null;
         return new
         {
             rules = input ? RulesFor(c, retired) : null,
-            id, battleId = c.ὨὭὮὧὯὢὯὧὭὨὯ, character = c.ὢὧὥὬὤὦὡὪὨὮὡ, cell = c.ὮὪὭὫὦὥὫὯὯὨὥ,
-            spawned = input && c.ὠὪὭὪὨὥὬὮὥὤὧ == Side.TT_RED && c.ὡὬὤὣὡὠὣὩὯὡὥ.Type == 5 ? true : (bool?)null,
-            pet = input && c.ὠὪὭὪὨὥὬὮὥὤὧ == Side.TT_BLUE && c.ὦὫὢὧὯὣὠὧὢὨὣ ? true : (bool?)null,
+            id, battleId = c.ὪὦὮὢὢὯὡὭὤὪὭ, character = c.ὨὮὠὢὧὣὯὫὨὢὭ, cell = c.ὧὯὣὨὭὢὮὯὡὦὩ,
+            spawned = input && c.ὡὡὡὨὣὤὧὢὮὥὣ == Side.TT_RED && c.ὠὫὬὫὤὠὭὪὣὤὡ.Type == 5 ? true : (bool?)null,
+            pet = input && c.ὡὡὡὨὣὤὧὢὮὥὣ == Side.TT_BLUE && c.ὣὧὨὩὨὨὩὯὭὪὣ ? true : (bool?)null,
             destructible = input && IsDestructible(c) ? true : (bool?)null,
-            hp = c.ὭὮὬὯὯὢὪὣὥὠὭ(), maxHp = c.ὡὯὮὮὫὢὧὮὫὦὦ(), chain = c.ὢὯὪὬὦὬὪὧὬὯὧ,
-            costume = c.ὥὤὩὢὩὯὢὧὮὢὬ, level = c.ὤὢὡὤὤὨὬὤὭὩὢ,
+            hp = c.ὭὮὪὦὩὥὯὡὯὫὭ(), maxHp = c.ὨὣὬὡὥὥὮὮὣὣὨ(), chain = c.ὧὤὡὦὬὫὨὣὮὫὧ,
+            costume = c.ὩὯὬὨὧὩὠὭὨὭὬ, level = c.ὩὥὮὫὩὯὩὮὩὫὦ,
             action = retired ? 0 : Reservation(c),
-            burst = !retired && c.ὫὥὮὨὢὭὬὦὮὢὡ > 0 ? c.ὧὥὯὠὭὫὢὯὯὨὪ(c.ὫὥὮὨὢὭὬὦὮὢὡ) : 0,
+            burst = !retired && c.ὯὪὦὢὨὦὯὠὪὧὮ > 0 ? c.ὬὯὩὪὩὨὥὫὫὤὫ(c.ὯὪὦὢὨὦὯὠὪὧὮ) : 0,
             baseStats = basis == null ? null : new
             {
-                CST_PHYSICALDAMAGE = basis.ὯὮὤὫὨὢὩὬὠὨὫ, CST_MAGICDAMAGE = basis.ὯὫὢὫὩὬὬὤὮὡὭ,
-                CST_PHYSICALDEFENSE = basis.ὥὢὨὪὤὫὥὣὬὪὢ, CST_MAGICDEFENSE = basis.ὦὢὪὮὡὢὤὭὬὡὮ,
-                CST_CRITICALCHANCE = basis.ὠὭὮὪὭὬὮὥὠὠὩ, CST_CRITICALDAMAGERATE = basis.ὦὠὠὫὩὦὧὥὮὤὫ,
-                CST_ELEMENT_DAMAGE = basis.ὯὯὡὪὣὮὪὨὮὮὣ, CST_ELEMENT_RESISTANCE = basis.ὨὡὭὯὦὮὬὫὡὤὨ
+                CST_PHYSICALDAMAGE = basis.ὡὭὯὫὢὫὮὬὦὮὤ, CST_MAGICDAMAGE = basis.ὪὦὫὭὬὧὣὢὨὡὮ,
+                CST_PHYSICALDEFENSE = basis.ὪὬὩὠὬὩὢὠὬὭὨ, CST_MAGICDEFENSE = basis.ὭὠὭὨὮὨὬὭὪὦὢ,
+                CST_CRITICALCHANCE = basis.ὯὮὣὧὪὦὥὭὡὢὮ, CST_CRITICALDAMAGERATE = basis.ὣὠὧὡὥὣὪὨὮὪὡ,
+                CST_ELEMENT_DAMAGE = basis.ὯὮὫὣὢὡὮὯὬὥὥ, CST_ELEMENT_RESISTANCE = basis.ὬὩὢὠὮὩὤὯὦὢὯ
             },
-            stats = Enum.GetValues(typeof(BattleStatKind)).Cast<BattleStatKind>().ToDictionary(s => s.ToString(), s => c.ὫὤὣὩὢὮὪὢὭὭὫ(s)),
+            stats = Enum.GetValues(typeof(BattleStatKind)).Cast<BattleStatKind>().ToDictionary(s => s.ToString(), s => c.ὩὣὭὭὭὨὦὬὧὤὮ(s)),
             skill = skill == null ? null : new { skill.Id, skill.GroupId, skill.Cooldown, skill.SpReqCount,
                 skill.AttackType, skill.AttackRange, skill.AttackRangeCount, skill.AttackMoveType, skill.TargetType, skill.MainTargetType,
                 skill.MainTargetValue, skill.RepeatCount },
-            effects = c.ὤὦὦὬὤὤὧὣὮὭὠ.ToArray(), skillTurns = c.ὭὤὧὩὥὢὡὥὧὭὫ,
-            cooldownReductions = c.ὤὪὣὠὯὦὪὤὢὥὫ,
-            buffs = retired ? null : c.ὣὧὧὯὪὠὯὧὦὨὯ.Select(b => new { id = b.ὧὬὨὫὨὧὪὤὦὮὮ.Id, type = b.ὧὬὨὫὨὧὪὤὦὮὮ.ClassType,
-                external = input ? External(b.ὧὬὨὫὨὧὪὤὦὮὮ) : null,
-                sourceUnit = localId(b.ὫὢὯὭὯὣὪὬὣὣὫ), source = b.ὫὢὯὭὯὣὪὬὣὣὫ?.ὨὭὮὧὯὢὯὧὭὨὯ, duration = b.ὯὩὠὬὡὪὦὦὦὡὬ, elapsed = b.ὧὭὦὡὣὯὯὨὠὡὧ,
-                sourceCostume = b.ὥὤὩὢὩὯὢὧὮὢὬ, sourceBurst = b.ὫὢὤὨὬὠὮὦὬὯὦ, targetCount = b.ὭὣὧὢὯὨὣὠὤὠὯ,
-                stacks = b.ὬὮὥὩὫὬὫὤὫὦὢ(), effectiveStacks = b.ὦὪὬὪὭὯὢὬὢὪὠ() ? b.ὬὭὩὥὠὨὪὫὧὧὭ() : (int?)null,
-                perStack = b.ὧὪὠὮὣὥὣὤὢὮὮ, value = b.ὢὣὯὦὤὦὨὥὥὩὤ,
-                shield = b is ὠὧὬὬὭὡὯὧὣὪὯ guard ? guard.ὯὢὬὪὢὣὧὫὫὬὫ : (long?)null,
-                maxShield = b is ὠὧὬὬὭὡὯὧὣὪὯ energy ? energy.ὭὫὭὬὯὩὩὬὪὮὣ : (long?)null,
-                dodges = b is ὭὡὢὮὪὪὦὪὢὠὨ dodge ? dodge.ὦὠὢὯὯὩὧὧὠὨὡ() : (int?)null }).ToArray()
+            effects = c.ὯὨὭὩὬὧὬὮὬὭὯ.ToArray(), skillTurns = c.ὥὬὨὩὠὮὩὧὯὯὪ,
+            cooldownReductions = c.ὤὪὭὮὦὩὧὢὥὮὣ,
+            buffs = retired ? null : c.ὤὯὡὭὤὠὣὪὮὡὮ.Select(b => new { id = b.ὧὡὡὠὬὮὥὡὨὧὮ.Id, type = b.ὧὡὡὠὬὮὥὡὨὧὮ.ClassType,
+                external = input ? External(b.ὧὡὡὠὬὮὥὡὨὧὮ) : null,
+                sourceUnit = localId(b.ὯὮὨὤὫὫὯὯὯὠὩ), source = b.ὯὮὨὤὫὫὯὯὯὠὩ?.ὪὦὮὢὢὯὡὭὤὪὭ, duration = b.ὬὤὦὭὢὬὠὠὨὦὥ, elapsed = b.ὯὣὩὮὫὦὩὯὣὠὮ,
+                sourceCostume = b.ὩὯὬὨὧὩὠὭὨὭὬ, sourceBurst = b.ὫὮὢὡὨὣὧὢὨὢὤ, targetCount = b.ὩὫὣὩὧὠὣὮὤὨὤ,
+                stacks = b.ὡὮὨὫὥὥὠὫὧὣὯ(), effectiveStacks = b.ὪὨὩὠὤὧὡὯὣὨὣ() ? b.ὢὠὩὧὥὥὡὯὫὠὭ() : (int?)null,
+                perStack = b.ὥὦὬὤὪὯὬὨὡὭὩ, value = b.ὢὢὥὮὤὩὩὤὬὯὡ,
+                shield = b is ὫὥὤὩὯὪὮὦὫὯὮ guard ? guard.ὬὠὯὩὩὭὡὫὯὫὩ : (long?)null,
+                maxShield = b is ὫὥὤὩὯὪὮὦὫὯὮ energy ? energy.ὭὮὦὢὡὪὥὫὫὥὢ : (long?)null,
+                dodges = b is ὭὡὬὠὤὠὫὬὮὮὪ dodge ? dodge.ὤὮὣὢὯὮὣὥὮὨὫ() : (int?)null }).ToArray()
         };
     }
 }

@@ -9,7 +9,7 @@ internal sealed partial class GameReader
     private static RectTransform? Viewport(GameObject owner)
     {
         var loop = owner.GetComponent<LoopScrollRectBase>();
-        if (loop != null && loop.ὤὥὫὥὫὧὥὢὯὣὪ != null) return loop.ὤὥὫὥὫὧὥὢὯὣὪ;
+        if (loop != null && loop.ὫὥὥὨὨὤὠὯὠὮὠ != null) return loop.ὫὥὥὨὨὤὠὯὠὮὠ;
         var scroll = owner.GetComponent<ScrollRect>();
         return scroll != null && scroll.viewport != null ? scroll.viewport : owner.transform as RectTransform;
     }
@@ -77,7 +77,7 @@ internal sealed partial class GameReader
             var list = receiver.GetComponentInParent<PackListUI>();
             var tab = receiver.GetComponentInParent<IndexedToggleTabComponent>();
             return list != null && tab != null && Field(list, "_tabGroupComponent") is IndexedToggleTabGroupComponent tabs &&
-                tabs.ὣὫὫὭὢὡὫὮὧὦὪ == owner ? receiver : null;
+                tabs.ὥὨὮὨὢὯὤὭὩὯὨ == owner ? receiver : null;
         }
         var slot = receiver.GetComponentInParent<LoopScrollItemBase>();
         if (slot == null || !slot.isActiveAndEnabled) return null;

@@ -39,7 +39,7 @@ internal sealed partial class UnityInput
     private void BindFishingSpace()
     {
         if (spaceBound) return;
-        var poll = AccessTools.DeclaredMethod(typeof(FishingGameFieldDefaultUI), "ὧὦὮὬὤὪὬὫὭὯὤ", new[] { typeof(float) })
+        var poll = AccessTools.DeclaredMethod(typeof(FishingGameFieldDefaultUI), "ὡὦὥὢὭὩὣὫὯὢὩ", new[] { typeof(float) })
             ?? throw new MissingMethodException("未找到钓鱼空格键读取方法");
         harmony.Patch(poll, transpiler: new HarmonyMethod(typeof(UnityInput), nameof(BindSpace)));
         spaceBound = true;

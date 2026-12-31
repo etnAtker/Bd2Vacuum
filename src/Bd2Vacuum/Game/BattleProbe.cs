@@ -1,8 +1,8 @@
 #if BATTLE_PROBE
 using HarmonyLib;
 using Newtonsoft.Json;
-using Side = ὤὨὡὠὮὣὦὩὮὤὮ;
-using Unit = ὩὥὢὣὯὣὧὫὠὫὭ;
+using Side = ὭὯὩὬὩὥὤὩὨὡὯ;
+using Unit = ὦὦὮὢὬὦὤὫὦὩὤ;
 
 namespace Bd2Vacuum.Game;
 
@@ -40,9 +40,9 @@ internal static class BattleProbe
         try
         {
             Patch(typeof(BattlePlayManager), nameof(BattlePlayManager.ProcessBattleStart), nameof(Begin), null);
-            Patch(typeof(ὢὬὦὫὬὪὢὮὧὠὪ), nameof(ὢὬὦὫὬὪὢὮὧὠὪ.ὫὭὯὫὭὥὠὡὬὭὢ), null, nameof(Calculated));
-            Patch(typeof(ὢὬὦὫὬὪὢὮὧὠὪ), "ὢὦὮὦὭὯὢὮὧὮὡ", nameof(Ready), nameof(ActionDone));
-            Patch(typeof(Unit), nameof(Unit.ὣὪὬὡὥὤὧὮὤὡὫ), nameof(BeforeDamage), nameof(AfterDamage));
+            Patch(typeof(ὠὧὨὡὠὡὢὮὦὧὫ), nameof(ὠὧὨὡὠὡὢὮὦὧὫ.ὣὬὡὥὬὭὤὫὡὨὢ), null, nameof(Calculated));
+            Patch(typeof(ὠὧὨὡὠὡὢὮὦὧὫ), "ὧὢὫὨὡὨὤὦὨὬὧ", nameof(Ready), nameof(ActionDone));
+            Patch(typeof(Unit), nameof(Unit.ὧὮὣὪὭὡὦὢὭὮὫ), nameof(BeforeDamage), nameof(AfterDamage));
             Patch(typeof(BattlePlayManager), nameof(BattlePlayManager.ProcessTurnUpdate), null, nameof(End));
             Patch(typeof(BattleProcessManager), nameof(BattleProcessManager.BattleResult), nameof(End), null);
             var file = Path.Combine(ProbePaths.Directory, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff") + ".jsonl");
@@ -96,85 +96,85 @@ internal static class BattleProbe
         turn = current.GetBattleTurn();
         calculating = current.IsActiveBattleMachine();
         awaitingFirstAction = calculating;
-        var table = current.ὥὥὮὧὪὤὫὫὥὬὪ;
+        var table = current.ὩὥὧὠὫὣὢὡὪὪὯ;
         Write("before", new { group = field ? 0 : table.GroupId, stage = field ? 0 : table.Id, blue = current.IsBlueTurn(),
             engine = calculating ? "V2" : "V1", board = BattleSnapshot.Board(current, false) });
     });
 
     // 技能预扣和回合开始效果在首个行动之前完成。输入与行动结果分行保存。
-    private static void Ready(ὢὬὦὫὬὪὢὮὧὠὪ __instance) => Observe(() =>
+    private static void Ready(ὠὧὨὡὠὡὢὮὦὧὫ __instance) => Observe(() =>
     {
-        if (!awaitingFirstAction || current == null || __instance != current.ὢὬὦὫὬὪὢὮὧὠὪ) return;
+        if (!awaitingFirstAction || current == null || __instance != current.ὠὧὨὡὠὡὢὮὦὧὫ) return;
         awaitingFirstAction = false;
-        var mode = __instance.ὥὩὡὣὡὩὬὣὣὨὪ;
+        var mode = __instance.ὭὤὤὣὫὪὪὥὯὩὤ;
         Write("ready", new
         {
-            width = ὪὮὫὥὢὯὯὧὨὥὩ.ὪὤὯὣὦὫὦὣὨὪὨ(mode), cells = ὪὮὫὥὢὯὯὧὨὥὩ.ὮὮὠὨὪὠὫὪὬὡὢ(mode),
-            maxSp = __instance.ὧὦὫὪὤὩὪὥὠὥὧ(), minDamage = ὫὠὠὯὥὡὦὤὫὮὠ.ὢὪὦὤὥὡὤὩὯὩὥ, chainRate = ὫὠὠὯὥὡὦὤὫὮὠ.ὠὮὥὣὣὢὫὮὧὧὨ,
-            hpLimit = ὫὠὠὯὥὡὦὤὫὮὠ.ὢὣὫὧὥὥὯὯὮὮὨ,
-            maxDefense = ὫὠὠὯὥὡὦὤὫὮὠ.ὩὡὣὦὭὡὮὢὤὠὫ,
-            spReductionMin = ὫὠὠὯὥὡὦὤὫὮὠ.ὯὮὧὡὪὥὯὨὨὡὥ, spReductionMax = ὫὠὠὯὥὡὦὤὫὮὠ.ὯὫὭὣὡὯὢὨὠὢὨ,
-            damageRate = __instance.ὥὬὥὧὫὦὮὦὣὪὠ?.DamageRate,
-            healthRate = __instance.ὥὬὥὧὫὦὮὦὣὪὠ?.HealthRate,
+            width = ὥὡὨὬὯὨὡὯὨὧὦ.ὧὪὫὫὠὦὢὫὣὣὭ(mode), cells = ὥὡὨὬὯὨὡὯὨὧὦ.ὦὠὣὩὢὢὤὡὭὤὥ(mode),
+            maxSp = __instance.ὩὪὠὭὨὧὢὤὯὬὫ(), minDamage = ὭὩὫὨὤὤὣὣὠὠὩ.ὨὯὨὪὣὮὥὫὥὯὧ, chainRate = ὭὩὫὨὤὤὣὣὠὠὩ.ὣὮὥὧὦὬὡὪὭὩὯ,
+            hpLimit = ὭὩὫὨὤὤὣὣὠὠὩ.ὥὩὥὢὢὬὧὢὪὠὬ,
+            maxDefense = ὭὩὫὨὤὤὣὣὠὠὩ.ὫὣὬὤὭὫὣὫὥὥὡ,
+            spReductionMin = ὭὩὫὨὤὤὣὣὠὠὩ.ὧὥὫὧὡὥὣὨὥὯὢ, spReductionMax = ὭὩὫὨὤὤὣὣὠὠὩ.ὬὢὥὬὭὧὨὪὬὭὮ,
+            damageRate = __instance.ὨὦὥὮὣὤὨὢὪὧὯ?.DamageRate,
+            healthRate = __instance.ὨὦὥὮὣὤὨὢὪὧὯ?.HealthRate,
             deathTime = BattleSnapshot.DeathTime(current), deathCells = BattleSnapshot.DeathCells(current), board = BattleSnapshot.Board(current, true, true)
         });
     });
 
-    private static void ActionDone(ὢὬὦὫὬὪὢὮὧὠὪ __instance) => Observe(() =>
+    private static void ActionDone(ὠὧὨὡὠὡὢὮὦὧὫ __instance) => Observe(() =>
     {
-        if (current == null || !calculating || __instance != current.ὢὬὦὫὬὪὢὮὧὠὪ) return;
-        var action = __instance.ὥὬὤὣὫὧὠὡὤὮὭ;
+        if (current == null || !calculating || __instance != current.ὠὧὨὡὠὡὢὮὦὧὫ) return;
+        var action = __instance.ὤὤὨὤὩὣὪὬὭὣὡ;
         Write("action", new
         {
-            index = __instance.ὥὡὨὤὯὣὮὣὥὥὡ.ὨὩὧὫὮὣὢὢὫὩὩ, actor = action.ὠὨὫὩὩὤὭὧὧὣὬ?.ὨὭὮὧὯὢὯὧὭὨὯ,
-            targets = action.ὧὧὡὡὪὠὮὬὬὯὮ?.Select(t => t.ὨὭὮὧὯὢὯὧὭὨὯ).ToArray(),
-            blueSp = __instance.ὭὧὤὢὬὬὯὯὦὠὩ(Side.TT_BLUE).ὧὭὭὠὩὪὢὨὥὤὩ, redSp = __instance.ὭὧὤὢὬὬὯὯὦὠὩ(Side.TT_RED).ὧὭὭὠὩὪὢὨὥὤὩ,
-            eventCount = __instance.ὥὥὢὡὡὢὩὦὧὨὥ.Count,
-            units = __instance.ὫὤὧὮὤὫὨὧὣὡὬ(Side.TT_BLUE).Concat(__instance.ὫὤὧὮὤὫὨὧὣὡὬ(Side.TT_RED))
-                .Where(c => c.ὢὧὥὬὤὦὡὪὨὮὡ != 0).Select(c => new { id = c.ὨὭὮὧὯὢὯὧὭὨὯ, cell = c.ὮὪὭὫὦὥὫὯὯὨὥ,
-                    hp = c.ὭὮὬὯὯὢὪὣὥὠὭ(), chain = c.ὢὯὪὬὦὬὪὧὬὯὧ, buffs = c.ὣὧὧὯὪὠὯὧὦὨὯ.Select(b => b.ὧὬὨὫὨὧὪὤὦὮὮ.Id).ToArray() }).ToArray()
+            index = __instance.ὠὮὭὠὦὤὬὬὮὨὯ.ὯὫὠὥὩὢὭὬὢὭὥ, actor = action.ὦὮὩὢὧὮὤὣὨὦὣ?.ὪὦὮὢὢὯὡὭὤὪὭ,
+            targets = action.ὬὢὤὪὣὪὦὠὨὯὮ?.Select(t => t.ὪὦὮὢὢὯὡὭὤὪὭ).ToArray(),
+            blueSp = __instance.ὭὧὠὮὢὩὡὮὠὫὣ(Side.TT_BLUE).ὥὭὮὦὡὥὩὠὢὬὫ, redSp = __instance.ὭὧὠὮὢὩὡὮὠὫὣ(Side.TT_RED).ὥὭὮὦὡὥὩὠὢὬὫ,
+            eventCount = __instance.ὡὩὡὮὭὢὯὧὣὮὬ.Count,
+            units = __instance.ὬὯὡὫὨὡὠὧὠὮὭ(Side.TT_BLUE).Concat(__instance.ὬὯὡὫὨὡὠὧὠὮὭ(Side.TT_RED))
+                .Where(c => c.ὨὮὠὢὧὣὯὫὨὢὭ != 0).Select(c => new { id = c.ὪὦὮὢὢὯὡὭὤὪὭ, cell = c.ὧὯὣὨὭὢὮὯὡὦὩ,
+                    hp = c.ὭὮὪὦὩὥὯὡὯὫὭ(), chain = c.ὧὤὡὦὬὫὨὣὮὫὧ, buffs = c.ὤὯὡὭὤὠὣὪὮὡὮ.Select(b => b.ὧὡὡὠὬὮὥὡὨὧὮ.Id).ToArray() }).ToArray()
         });
     });
 
-    private static void Calculated(ὢὬὦὫὬὪὢὮὧὠὪ __instance) => Observe(() =>
+    private static void Calculated(ὠὧὨὡὠὡὢὮὦὧὫ __instance) => Observe(() =>
     {
-        if (current == null || !calculating || __instance != current.ὢὬὦὫὬὪὢὮὧὠὪ) return;
+        if (current == null || !calculating || __instance != current.ὠὧὨὡὠὡὢὮὦὧὫ) return;
         calculating = false;
         // 客户端展示时按键取出并删除事件。此处只复制，不调用取出方法。
         Write("calculated", new { board = BattleSnapshot.Board(current, true), events = Events(__instance) });
     });
 
-    private static object Events(ὢὬὦὫὬὪὢὮὧὠὪ world) =>
-        world.ὥὥὢὡὡὢὩὦὧὨὥ.Select(pair => new
+    private static object Events(ὠὧὨὡὠὡὢὮὦὧὫ world) =>
+        world.ὡὩὡὮὭὢὯὧὣὮὬ.Select(pair => new
         {
-            action = pair.Key.ὠὢὧὨὢὨὭὥὫὭὩ, type = pair.Key.ὩὡὬὯὦὠὭὨὪὣὩ.ToString(),
-            actor = pair.Key.ὢὨὠὯὨὡὧὬὤὭὮ, target = pair.Key.ὡὮὤὡὮὫὥὪὮὪὡ, actorCell = pair.Key.ὯὡὬὡὠὪὣὮὭὥὥ,
-            targetCell = pair.Key.ὩὠὡὠὧὥὪὠὯὬὧ, attacker = pair.Key.ὥὭὯὬὢὨὪὨὫὤὯ, buff = pair.Key.ὫὢὤὨὬὤὧὪὦὥὭ,
-            hit = pair.Key.ὥὬὨὥὪὠὡὣὧὩὧ, value = pair.Value.ὭὠὤὥὧὫὦὣὩὬὫ, critical = pair.Value.ὮὡὪὭὯὨὢὥὫὤὪ,
-            heal = pair.Value.ὠὩὯὤὮὬὩὮὦὬὫ, extraHeal = pair.Value.ὡὫὤὬὡὬὫὣὯὫὯ
+            action = pair.Key.ὭὡὯὦὩὫὡὩὤὥὡ, type = pair.Key.ὪὣὪὨὫὥὥὦὥὮὪ.ToString(),
+            actor = pair.Key.ὠὯὤὮὨὬὮὢὦὠὧ, target = pair.Key.ὠὢὪὬὠὦὡὣὯὯὤ, actorCell = pair.Key.ὧὣὧὭὪὩὤὥὪὠὡ,
+            targetCell = pair.Key.ὯὦὢὨὣὣὤὡὧὥὩ, attacker = pair.Key.ὥὫὩὦὢὭὧὢὡὧὭ, buff = pair.Key.ὥὫὡὩὪὦὤὤὨὦὮ,
+            hit = pair.Key.ὣὤὠὠὩὨὦὤὠὣὢ, value = pair.Value.ὡὬὠὮὠὤὬὣὮὢὤ, critical = pair.Value.ὣὣὢὪὧὠὬὠὨὣὥ,
+            heal = pair.Value.ὥὥὠὤὨὨὩὢὭὫὪ, extraHeal = pair.Value.ὧὧὢὠὭὥὪὣὪὥὤ
         }).ToArray();
 
     private static void BeforeDamage(Unit __instance, out long __state)
     {
         long hp = 0;
-        if (current != null) Observe(() => hp = __instance.ὭὮὬὯὯὢὪὣὥὠὭ());
+        if (current != null) Observe(() => hp = __instance.ὭὮὪὦὩὥὯὡὯὫὭ());
         __state = hp;
     }
 
-    private static void AfterDamage(Unit __instance, ὣὫὬὥὥὢὡὩὫὨὮ __0, long __state) => Observe(() =>
+    private static void AfterDamage(Unit __instance, ὣὧὢὮὡὨὦὮὬὥὥ __0, long __state) => Observe(() =>
     {
         if (current == null) return;
         Write("damage", new { phase = calculating ? "logic" : "display",
-            action = calculating ? current.ὢὬὦὫὬὪὢὮὧὠὪ.ὥὡὨὤὯὣὮὣὥὥὡ.ὨὩὧὫὮὣὢὢὫὩὩ : current.GetActionIndex(),
-            actor = __0.ὨὫὭὭὥὪὫὯὬὧὠ?.ὨὭὮὧὯὢὯὧὭὨὯ, target = __instance.ὨὭὮὧὯὢὯὧὭὨὯ, value = __0.ὥὠὮὫὤὫὧὪὮὥὫ,
-            critical = __0.ὤὩὬὨὧὮὠὪὢὬὧ, before = __state, after = __instance.ὭὮὬὯὯὢὪὣὥὠὭ() });
+            action = calculating ? current.ὠὧὨὡὠὡὢὮὦὧὫ.ὠὮὭὠὦὤὬὬὮὨὯ.ὯὫὠὥὩὢὭὬὢὭὥ : current.GetActionIndex(),
+            actor = __0.ὪὠὯὯὣὧὡὭὢὫὢ?.ὪὦὮὢὢὯὡὭὤὪὭ, target = __instance.ὪὦὮὢὢὯὡὭὤὪὭ, value = __0.ὭὡὨὨὠὤὯὪὮὦὯ,
+            critical = __0.ὠὥὦὫὭὯὢὤὨὯὨ, before = __state, after = __instance.ὭὮὪὦὩὥὯὡὯὫὭ() });
     });
 
     private static void End() => Observe(() =>
     {
         if (current == null) return;
         Write("displayed", new { board = BattleSnapshot.Board(current, false),
-            remaining = current.IsActiveBattleMachine() ? Events(current.ὢὬὦὫὬὪὢὮὧὠὪ) : null });
+            remaining = current.IsActiveBattleMachine() ? Events(current.ὠὧὨὡὠὡὢὮὦὧὫ) : null });
         current = null;
     });
 }

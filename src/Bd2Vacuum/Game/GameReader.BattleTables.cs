@@ -5,8 +5,8 @@ using Google.Protobuf;
 using Newtonsoft.Json;
 using Proto.Design.common;
 using Proto.Net;
-using Database = ὩὠὪὧὦὤὣὯὩὨὠ;
-using DbFiles = ὪὯὥὤὭὧὭὢὦὭὥ;
+using Database = ὤὪὬὫὤὤὤὧὢὣὭ;
+using DbFiles = ὨὬὬὤὧὫὩὤὯὦὢ;
 using Deck = Proto.Design.pack1.BattleDeckTable;
 
 namespace Bd2Vacuum.Game;
@@ -41,20 +41,20 @@ internal sealed partial class GameReader
     {
         var raw = Singleton<RawDataManager>.m_Instance ?? throw new InvalidOperationException("游戏数据尚未加载");
         var network = Singleton<BDNetwork.NetworkManager>.m_Instance;
-        if (network == null || network.GetGameDataMode(true) != BDNetwork.NetworkManager.ὣὠὮὢὢὠὦὥὫὬὮ.ServerGameData)
+        if (network == null || network.GetGameDataMode(true) != BDNetwork.NetworkManager.ὡὩὦὦὨὠὬὤὮὥὧ.ServerGameData)
             throw new InvalidOperationException("本地章节数据尚未就绪");
         var directory = network.GetPachedGameDataPath();
         if (!Directory.Exists(directory)) throw new DirectoryNotFoundException("未找到本地章节数据目录");
-        string current = raw.GetDBName(Database.DB_PACK).ὪὫὡὭὣὡὭὭὧὠὦ;
+        string current = raw.GetDBName(Database.DB_PACK).ὭὩὭὨὧὪὧὨὮὫὥ;
         raw.GetSQLite(current, out var original);
-        if (original?.ὫὯὭὬὮὡὠὯὩὩὮ != ConnectionState.Open) throw new InvalidOperationException("请等待章节地图加载完成");
+        if (original?.ὡὨὩὧὣὠὥὠὯὫὭ != ConnectionState.Open) throw new InvalidOperationException("请等待章节地图加载完成");
         void CheckScene()
         {
             var app = Singleton<AppManager>.m_Instance;
             if (app == null || app.IsActiveUILoading() || raw != Singleton<RawDataManager>.m_Instance ||
-                raw.GetDBName(Database.DB_PACK).ὪὫὡὭὣὡὭὭὧὠὦ != current ||
+                raw.GetDBName(Database.DB_PACK).ὭὩὭὨὧὪὧὨὮὫὥ != current ||
                 !raw.GetSQLite(current, out var active) || !ReferenceEquals(active, original) ||
-                active.ὫὯὭὬὮὡὠὯὩὩὮ != ConnectionState.Open)
+                active.ὡὨὩὧὣὠὥὠὯὫὭ != ConnectionState.Open)
                 throw new InvalidOperationException("场景或章节正在变化，已停止导表");
         }
         CheckScene();
@@ -93,10 +93,10 @@ internal sealed partial class GameReader
     private static string ReadPack(RawDataManager raw, string directory, string current, int id, List<object> decks)
     {
         var option = raw.GetDBName(Database.DB_PACK, id);
-        var name = option.ὪὫὡὭὣὡὭὭὧὠὦ;
-        if (!File.Exists(Path.Combine(directory, DbFiles.ὤὧὧὤὤὪὤὪὥὣὬ(name)))) return "missing";
+        var name = option.ὭὩὭὨὧὪὧὨὮὫὥ;
+        if (!File.Exists(Path.Combine(directory, DbFiles.ὢὪὠὪὬὦὨὯὨὤὮ(name)))) return "missing";
         raw.GetSQLite(name, out var existing);
-        var state = existing?.ὫὯὭὬὮὡὠὯὩὩὮ ?? ConnectionState.Closed;
+        var state = existing?.ὡὨὩὧὣὠὥὠὯὫὭ ?? ConnectionState.Closed;
         if (state is not (ConnectionState.Open or ConnectionState.Closed))
             throw new InvalidOperationException("已有章节连接未就绪");
         if (state != ConnectionState.Open && name == current) throw new InvalidOperationException("当前章节未连接");
@@ -104,7 +104,7 @@ internal sealed partial class GameReader
         {
             if (state == ConnectionState.Closed)
             {
-                // 1218 的 DB_PACK 在 ServerGameData 模式下同步连接本地文件。
+                // DB_PACK 在 ServerGameData 模式下同步连接本地文件。
                 bool loaded = false;
                 raw.DBLoad(option, () => loaded = true);
                 if (!loaded) throw new InvalidOperationException("章节库未同步加载");

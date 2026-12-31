@@ -3,8 +3,8 @@ using gamfs;
 using Proto.Design.common;
 using Proto.Design.pack1;
 using Proto.Net;
-using BoxType = FieldRewardObjectController.ὬὮὢὮὢὫὧὯὪὤὢ;
-using FieldData = ὪὥὯὫὧὤὫὨὯὫὮ;
+using BoxType = FieldRewardObjectController.ὠὢὦὬὬὭὬὤὯὩὯ;
+using FieldData = ὮὥὩὪὨὮὠὦὠὥὯ;
 
 namespace Bd2Vacuum.Game;
 
@@ -23,7 +23,7 @@ internal sealed partial class GameReader
         public double Speed;
         public bool MissingGates;
         public readonly List<FieldGateTable> Gates = new();
-        public readonly Dictionary<(ὧὩὮὩὩὬὢὬὫὣὢ Type, int Id), MapPoint> Positions = new();
+        public readonly Dictionary<(ὪὢὭὧὭὨὯὪὬὩὧ Type, int Id), MapPoint> Positions = new();
     }
 
     private int mapObjectsPackId;
@@ -36,23 +36,23 @@ internal sealed partial class GameReader
         if (ids == null || ids.Count == 0) return null;
         var groups = raw.GetFieldRewardObjectGroupSummaryDicByPackId(packId);
         if (groups == null) return null;
-        var byId = raw.CheckExistDataTableInDB(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, "FieldMonsterTable")
-            ? raw.GetTableList<FieldMonsterTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, "FieldMonsterTable", packId)?.ToDictionary(monster => monster.Id)
+        var byId = raw.CheckExistDataTableInDB(ὤὪὬὫὤὤὤὧὢὣὭ.DB_PACK, "FieldMonsterTable")
+            ? raw.GetTableList<FieldMonsterTable>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_PACK, "FieldMonsterTable", packId)?.ToDictionary(monster => monster.Id)
             : null;
-        var hasScenes = raw.CheckExistDataTableInDB(ὩὠὪὧὦὤὣὯὩὨὠ.DB_FILED_OBJECT_SCENE, "FieldObjectSceneData", packId);
-        var gates = raw.CheckExistDataTableInDB(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, "FieldGateTable")
-            ? raw.GetTableList<FieldGateTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, "FieldGateTable", packId)?.ToDictionary(g => g.Id)
+        var hasScenes = raw.CheckExistDataTableInDB(ὤὪὬὫὤὤὤὧὢὣὭ.DB_FILED_OBJECT_SCENE, "FieldObjectSceneData", packId);
+        var gates = raw.CheckExistDataTableInDB(ὤὪὬὫὤὤὤὧὢὣὭ.DB_PACK, "FieldGateTable")
+            ? raw.GetTableList<FieldGateTable>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_PACK, "FieldGateTable", packId)?.ToDictionary(g => g.Id)
             : null;
-        var waypoints = ὩὫὫὫὭὯὭὯὫὡὦ.ὧὫὫὧὧὨὯὥὬὬὬ()
-            ? raw.GetTableList<FieldWaypointTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, "FieldWaypointTable", packId)?.ToLookup(w => w.MapId)
+        var waypoints = ὪὥὢὡὬὥὮὣὯὢὦ.ὧὡὮὡὣὯὠὤὥὭὫ()
+            ? raw.GetTableList<FieldWaypointTable>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_PACK, "FieldWaypointTable", packId)?.ToLookup(w => w.MapId)
             : null;
         var result = new List<MapObjects>();
         foreach (var id in ids)
         {
-            var map = raw.GetValueObject<MapTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_COMMON, "MapTable", id);
+            var map = raw.GetValueObject<MapTable>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_COMMON, "MapTable", id);
             if (map == null || map.PackId != packId) return null;
-            var objects = new MapObjects { Id = id, IsHuntingGround = ὭὣὩὮὦὡὬὩὥὮὠ.ὢὬὮὬὠὣὮὢὥὡὦ(id),
-                Name = map.MapNameTextId > 0 ? ὢὦὢὥὣὭὤὩὯὬὨ.ὣὪὡὢὥὭὨὥὪὭὩ(map.MapNameTextId) : "" };
+            var objects = new MapObjects { Id = id, IsHuntingGround = ὥὬὣὤὭὪὭὧὢὧὬ.ὮὠὡὢὧὧὬὭὫὥὠ(id),
+                Name = map.MapNameTextId > 0 ? ὧὩὯὫὢὡὡὤὭὢὦ.ὤὩὬὫὠὥὪὮὯὡὦ(map.MapNameTextId) : "" };
             result.Add(objects);
             objects.Speed = map.MaxSpeed;
             if (!objects.IsHuntingGround)
@@ -64,21 +64,21 @@ internal sealed partial class GameReader
                     else objects.MissingGates = true;
                 }
                 if (hasScenes && !string.IsNullOrEmpty(map.MapScenePath))
-                    foreach (var item in ὠὯὦὠὬὠὪὣὢὧὨ.ὩὫὩὯὯὮὫὫὨὦὤ(packId, map.MapScenePath))
-                        if (item.ὬὣὠὪὫὤὯὦὧὭὧ is ὧὩὮὩὩὬὢὬὫὣὢ.Gate or ὧὩὮὩὩὬὢὬὫὣὢ.WayPoint)
-                            objects.Positions[(item.ὬὣὠὪὫὤὯὦὧὭὧ, item.ὫὪὧὥὨὣὩὯὯὮὠ)] = PointOnMap(item.ὨὠὯὥὠὡὤὨὩὥὦ);
+                    foreach (var item in ὢὪὭὬὤὩὫὤὯὡὪ.ὤὨὠὢὦὬὫὢὬὦὪ(packId, map.MapScenePath))
+                        if (item.ὮὬὧὧὯὪὮὮὥὪὨ is ὪὢὭὧὭὨὯὪὬὩὧ.Gate or ὪὢὭὧὭὨὯὪὬὩὧ.WayPoint)
+                            objects.Positions[(item.ὮὬὧὧὯὪὮὮὥὪὨ, item.ὨὡὦὯὭὩὩὤὯὡὡ)] = PointOnMap(item.ὭὤὤὮὪὢὣὩὡὢὭ);
             }
             if (waypoints != null && !objects.IsHuntingGround)
                 foreach (var waypoint in waypoints[id]) objects.Waypoints.Add(waypoint.Id);
             if (groups.TryGetValue(id, out var boxes))
                 foreach (var box in boxes)
                 {
-                    var type = (BoxType)box.ὫὯὩὯὭὡὦὡὣὪὪ;
+                    var type = (BoxType)box.ὪὤὡὢὤὦὧὮὯὫὬ;
                     if (type is BoxType.NormalBox or BoxType.HiddenBox)
-                        objects.Groups.Add((box.ὫὫὦὤὭὪὢὧὤὫὥ, type, box.ὬὥὬὮὦὤὪὠὠὧὭ));
+                        objects.Groups.Add((box.ὯὪὭὪὤὫὯὯὯὪὤ, type, box.ὤὨὡὨὭὡὥὣὪὡὦ));
                 }
             if (!hasScenes) { objects.MissingMonster = true; continue; }
-            foreach (var monsterId in raw.GetFieldObjectSceneTableIdsBySceneName(packId, map.MapScenePath, ὧὩὮὩὩὬὢὬὫὣὢ.Monster))
+            foreach (var monsterId in raw.GetFieldObjectSceneTableIdsBySceneName(packId, map.MapScenePath, ὪὢὭὧὭὨὯὪὬὩὧ.Monster))
             {
                 if (byId == null || !byId.TryGetValue(monsterId, out var monster))
                 {
@@ -101,11 +101,11 @@ internal sealed partial class GameReader
         var available = 0;
         foreach (var id in ids)
         {
-            var monster = FieldData.ὠὡὭὣὠὯὩὯὮὪὧ(id);
+            var monster = FieldData.ὤὨὩὫὬὮὧὯὫὦὢ(id);
             // 尚未生成的记录不能证明已经收完。切图时可能只保留下一次刷新时间。
             if (monster == null)
             {
-                if (FieldData.ὡὨὦὥὥὠὮὤὯὠὣ(id) > now) continue;
+                if (FieldData.ὡὥὫὮὡὧὠὤὦὣὬ(id) > now) continue;
                 return -1;
             }
             if (monster.ActiveFlag && monster.RespawnTime <= now) available++;
@@ -122,13 +122,13 @@ internal sealed partial class GameReader
                 ?? throw new MissingFieldException(typeof(FieldData).FullName, name);
             fields.Add(key, field);
         }
-        return ((Queue<ὭὫὪὯὨὥὮὡὯὠὣ>)field.GetValue(null)!).Count != 0;
+        return ((Queue<ὤὪὩὧὡὨὬὧὢὠὧ>)field.GetValue(null)!).Count != 0;
     }
 
     // 当前决策确需出发或检查路段时才测量 NavMesh 路径。
     private void LoadRoutes(MapResourceState state)
     {
-        var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+        var field = GameFieldManager.ὮὢὬὢὡὠὯὠὬὥὧ;
         if (field == null || mapObjectsPackId != state.PackId || state.Maps.Length != mapObjects.Length) return;
         for (int i = 0; i < state.Maps.Length; i++)
         {
@@ -139,10 +139,10 @@ internal sealed partial class GameReader
 
     private void ReadMapObjects(MapResourceState state, long now)
     {
-        var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+        var field = GameFieldManager.ὮὢὬὢὡὠὯὠὬὥὧ;
         var raw = Singleton<RawDataManager>.m_Instance;
-        if (field == null || !field.ὭὮὣὬὢὥὠὬὩὦὨ || field.ὮὮὧὧὩὤὯὥὢὦὤ?.PackId != state.PackId ||
-            field.ὥὦὪὨὯὫὨὨὦὪὥ == null || field.ὪὠὢὯὮὪὪὬὫὧὣ == null ||
+        if (field == null || !field.ὣὩὩὥὡὣὩὫὭὨὣ || field.ὧὠὡὣὤὯὤὯὧὨὭ?.PackId != state.PackId ||
+            field.ὡὪὬὥὣὡὠὤὤὩὫ == null || field.ὨὢὧὢὠὣὢὧὨὫὢ == null ||
             raw == null || !raw.m_bInitialized) return;
         if (mapObjectsPackId != state.PackId)
         {
@@ -165,8 +165,8 @@ internal sealed partial class GameReader
             foreach (var group in map.Groups)
             {
                 // 游戏的已取集合访问器会为缺失的组创建集合，先查存在性以保持观测只读。
-                var taken = FieldData.ὭὮὯὥὪὡὯὠὠὡὪ(state.PackId, group.Id)
-                    ? FieldData.ὥὮὬὮὧὠὡὧὦὩὬ(group.Id).Count : 0;
+                var taken = FieldData.ὭὭὦὩὠὮὣὫὤὫὯ(state.PackId, group.Id)
+                    ? FieldData.ὣὮὤὫὦὩὣὧὣὠὦ(group.Id).Count : 0;
                 if (taken > group.Total) return;
                 if (group.Type == BoxType.NormalBox) row.Normal += group.Total - taken;
                 else row.Hidden += group.Total - taken;
@@ -175,25 +175,25 @@ internal sealed partial class GameReader
         }
 
         // 施放时按当前场景可用目标复核，不能把其他地图的估算值当成可点击依据。
-        foreach (var box in field.ὥὦὪὨὯὫὨὨὦὪὥ)
-            if (box != null && box.gameObject.activeSelf && box.ὬὫὮὧὢὪὤὥὬὨὨ != null &&
-                (BoxType)box.ὬὫὮὧὢὪὤὥὬὨὨ.ὧὦὠὮὥὫὢὭὫὭὫ is BoxType.NormalBox or BoxType.HiddenBox) state.ActiveBoxes++;
-        foreach (var monster in field.ὪὠὢὯὮὪὪὬὫὧὣ)
+        foreach (var box in field.ὡὪὬὥὣὡὠὤὤὩὫ)
+            if (box != null && box.gameObject.activeSelf && box.ὣὨὨὦὦὠὥὭὯὭὥ != null &&
+                (BoxType)box.ὣὨὨὦὦὠὥὭὯὭὥ.ὡὫὡὣὮὠὣὠὪὩὡ is BoxType.NormalBox or BoxType.HiddenBox) state.ActiveBoxes++;
+        foreach (var monster in field.ὨὢὧὢὠὣὢὧὨὫὢ)
         {
             if (monster == null || !monster.gameObject.activeSelf) continue;
-            var id = monster.ὮὭὥὯὭὢὦὪὪὧὯ;
-            if (monster.ὭὩὧὨὩὫὪὫὡὭὡ?.ὧὦὠὮὥὫὢὭὫὭὫ == (int)Define_MonsterType.MonsterFieldReward)
+            var id = monster.ὨὢὮὩὦὥὤὫὦὪὡ;
+            if (monster.ὪὫὮὡὥὫὣὤὭὢὬ?.ὡὫὡὣὮὠὣὠὪὩὡ == (int)Define_MonsterType.MonsterFieldReward)
             {
-                if (!monster.ὠὠὮὨὯὦὭὡὦὡὤ && FieldData.ὠὡὭὣὠὯὩὯὮὪὧ(id)?.RespawnTime < now) state.ActiveSummon++;
+                if (!monster.ὫὨὧὦὢὮὪὣὠὨὯ && FieldData.ὤὨὩὫὬὮὧὯὫὦὢ(id)?.RespawnTime < now) state.ActiveSummon++;
             }
-            else if (monster.ὭὩὧὨὩὫὪὫὡὭὡ is { } data && data.ὩὬὮὫὢὫὦὪὥὧὫ > 0 &&
-                (Define_MonsterType)data.ὧὦὠὮὥὫὢὭὫὭὫ is not (Define_MonsterType.MonsterFieldRush or Define_MonsterType.MonsterFieldChase) &&
+            else if (monster.ὪὫὮὡὥὫὣὤὭὢὬ is { } data && data.ὥὡὠὣὨὡὮὨὬὧὮ > 0 &&
+                (Define_MonsterType)data.ὡὫὡὣὮὠὣὠὪὩὡ is not (Define_MonsterType.MonsterFieldRush or Define_MonsterType.MonsterFieldChase) &&
                 monster.gameObject.activeInHierarchy &&
-                !monster.ὩὬὫὩὣὩὯὢὡὩὭ && !monster.IsBattlePlay() && monster.IsCanOverwhelm() &&
-                (bool)Field(monster, "ὨὥὮὩὫὦὩὧὢὧὨ")! && (bool)Field(monster, "ὮὫὣὦὤὯὪὫὯὥὫ")!) state.ActiveOverwhelm++;
+                !monster.ὪὢὢὤὫὨὣὫὣὠὫ && !monster.IsBattlePlay() && monster.IsCanOverwhelm() &&
+                (bool)Field(monster, "ὮὯὡὩὦὠὪὮὢὮὮ")! && (bool)Field(monster, "ὥὪὨὨὮὠὫὡὦὠὨ")!) state.ActiveOverwhelm++;
         }
         // 制伏先让场景怪物消失，随后才异步结算，待提交和等待结果的队列都要清空。
-        state.Busy |= OverwhelmPending("ὬὯὮὮὡὣὢὧὧὬὬ") || OverwhelmPending("ὩὢὫὩὨὦὥὮὭὫὠ");
+        state.Busy |= OverwhelmPending("ὥὤὢὢὡὧὦὫὦὫὣ") || OverwhelmPending("ὤὠὮὬὬὢὣὭὮὪὡ");
         state.Maps = rows;
     }
 }

@@ -26,7 +26,7 @@ internal sealed partial class UnityInput
         if (command.Target is "tactics.auto" or "tactics.skill" or "tactics.burst") RememberAutoSettings();
         if (command.Target!.StartsWith("tactics.slot:", StringComparison.Ordinal) && !sequenceBound)
         {
-            var method = AccessTools.DeclaredMethod(typeof(BattleUISequenceChange), "ὡὢὤὨὩὣὨὬὬὢὠ")
+            var method = AccessTools.DeclaredMethod(typeof(BattleUISequenceChange), "ὯὫὨὡὥὨὡὪὦὢὫ")
                 ?? throw new MissingMethodException("未找到出手顺序指针读取点");
             harmony.Patch(method, transpiler: new HarmonyMethod(typeof(UnityInput), nameof(BindOrder)));
             sequenceBound = true;

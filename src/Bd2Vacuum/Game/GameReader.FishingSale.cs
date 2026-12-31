@@ -1,5 +1,5 @@
 using UnityEngine;
-using ShopTab = ὥὨὤὬὠὨὤὦὯὧὥ.ὫὠὬὦὣὥὯὦὩὡὪ;
+using ShopTab = ὦὦὦὣὣὫὦὩὫὫὫ.ὩὠὥὬὥὤὫὬὩὧὦ;
 
 namespace Bd2Vacuum.Game;
 
@@ -7,7 +7,7 @@ internal sealed partial class GameReader
 {
     private FishingSaleState ReadFishingSale()
     {
-        var fish = ὣὪὯὪὦὧὣὥὩὭὢ.ὭὬὠὥὣὥὭὬὢὫὯ();
+        var fish = ὫὮὣὦὮὯὩὬὫὫὡ.ὦὡὢὠὯὤὦὫὦὡὩ();
         var shop = Visible<AvatarFishingShopUI>();
         var sale = new FishingSaleState
         {
@@ -17,12 +17,12 @@ internal sealed partial class GameReader
             ConfirmOpen = Visible<AvatarFishingSellConfirmPopupUI>() != null
         };
         if (shop == null || sale.InventoryOpen) return sale;
-        sale.SellTab = shop.ὢὨὭὣὦὡὨὧὥὥὣ == ShopTab.Sell && !shop.ὣὩὢὦὩὥὥὪὪὥὯ;
-        sale.Batch = shop.ὩὨὫὯὦὫὯὬὠὨὯ;
+        sale.SellTab = shop.ὡὤὬὪὮὢὬὣὪὠὡ == ShopTab.Sell && !shop.ὨὩὠὥὯὣὦὠὬὤὩ;
+        sale.Batch = shop.ὨὧὪὪὮὩὤὢὪὯὭ;
         if (!sale.SellTab || !sale.Batch) return sale;
         // 由游戏的“一键出售 → 全选”决定可售范围，只读全选状态和实际勾选数。
-        sale.AllSelected = shop.ὯὫὯὬὤὦὠὣὦὦὧ;
-        sale.Selected = shop.ὫὬὩὩὢὠὬὤὬὤὣ.Count(shop.HasSellItem);
+        sale.AllSelected = shop.ὭὣὩὩὥὣὫὡὯὩὠ;
+        sale.Selected = shop.ὤὡὭὡὫὢὠὯὥὮὬ.Count(shop.HasSellItem);
         return sale;
     }
 
@@ -57,7 +57,7 @@ internal sealed partial class GameReader
         if (id == "fishing.sale.open")
             return !sale.ShopOpen && !sale.ConfirmOpen && Visible<FishingGameFieldDefaultUI>() is { } ui && !ui.IsOnMainChatInput();
         if (!sale.SellTab) return false;
-        var count = ὣὪὯὪὦὧὣὥὩὭὢ.ὭὬὠὥὣὥὭὬὢὫὯ().Count;
+        var count = ὫὮὣὦὮὯὩὬὫὫὡ.ὦὡὢὠὯὤὦὫὦὡὩ().Count;
         if (id == "fishing.sale.confirm")
             return sale.ConfirmOpen && sale.ReadyToSell(count) && (command == null || command.SellCount == sale.Selected) &&
                 Visible<AvatarFishingSellConfirmPopupUI>()?.CanCloseUI() == true;

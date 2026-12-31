@@ -21,25 +21,25 @@ internal sealed partial class UnityInput
         }
         harmony.Patch(AccessTools.DeclaredMethod(typeof(BattleGridTouchManager), "Update"),
             transpiler: new HarmonyMethod(typeof(UnityInput), nameof(BindGrid)));
-        Bind(typeof(BattleGridTouchManager), "ὩὠὨὨὫὠὨὤὢὡὨ");
-        Bind(typeof(BattlePlayManager), "ὫὯὫὣὯὦὨὢὤὧὭ");
+        Bind(typeof(BattleGridTouchManager), "ὠὯὡὤὭὯὡὠὦὩὠ");
+        Bind(typeof(BattlePlayManager), "ὢὥὯὦὯὩὮὭὢὢὪ");
         Bind(typeof(BattleUIComponent_CharInfoList), "Update");
-        Bind(typeof(FieldSelector), "ὤὯὫὢὪὢὤὩὠὯὣ", "ὠὥὢὪὭὯὨὤὬὯὦ", "ὠὬὤὫὭὧὫὣὩὠὮ");
-        Bind(typeof(WorldMapUI), "ὨὧὡὤὡὣὣὡὪὥὠ");
+        Bind(typeof(FieldSelector), "ὮὯὧὬὯὪὣὧὧὮὦ", "ὦὩὨὫὫὪὪὫὨὯὪ", "ὠὥὨὫὣὢὡὤὡὮὧ");
+        Bind(typeof(WorldMapUI), "ὢὠὪὦὭὫὩὫὥὣὨ");
         Bind(typeof(PinchableScrollRect), "Update");
-        Bind(typeof(FishingCameraController), "Update", "ὪὮὬὡὡὡὩὮὢὣὤ");
-        Bind(typeof(gamfs.Fishing.Aquarium.AquariumFieldVirtualCameraController), "ὦὬὧὧὢὨὮὩὦὤὢ");
-        Bind(typeof(AvatarLifeEstateEditUI), "ὦὢὡὧὠὥὭὮὫὩὬ", "ὮὨὨὨὤὭὩὪὯὮὤ");
-        Bind(typeof(AvatarLifeHousingEditUI), "ὦὢὡὧὠὥὭὮὫὩὬ", "ὩὩὪὪὢὡὠὥὡὣὬ", "ὮὨὨὨὤὭὩὪὯὮὤ");
+        Bind(typeof(FishingCameraController), "Update", "ὣὢὭὫὯὭὤὥὠὯὮ");
+        Bind(typeof(gamfs.Fishing.Aquarium.AquariumFieldVirtualCameraController), "ὡὫὠὥὤὨὥὥὯὫὮ");
+        Bind(typeof(AvatarLifeEstateEditUI), "ὩὯὤὠὥὮὯὯὪὫὤ", "ὨὢὭὬὠὭὭὪὨὮὦ");
+        Bind(typeof(AvatarLifeHousingEditUI), "ὩὯὤὠὥὮὯὯὪὫὤ", "ὤὣὥὯὩὤὩὢὧὭὦ", "ὨὢὭὬὠὭὭὪὨὮὦ");
         Bind(typeof(AvatarZoomMode), "Update");
-        Bind(typeof(CafeteriaManager), "ὥὫὦὦὣὦὩὠὬὠὠ", "ὡὦὣὨὬὮὡὪὤὨὮ");
-        Bind(typeof(MyRoomRenderCamera), "ὬὠὥὡὬὦὥὬὫὣὡ");
-        Bind(typeof(IBDragManager), "Update", "ὩὫὣὫὧὠὦὯὬὡὫ", "ὯὮὩὬὨὣὧὡὧὢὧ", "ὥὯὡὫὨὬὨὦὪὢὦ");
-        Bind(typeof(IBDeckAreaInputHandler), "ὪὢὠὤὯὮὩὦὮὠὩ");
-        Bind(typeof(IBStorageAreaInputHandler), "ὪὢὠὤὯὮὩὦὮὠὩ");
-        Bind(typeof(MiniGameDefenseManager), "ὥὫὦὦὣὦὩὠὬὠὠ");
-        Bind(typeof(DropZoneTouchRouter), "ὣὤὠὦὯὩὯὡὨὪὣ");
-        Bind(typeof(OverheadManageUI), "ὡὤὫὠὧὯὮὫὭὡὧ");
+        Bind(typeof(CafeteriaManager), "ὠὨὧὡὢὯὢὬὤὠὦ", "ὮὢὫὯὠὦὮὡὩὠὨ");
+        Bind(typeof(MyRoomRenderCamera), "ὩὫὮὢὡὤὫὮὦὦὯ");
+        Bind(typeof(IBDragManager), "Update", "ὩὢὡὦὫὠὧὩὫὫὡ", "ὠὯὧὦὥὭὩὭὧὩὣ", "ὣὡὦὬὯὪὮὫὥὧὤ");
+        Bind(typeof(IBDeckAreaInputHandler), "ὨὠὡὧὩὣὫὢὫὢὨ");
+        Bind(typeof(IBStorageAreaInputHandler), "ὨὠὡὧὩὣὫὢὫὢὨ");
+        Bind(typeof(MiniGameDefenseManager), "ὠὨὧὡὢὯὢὬὤὠὦ");
+        Bind(typeof(DropZoneTouchRouter), "ὭὤὫὢὣὩὡὦὡὡὠ");
+        Bind(typeof(OverheadManageUI), "ὬὭὪὯὯὭὡὪὯὪὢ");
     }
 
     private static IEnumerable<CodeInstruction> BindPhysical(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)

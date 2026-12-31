@@ -162,7 +162,7 @@
 
 ## 谈心答案提示
 
-[CounselingHint](../src/Bd2Vacuum/Game/CounselingHint.cs) 在 `VisualNovelSelectChoiceItem.StateUI` 刷新后读取当前启用的选项。谈心会打乱选项顺序，判定时用选项保留的[原始索引](probe-symbols.md#谈心答案提示)与 `FriendshipDefaultTable.CorrectSelectDialogIndex` 比较。插件只显示游戏在正常谈心中隐藏的 `_friendshipCounselingCorrect`，回放时由游戏显示。关闭提示或卸载业务模块时收起插件显示的标记。
+[CounselingHint](../src/Bd2Vacuum/Game/CounselingHint.cs) 在 `VisualNovelSelectChoiceItem.StateUI` 刷新后读取当前启用的选项，仅处理剧情类型为 `VisualNovelTimelineOfFriendshipCounseling` 的选项。谈心会打乱选项顺序，判定时用选项保留的[原始索引](probe-symbols.md#谈心答案提示)与 `FriendshipDefaultTable.CorrectSelectDialogIndex` 比较。插件只显示游戏在正常谈心中隐藏的 `_friendshipCounselingCorrect`，回放时由游戏显示。关闭提示或卸载业务模块时收起插件显示的标记。
 
 玩家点击后，游戏将显示位置映射回原始索引并提交选择。插件不修改选项顺序、回放状态或点击回调。
 

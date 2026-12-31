@@ -133,7 +133,7 @@ Move-Item -LiteralPath "$dir/next.txt" -Destination "$dir/request.txt"
 | `resume` | 在对应关卡的我方准备回合继续执行完整方案。按当前回合取动作，方案必须覆盖当前回合并匹配存活阵容。会产生从当前回合开始的独立采样，无法单独用作首回合输入 |
 | `perf` | 读取并重置开发采样包的帧统计。首次从加载后开始，连续查询排除查询所在帧。可在任务运行中使用，不触发额外的战场读取 |
 | `export-tables` | 在已加载的章节地图、任务和采样空闲时[导出战斗表](#扫描战斗表)。主线程一次性读取，可能短暂卡顿，不提交回合 |
-| `export-immunity` | 公共表已加载、任务和采样空闲时，按服装号导出固有免疫组与游戏程序集 MVID，覆盖采样目录的 `immunity-1218.json`。可在战斗准备界面使用，不提交回合 |
+| `export-immunity` | 公共表已加载、任务和采样空闲时，按服装号导出固有免疫组与游戏程序集 MVID，覆盖采样目录的 `immunity-1231.json`。可在战斗准备界面使用，不提交回合 |
 | `export-all-tables` | 空闲地图上按帧读取本机章节库和公共表。保持地图不变，等待 `response.json` 返回结果，详见[扫描战斗表](#扫描战斗表) |
 | `snapshot-field` | 在野外或教材准备界面读取求解输入，教材快照另含 `group`、`stage`，覆盖采样目录的 `field.json`，不布阵、不提交回合 |
 | `solve-field` | 在野外或教材准备界面启动看板求解。等待 `running` 为假，查看 `solver.Turns`、`solver.Critical` 和 `solver.Notices`，不提交回合 |
@@ -165,9 +165,9 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --battle-trace $sample.
 
 ### 扫描战斗表
 
-按[战斗采样](#战斗采样)加载开发采样包。在已加载的章节地图发送 `status`，确认没有加载、任务和采样，再发送 `export-all-tables`。保持地图和输入空闲，收到同名 `response.json` 后核对 `error`。采集期间不要再写入请求。批量文件为 `tables-1218-all.json`（格式 2），单章命令 `export-tables` 写入 `tables-1218.json`（格式 1）。同名文件在写完后替换。
+按[战斗采样](#战斗采样)加载开发采样包。在已加载的章节地图发送 `status`，确认没有加载、任务和采样，再发送 `export-all-tables`。保持地图和输入空闲，收到同名 `response.json` 后核对 `error`。采集期间不要再写入请求。批量文件为 `tables-1231-all.json`（格式 2），单章命令 `export-tables` 写入 `tables-1231.json`（格式 1）。同名文件在写完后替换。
 
-[导出器](../src/Bd2Vacuum/Game/GameReader.BattleTables.cs)从公共库读取角色、队伍、成长、等级、服装、技能、效果、条件、场地和爆发表。角色章节还读取 `QuestTable{章节号}`，用于[还原默认队伍](#角色章节与批量评测)。批量采集按 `PackTable` 的正数 ID 检查本地文件，每帧最多读取一章。客户端 1218 在 `ServerGameData` 模式下可按库名同步打开本地文件。采集复用打开的连接，临时打开的连接在本帧内释放，保留原有的已关闭对象。当前章节或连接变化时停止。编队保留角色、等级、位置、配置顺序、主备服装、生命与伤害倍率、系统效果起始回合 `DeathTimeStartTurnPvE`。技能表的 `SkillUseRate` 用于核对概率预约。
+[导出器](../src/Bd2Vacuum/Game/GameReader.BattleTables.cs)从公共库读取角色、队伍、成长、等级、服装、技能、效果、条件、场地和爆发表。角色章节还读取 `QuestTable{章节号}`，用于[还原默认队伍](#角色章节与批量评测)。批量采集按 `PackTable` 的正数 ID 检查本地文件，每帧最多读取一章。客户端 1231 在 `ServerGameData` 模式下可按库名同步打开本地文件。采集复用打开的连接，临时打开的连接在本帧内释放，保留原有的已关闭对象。当前章节或连接变化时停止。编队保留角色、等级、位置、配置顺序、主备服装、生命与伤害倍率、系统效果起始回合 `DeathTimeStartTurnPvE`。技能表的 `SkillUseRate` 用于核对概率预约。
 
 战斗表和准备快照按主服装、备用服装及召唤物服装分别保存固有免疫组 `immunity`。战斗中按实际施放技能后生效的服装匹配效果类型、子类和效果组。子类或组号为 0 时匹配任意值，驱散效果要求精确匹配。`BuffCountType` 为 2 或 3 时跳过固有免疫。击退免疫保留直接伤害、连锁和 SP，目标留在原格，不产生碰撞伤害。范围目标保留阵亡角色的格号，主目标只从存活角色中选择。
 
@@ -177,9 +177,9 @@ dotnet run --project tests/Bd2Vacuum.Tests -c Release -- --battle-trace $sample.
 
 ```powershell
 $dir = 'artifacts/agent/battle'
-dotnet run --project tools/Bd2Vacuum.Replay -c Release -- scan "$dir/tables-1218-all.json" tests/Bd2Vacuum.Tests/Cases > "$dir/catalog-1218-all.json"
+dotnet run --project tools/Bd2Vacuum.Replay -c Release -- scan "$dir/tables-1231-all.json" tests/Bd2Vacuum.Tests/Cases > "$dir/catalog-1231-all.json"
 if ($LASTEXITCODE -ne 0) { throw '扫描失败' }
-$report = Get-Content -Raw -Encoding utf8 "$dir/catalog-1218-all.json" | ConvertFrom-Json
+$report = Get-Content -Raw -Encoding utf8 "$dir/catalog-1231-all.json" | ConvertFrom-Json
 $report.totals
 $report.packs | Group-Object status
 $report.kindCoverage | Format-Table kind,packs,decks,skillsParsed,staticPass
@@ -244,7 +244,7 @@ dotnet run --project tools/Bd2Vacuum.Replay -c Release -- verify $sample.FullNam
 | [多回合搜索](../src/Bd2Vacuum.Battle/Search/FormationSearch.cs) | 我方准备回合，站位和顺序都可调整，双方机制可解析，按敌方队列、SP、冷却、沉默和技能使用率核对当前预约 |
 | [本回合搜索](../src/Bd2Vacuum.Battle/Search/OpeningSearch.cs) | 固定站位或顺序，或整场配置解析遇到未支持的技能、物件退场效果等机制。按行动前缀尝试普攻、击退和各级技能，按施法者集合分组，每组最多保留 96 个候选，优先压低敌方总 HP，再保留更多 SP |
 
-准备回合直接读取每个敌人的预约。按服装顺序跳过不可用的技能，只有概率使用的技能允许被跳过。客户端 1218 在 SP 和冷却检查通过后比较 `SkillUseRate × 100` 与 0 到 99 的随机整数，前者大于或等于后者时预约。后续回合的随机复测按此规则逐项抽样，只有被选中的技能预扣 SP。未采样时按第一个可用技能推演，旧快照缺少使用率时按必用处理。
+准备回合直接读取每个敌人的预约。按服装顺序跳过不可用的技能，只有概率使用的技能允许被跳过。客户端 1231 在 SP 和冷却检查通过后比较 `SkillUseRate × 100` 与 0 到 99 的随机整数，前者大于或等于后者时预约。后续回合的随机复测按此规则逐项抽样，只有被选中的技能预扣 SP。未采样时按第一个可用技能推演，旧快照缺少使用率时按必用处理。
 
 [准备盘面解析](../src/Bd2Vacuum.Battle/Parsing/Preparation.cs)在独立副本中还原基础属性，保留采样原值用于核对。解析器按本次快照的局部编号和服装号读取双方 `skillTurns`，包括首回合准备前已施放的技能。敌方预约、技能冷却、方案重放和各轮预览都使用实际回合号。阵亡角色保留格号，跳过出手和技能预约。
 
@@ -343,7 +343,7 @@ dotnet run --project tools/Bd2Vacuum.Replay -c Release -- verify $sample.FullNam
 
 我方纯持续伤害的全体技能逐段判断闪避、受击和连锁，回合末结算持续伤害。普攻支持单体和全体。属性光环在主效果列表中重复引用同一被动子效果时，按范围只生成一份。
 
-敌方 `Summon` 支持按格号升序选空格、取召唤物自身面板的配置。按配置顺序处理多个召唤效果，每个最多生成 `MagicValue` 个单位，阵亡格和可破坏物占格。按本场编队倍率计算基础生命、物攻和魔攻，保留两位小数后取整。每个单位有独立的局部编号、技能预约和冷却。客户端 1218 生成敌方召唤物时清空预约服装列表，只登记当前服装。下一轮从队尾按剩余 SP 预约。召唤物阵亡或自爆后移出队列，空格可重新使用。胜负检查排除可破坏物和召唤物。无法取得召唤物面板、技能使用率或编队倍率时，整场推演会报告缺失数据。
+敌方 `Summon` 支持按格号升序选空格、取召唤物自身面板的配置。按配置顺序处理多个召唤效果，每个最多生成 `MagicValue` 个单位，阵亡格和可破坏物占格。按本场编队倍率计算基础生命、物攻和魔攻，保留两位小数后取整。每个单位有独立的局部编号、技能预约和冷却。客户端 1231 生成敌方召唤物时清空预约服装列表，只登记当前服装。下一轮从队尾按剩余 SP 预约。召唤物阵亡或自爆后移出队列，空格可重新使用。胜负检查排除可破坏物和召唤物。无法取得召唤物面板、技能使用率或编队倍率时，整场推演会报告缺失数据。
 
 `EnergyGuard` 子类 0 逐击抵扣，耗尽时移除。子类 1 保留护盾上限，按配置恢复。复活按最大 HP 恢复并处理配置的追加状态。即时和持续治疗按配置选择施法者或目标的属性，回复量不超过目标缺失的 HP。
 
@@ -372,7 +372,7 @@ dotnet run --project tools/Bd2Vacuum.Replay -c Release -- bench tests/Bd2Vacuum.
 [角色章节配置](../tools/Bd2Vacuum.Replay/CharacterPack.cs)需要用 `export-all-tables` [导出含任务、队伍和成长数据的战斗表](#扫描战斗表)，另选一份普通野外战斗首回合快照提供通用规则和双方起始 SP。以下命令分别生成第三章和第四章配置，输出目录须为空或尚未创建。
 
 ```powershell
-$tables = 'artifacts/agent/battle/tables-1218-all.json'
+$tables = 'artifacts/agent/battle/tables-1231-all.json'
 $reference = 'tests/Bd2Vacuum.Tests/Cases/Field/Dodge.json'
 foreach ($pack in 1003, 1004) {
     dotnet run --project tools/Bd2Vacuum.Replay -c Release -- cards $tables $reference $pack "artifacts/agent/cards/$pack"
@@ -408,7 +408,7 @@ dotnet run --project tools/Bd2Vacuum.Replay -c Release -- bench-dynamic artifact
 
 ```powershell
 $dir = 'artifacts/agent/battle'
-dotnet run --project tools/Bd2Vacuum.Replay -c Release -- audit "$dir/tables-1218-all.json" tests/Bd2Vacuum.Tests/Cases > "$dir/audit.json"
+dotnet run --project tools/Bd2Vacuum.Replay -c Release -- audit "$dir/tables-1231-all.json" tests/Bd2Vacuum.Tests/Cases > "$dir/audit.json"
 if ($LASTEXITCODE -ne 0) { throw '请检查报告中的 cases 和 live.traces' }
 $report = Get-Content -Raw -Encoding utf8 "$dir/audit.json" | ConvertFrom-Json
 $report.parsing.bySide

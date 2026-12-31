@@ -4,7 +4,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using FishingPhase = ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ;
+using FishingPhase = ὣὧὭὯὨὧὭὯὨὯὤ.ὧὢὣὧὬὯὧὮὮὫὠ;
 
 namespace Bd2Vacuum.Game;
 
@@ -14,7 +14,7 @@ internal sealed partial class GameReader
     private static bool FishingRequestPending()
     {
         var network = Singleton<BDNetwork.NetworkManager>.m_Instance;
-        return network == null || network.ὫὪὯὫὠὫὮὦὡὧὧ;
+        return network == null || network.ὩὩὥὤὮὦὩὫὨὠὯ;
     }
 
     private FishingState? ReadFishing()
@@ -25,32 +25,32 @@ internal sealed partial class GameReader
             Visible<AvatarFishingShopUI>() == null && Visible<AvatarFishingInventoryManageUI>() == null &&
             Visible<AvatarFishingSellConfirmPopupUI>() == null) return null;
         var manager = Singleton<FishingManager>.m_Instance;
-        if (manager == null || manager.ὫὥὠὧὤὤὠὠὤὬὧ == null) return null;
+        if (manager == null || manager.ὣὤὥὧὮὡὣὯὠὢὤ == null) return null;
         var state = new FishingState
         {
-            Phase = manager.ὤὡὮὭὢὨὠὪὮὡὮ.ToString(),
-            AreaId = manager.ὡὣὮὭὤὪὭὯὭὦὥ, Busy = manager.ὦὤὫὣὣὧὭὯὡὨὩ,
-            RequestPending = manager.ὤὡὮὭὢὨὠὪὮὡὮ == FishingPhase.None && FishingRequestPending(),
+            Phase = manager.ὠὧὮὬὥὤὬὦὢὩὭ.ToString(),
+            AreaId = manager.ὥὩὪὯὫὠὮὧὦὦὫ, Busy = manager.ὭὡὨὪὡὬὫὬὩὪὩ,
+            RequestPending = manager.ὠὧὮὬὥὤὬὦὢὩὭ == FishingPhase.None && FishingRequestPending(),
             StaminaError = StaminaPopup() != null,
-            Count = ὣὪὯὪὦὧὣὥὩὭὢ.ὭὬὠὥὣὥὭὬὢὫὯ().Count,
-            Capacity = ὪὮὣὫὮὮὣὩὥὯὠ.ὪὨὪὩὮὨὧὮὩὦὧ.FishingFishInvenSlot
+            Count = ὫὮὣὦὮὯὩὬὫὫὡ.ὦὡὢὠὯὤὦὫὦὡὩ().Count,
+            Capacity = ὡὦὥὮὣὦὦὢὥὠὣ.ὮὨὤὩὫὩὨὤὡὥὮ.FishingFishInvenSlot
         };
         if (result != null)
         {
             state.CatchName = ((TMP_Text)Field(result, "_textName")!).text;
-            var outcome = (ὠὡὥὠὨὩὥὩὫὭὩ.ὪὬὨὯὠὦὦὤὮὨὮ)Field(result, "ὫὭὣὩὫὨὫὫὪὥὡ")!;
-            state.LevelUp = outcome.ὫὪὮὭὯὨὣὭὫὠὪ;
+            var outcome = (ὣὧὭὯὨὧὭὯὨὯὤ.ὬὯὪὫὮὯὮὧὥὫὥ)Field(result, "ὣὧὣὨὬὢὡὨὭὭὭ")!;
+            state.LevelUp = outcome.ὭὦὧὮὨὬὪὨὧὮὫ;
         }
-        if (manager.ὤὡὮὭὢὨὠὪὮὡὮ == FishingPhase.None) state.Sale = ReadFishingSale();
+        if (manager.ὠὧὮὬὥὤὬὦὢὩὭ == FishingPhase.None) state.Sale = ReadFishingSale();
         if (ui == null) return state;
         var charger = (FishingCastingCharger)Field(ui, "_castingCharger")!;
-        state.CanCast = charger.ὦὮὢὪὫὯὬὩὩὡὨ && !charger.ὮὯὪὥὢὭὡὣὨὤὮ;
-        if (manager.ὤὡὮὭὢὨὠὪὮὡὮ == FishingPhase.None)
+        state.CanCast = charger.ὨὣὠὨὣὭὯὠὫὤὪ && !charger.ὭὯὪὣὧὡὫὠὭὩὭ;
+        if (manager.ὠὧὮὬὥὤὬὦὢὩὭ == FishingPhase.None)
         {
             state.SupportsCastKey = ui.GetComponent<HoldInputBinder>() != null;
         }
-        if (manager.ὤὡὮὭὢὨὠὪὮὡὮ == FishingPhase.BiteDetected) state.HookProgress = ReadHookProgress(ui);
-        if (manager.ὤὡὮὭὢὨὠὪὮὡὮ != FishingPhase.Fighting) return state;
+        if (manager.ὠὧὮὬὥὤὬὦὢὩὭ == FishingPhase.BiteDetected) state.HookProgress = ReadHookProgress(ui);
+        if (manager.ὠὧὮὬὥὤὬὦὢὩὭ != FishingPhase.Fighting) return state;
 
         var normal = (RectTransform)Field(ui, "_rectHitzoneNormal")!;
         var weak = (RectTransform)Field(ui, "_rectHitzoneWeak")!;
@@ -59,9 +59,9 @@ internal sealed partial class GameReader
         state.Distance = ((TMP_Text)Field(hp, "_textFishHP")!).text;
         state.Seconds = ((TMP_Text)Field(hp, "_textLimitTime")!).text;
         state.NormalLocked = skills.IsActiveBlock();
-        state.ShrinkSpeed = manager.ὫὥὠὧὤὤὠὠὤὬὧ.NormalHitzoneDecreaseSpeed;
-        state.Needle = ui.ὨὡὡὩὫὬὡὡὤὡὧ.GetNeedlePosition().x;
-        state.NeedleSpeed = ui.ὨὡὡὩὫὬὡὡὤὡὧ.ὧὥὤὫὢὢὮὧὠὬὯ;
+        state.ShrinkSpeed = manager.ὣὤὥὧὮὡὣὯὠὢὤ.NormalHitzoneDecreaseSpeed;
+        state.Needle = ui.ὧὯὣὩὫὦὮὮὦὨὠ.GetNeedlePosition().x;
+        state.NeedleSpeed = ui.ὧὯὣὩὫὦὮὮὦὨὠ.ὬὦὥὢὯὣὯὤὣὭὮ;
         state.NormalWidth = normal.rect.width;
         state.WeakCenter = weak.anchoredPosition.x;
         state.WeakWidth = weak.rect.width;
@@ -75,7 +75,7 @@ internal sealed partial class GameReader
         region = null;
         var skills = (FishingSkillCaster)Field(ui, "_skillCaster")!;
         if (!skills.IsSatisfied()) return "freeze";
-        var picker = ui.ὣὡὥὭὩὢὠὧὧὢὡ;
+        var picker = ui.ὡὭὮὢὯὪὯὨὢὨὩ;
         var root = (RectTransform)Field(ui, "_skillItemParent")!;
         bool Overlaps<T>(out RectTransform? area) where T : Component
         {
@@ -142,18 +142,18 @@ internal sealed partial class GameReader
     private bool FishingReady(string id, GameAction? command)
     {
         var manager = Singleton<FishingManager>.m_Instance;
-        if (manager == null || manager.ὦὤὫὣὣὧὭὯὡὨὩ || !AccountDataReady() ||
+        if (manager == null || manager.ὭὡὨὪὡὬὫὬὩὪὩ || !AccountDataReady() ||
             Singleton<AppManager>.m_Instance.IsActiveUILoading()) return false;
         // 背景可以接收点击时，弹窗可能仍在播放入场或退场动画。只查询游戏的关闭条件。
         if (id == "fishing.stamina")
-            return manager.ὤὡὮὭὢὨὠὪὮὡὮ == FishingPhase.None && Visible<FishingGameFieldDefaultUI>() != null &&
+            return manager.ὠὧὮὬὥὤὬὦὢὩὭ == FishingPhase.None && Visible<FishingGameFieldDefaultUI>() != null &&
                 StaminaPopup()?.CanCloseUI() == true;
         if (Visible<MessagePopupUI>() != null) return false;
         if (id == "fishing.level") return Visible<AvatarFishingLevelUpPopupUI>()?.CanCloseUI() == true;
         if (id == "fishing.result") return Visible<AvatarFishingLevelUpPopupUI>() == null &&
             Visible<AvatarFishingGetPopupUI>()?.CanCloseUI() == true;
         if (id.StartsWith("fishing.sale.", StringComparison.Ordinal))
-            return manager.ὤὡὮὭὢὨὠὪὮὡὮ == FishingPhase.None && !FishingRequestPending() &&
+            return manager.ὠὧὮὬὥὤὬὦὢὩὭ == FishingPhase.None && !FishingRequestPending() &&
                 Visible<AvatarFishingLevelUpPopupUI>() == null && Visible<AvatarFishingGetPopupUI>() == null &&
                 FishingSaleReady(id, command);
         if (Visible<AvatarFishingShopUI>() != null || Visible<AvatarFishingInventoryManageUI>() != null ||
@@ -161,13 +161,13 @@ internal sealed partial class GameReader
         var ui = Visible<FishingGameFieldDefaultUI>();
         if (ui == null || ui.IsOnMainChatInput() || Visible<AvatarFishingLevelUpPopupUI>() != null ||
             Visible<AvatarFishingGetPopupUI>() != null) return false;
-        var phase = manager.ὤὡὮὭὢὨὠὪὮὡὮ;
+        var phase = manager.ὠὧὮὬὥὤὬὦὢὩὭ;
         if (id == "fishing.hook") return phase == FishingPhase.BiteDetected && FishingState.HookReady(ReadHookProgress(ui));
         if (id == "fishing.fight") return phase == FishingPhase.Fighting;
         var charger = (FishingCastingCharger)Field(ui, "_castingCharger")!;
         return phase == FishingPhase.None && !FishingRequestPending() &&
-            charger.ὦὮὢὪὫὯὬὩὩὡὨ && !charger.ὮὯὪὥὢὭὡὣὨὤὮ &&
-            ὣὪὯὪὦὧὣὥὩὭὢ.ὭὬὠὥὣὥὭὬὢὫὯ().Count < ὪὮὣὫὮὮὣὩὥὯὠ.ὪὨὪὩὮὨὧὮὩὦὧ.FishingFishInvenSlot;
+            charger.ὨὣὠὨὣὭὯὠὫὤὪ && !charger.ὭὯὪὣὧὡὫὠὭὩὭ &&
+            ὫὮὣὦὮὯὩὬὫὫὡ.ὦὡὢὠὯὤὦὫὦὡὩ().Count < ὡὦὥὮὣὦὦὢὥὠὣ.ὮὨὤὩὫὩὨὤὡὥὮ.FishingFishInvenSlot;
     }
 
     internal bool IsCastBinder(HoldInputBinder binder) =>
@@ -190,7 +190,7 @@ internal sealed partial class GameReader
         if (ui == null) return false;
         zone = FishingZone(ui, out var region);
         if (zone == "freeze") return Array.IndexOf(command.PressOn!, zone) >= 0;
-        var needle = ui.ὨὡὡὩὫὬὡὡὤὡὧ.ὨὮὭὤὤὯὫὧὤὠὬ;
+        var needle = ui.ὧὯὣὩὫὦὮὮὦὨὠ.ὡὠὭὠὬὮὩὣὧὮὯ;
         if (needle == null) return false;
         var center = needle.TransformPoint(needle.rect.center);
         var last = previous ?? center;
@@ -209,7 +209,7 @@ internal sealed partial class GameReader
         interrupted = ui == null || IsBlocked() || ui.IsOnMainChatInput() || Visible<MessagePopupUI>() != null;
         if (ui == null || interrupted) return null;
         var charger = (FishingCastingCharger)Field(ui, "_castingCharger")!;
-        return charger.ὮὯὪὥὢὭὡὣὨὤὮ ? charger.GetNormalizeValue() : null;
+        return charger.ὭὯὪὣὧὡὫὠὭὩὭ ? charger.GetNormalizeValue() : null;
     }
 
     private Vector2? PopupPoint(GameObject target)

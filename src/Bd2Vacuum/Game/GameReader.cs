@@ -49,7 +49,7 @@ internal sealed partial class GameReader
                 frame.LoadList = () =>
                 {
                     foreach (var slot in RecipeSlots())
-                        frame.Has("craft.recipe:" + ((ὡὤὧὣὭὠὢὫὠὥὩ)slot.ὧὥὢὪὪὯὣὥὨὠὪ).ὩὭὠὭὠὠὫὯὮὢὭ);
+                        frame.Has("craft.recipe:" + ((ὯὮὥὡὩὯὦὯὭὡὤ)slot.ὩὠὬὬὭὣὪὣὭὦὪ).ὢὯὫὬὡὤὤὦὢὬὥ);
                 };
             }
             if (routine is MapResourceRoutine && ReadMapResource() is { } map)
@@ -136,7 +136,7 @@ internal sealed partial class GameReader
 
     private GameObject? BattleChild(string name)
     {
-        var battle = BattlePlayManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+        var battle = BattlePlayManager.ὮὢὬὢὡὠὯὠὬὥὧ;
         return battle == null ? null : Child(GameObjectOf(Field(battle, "_battleUI") as Component), name);
     }
     private T? Visible<T>() where T : UIBase => objects.OfType<T>().FirstOrDefault(ui => ui != null && ui.gameObject.scene.IsValid() && ui.gameObject.activeInHierarchy);
@@ -188,11 +188,11 @@ internal sealed partial class GameReader
         if (id == "craft.make")
         {
             var detail = Visible<EquipmentMakingUI>();
-            if (detail == null || (bool)Field(detail, "ὮὡὭὧὠὪὡὠὬὭὨ")! ||
+            if (detail == null || (bool)Field(detail, "ὨὫὥὭὪὢὢὡὡὪὮ")! ||
                 ((CraftButton)Field(detail, "_craftButton")!).objDisableButton.activeInHierarchy) return false;
         }
         var quick = Visible<QuicklyQuestUI>();
-        if (id.StartsWith("quicklyQuest.", StringComparison.Ordinal) && quick != null && (bool)Field(quick, "ὠὪὧὬὢὣὤὡὤὫὥ")!) return false;
+        if (id.StartsWith("quicklyQuest.", StringComparison.Ordinal) && quick != null && (bool)Field(quick, "ὮὬὢὡὣὮὭὪὯὫὠ")!) return false;
         var hit = TopHit(point);
         if (hit == null || !hit.transform.IsChildOf(target.transform)) return false;
         if (id != "reward.close" && !id.StartsWith("map.", StringComparison.Ordinal) &&
@@ -215,31 +215,31 @@ internal sealed partial class GameReader
     {
         var pack = Singleton<PackManager>.m_Instance;
         if (pack == null || !pack.m_bInitialized) return null;
-        var quest = pack.GetCurrentPackQuest(ὡὠὮὨὢὣὣὡὠὢὡ.Main);
-        var packId = pack.ὬὣὧὪὥὡὨὮὣὫὬ;
+        var quest = pack.GetCurrentPackQuest(ὤὢὨὧὠὮὧὪὥὪὣ.Main);
+        var packId = pack.ὯὠὪὩὥὨὣὫὫὫὩ;
         // 新难度的首个任务尚未完成时，进度记录可能仍停留在上一难度。
-        var level = quest == null ? ὫὤὬὮὡὣὯὮὮὩὮ.ὧὭὨὬὥὩὡὠὠὮὥ(packId) :
-            ὫὤὬὮὡὣὯὮὮὩὮ.ὭὮὯὧὥὡὪὬὢὨὦ(packId, quest.QuestLevel);
-        var dto = quest == null ? null : ὯὨὨὨὬὪὦὩὡὬὮ.ὯὯὥὪὥὩὨὯὮὤὠ(quest.Id);
+        var level = quest == null ? ὠὬὣὮὡὩὬὡὭὧὩ.ὣὦὣὦὭὬὣὮὤὬὤ(packId) :
+            ὠὬὣὮὡὩὬὡὭὧὩ.ὢὯὯὡὫὤὧὭὯὮὪ(packId, quest.QuestLevel);
+        var dto = quest == null ? null : ὬὯὥὮὡὢὤὨὮὯὩ.ὫὠὪὤὩὥὣὭὯὭὦ(quest.Id);
         return new QuestState { PackId = packId, Difficulty = quest?.QuestLevel ?? level?.QuestLevel ?? 0,
             Id = quest?.Id, Complete = level?.IsLevelComplete == true,
-            Kind = dto == null ? null : ((Define_QuestConditionType)dto.ὮὪὠὦὧὪὣὩὮὬὦ).ToString() };
+            Kind = dto == null ? null : ((Define_QuestConditionType)dto.ὠὪὬὡὬὧὬὥὪὤὫ).ToString() };
     }
     private QuicklyQuestState? ReadQuicklyQuest(QuicklyQuestUI? ui)
     {
         if (ui == null) return null;
-        var dto = ui.GetQuestDtoByIndex(ui.ὭὠὠὩὥὪὢὮὮὠὭ);
+        var dto = ui.GetQuestDtoByIndex(ui.ὩὤὭὡὣὣὣὣὥὫὤ);
         var objective = Field(ui, "_txtQuestTitle") as TMP_Text;
-        return new QuicklyQuestState { SelectedQuestId = dto?.ὮὯὣὨὬὮὣὨὮὭὩ,
-            Difficulty = (int)ui.ὪὡὭὦὮὡὯὭὮὪὫ,
-            Busy = (bool)Field(ui, "ὠὪὧὬὢὣὤὡὤὫὥ")!,
+        return new QuicklyQuestState { SelectedQuestId = dto?.ὦὬὫὠὩὦὯὠὦὢὫ,
+            Difficulty = (int)ui.ὮὣὪὡὠὮὥὡὪὫὬ,
+            Busy = (bool)Field(ui, "ὮὬὢὡὣὮὭὪὯὫὠ")!,
             Objective = objective == null ? "" : objective.text };
     }
     private BattleState? ReadBattle(BattleResultUI? result)
     {
-        var battle = BattlePlayManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+        var battle = BattlePlayManager.ὮὢὬὢὡὠὯὠὬὥὧ;
         if (battle == null) return null;
-        var playing = battle.ὡὩὮὥὥὫὫὩὢὪὧ;
+        var playing = battle.ὮὡὭὬὠὤὡὩὦὧὡ;
         return new BattleState { Playing = playing, Started = battle.IsCompleteBattleStart,
             Auto = playing && battle.GetAutoBattleFlag(), Ended = playing && battle.IsBattleEnd(),
             Result = playing ? battle.GetBattleResultType().ToString() : null,

@@ -14,22 +14,23 @@ internal static class CounselingHint
     {
         var state = AccessTools.Inner(typeof(VisualNovelSelectChoiceItem), "StateUI")
             ?? throw new MissingMemberException("未找到谈心选项状态");
-        var render = AccessTools.DeclaredMethod(state, "ὮὮὮὣὯὡὧὢὭὦὭ", [typeof(ὦὡὯὠὢὤὧὯὤὭὦ)])
+        var render = AccessTools.DeclaredMethod(state, "ὢὣὫὩὦὣὣὯὩὦὪ", [typeof(ὡὯὡὣὭὣὨὪὨὧὪ)])
             ?? throw new MissingMethodException("未找到谈心选项刷新方法");
         report = error;
         enabled = show;
         harmony.Patch(render, postfix: new HarmonyMethod(typeof(CounselingHint), nameof(OnChoice)));
     }
 
-    private static void OnChoice(ὦὡὯὠὢὤὧὯὤὭὦ __0, GameObject ____root,
+    private static void OnChoice(ὡὯὡὣὭὣὨὪὨὧὪ __0, GameObject ____root,
         GameObjectOnOffComponent ____friendshipCounselingCorrect)
     {
         var marker = ____friendshipCounselingCorrect;
         if (marker == null || ____root == null || !____root.activeSelf) return;
         // 控件会复用。回放时游戏已显示标记，保留其原生状态。
         choices.RemoveAll(choice => choice.Marker == null || choice.Marker == marker);
-        if (!__0.ὨὨὬὯὦὦὠὣὧὫὨ || marker.gameObject.activeSelf) return;
-        int index = __0.ὯὥὤὠὤὭὡὥὥὣὨ;
+        if (__0.ὫὯὡὠὨὯὩὮὯὮὬ != StoryPopupUI.ὭὦὬὬὦὥὢὤὯὫὢ.VisualNovelTimelineOfFriendshipCounseling ||
+            marker.gameObject.activeSelf) return;
+        int index = __0.ὦὧὨὡὬὬὢὡὨὤὦ;
         choices.Add((marker, index));
         if (enabled) Show(marker, index);
     }
@@ -39,7 +40,7 @@ internal static class CounselingHint
         try
         {
             // 谈心选项随机排列，判定使用打乱前的对话索引。
-            marker.Set(index == ὧὩὫὯὨὨὩὧὮὯὫ.ὭὧὤὨὠὡὧὢὭὩὧ.CorrectSelectDialogIndex);
+            marker.Set(index == ὠὤὦὪὤὬὬὡὫὦὨ.ὥὢὩὩὬὧὨὠὢὪὨ.CorrectSelectDialogIndex);
         }
         catch (Exception error)
         {

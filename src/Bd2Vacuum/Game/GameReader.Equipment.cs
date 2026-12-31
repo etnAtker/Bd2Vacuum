@@ -18,7 +18,7 @@ internal sealed partial class GameReader
         var select = Visible<EquipmentMakingSelectUI>();
         return select == null ? Array.Empty<EquipmentMakingSelectLoopScrollItem>() :
             select.GetComponentsInChildren<EquipmentMakingSelectLoopScrollItem>().Where(slot =>
-                slot != null && slot.gameObject.activeInHierarchy && slot.ὧὥὢὪὪὯὣὥὨὠὪ is ὡὤὧὣὭὠὢὫὠὥὩ).ToArray();
+                slot != null && slot.gameObject.activeInHierarchy && slot.ὩὠὬὬὭὣὪὣὭὦὪ is ὯὮὥὡὩὯὦὯὭὡὤ).ToArray();
     }
 
     private GameObject? ResolveCraft(string id)
@@ -26,7 +26,7 @@ internal sealed partial class GameReader
         if (id == "craft.recipes") return null;
         if (id.StartsWith("craft.recipe:", StringComparison.Ordinal) && int.TryParse(id.Substring(13), out var recipeId))
             return GameObjectOf(RecipeSlots().FirstOrDefault(slot =>
-                ((ὡὤὧὣὭὠὢὫὠὥὩ)slot.ὧὥὢὪὪὯὣὥὨὠὪ).ὩὭὠὭὠὠὫὯὮὢὭ == recipeId));
+                ((ὯὮὥὡὩὯὦὯὭὡὤ)slot.ὩὠὬὬὭὣὪὣὭὦὪ).ὢὯὫὬὡὤὤὦὢὬὥ == recipeId));
         var detail = Visible<EquipmentMakingUI>();
         switch (id)
         {
@@ -57,29 +57,29 @@ internal sealed partial class GameReader
     {
         var pack = Singleton<PackManager>.m_Instance;
         return pack != null && pack.m_bInitialized && Singleton<RawDataManager>.m_Instance != null &&
-            ὪὮὣὫὮὮὣὩὥὯὠ.ὪὨὪὩὮὨὧὮὩὦὧ != null;
+            ὡὦὥὮὣὦὦὢὥὠὣ.ὮὨὤὩὫὩὨὤὡὥὮ != null;
     }
 
     private EquipmentCollectionState ReadEquipmentCollection()
     {
         var raw = Singleton<RawDataManager>.m_Instance;
         if (equipmentCollectionRows == null)
-            equipmentCollectionRows = raw.GetTableList<EquipmentPictorialBookTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_COMMON,
+            equipmentCollectionRows = raw.GetTableList<EquipmentPictorialBookTable>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_COMMON,
                 "EquipmentPictorialBookTable").Where(row => row.Category == 0).ToArray();
         if (equipmentRows == null)
-            equipmentRows = raw.GetTableList<EquipmentTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_COMMON, "EquipmentTable").ToDictionary(row => row.Id);
+            equipmentRows = raw.GetTableList<EquipmentTable>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_COMMON, "EquipmentTable").ToDictionary(row => row.Id);
 
         var entries = new List<EquipmentCollectionEntry>();
         foreach (var row in equipmentCollectionRows)
         {
-            if (ὥὠὧὣὧὬὮὢὨὢὭ.ὬὫὭὫὨὢὤὢὠὥὠ.IsCensorship(Define_DelayedVisibilityType.EquipmentPictorialBookTable, row.Id)) continue;
+            if (ὩὧὮὭὫὧὤὮὯὠὯ.ὦὭὧὩὡὩὩὮὣὫὭ.IsCensorship(Define_DelayedVisibilityType.EquipmentPictorialBookTable, row.Id)) continue;
             var equipment = equipmentRows[row.EquipmentId];
             entries.Add(new EquipmentCollectionEntry
             {
                 GroupId = row.EquipmentGroupId, EquipmentId = row.EquipmentId,
-                Name = ὢὦὢὥὣὭὤὩὯὬὨ.ὣὪὡὢὥὭὨὥὪὭὩ(equipment.ItemNameTextId),
+                Name = ὧὩὯὫὢὡὡὤὭὢὦ.ὤὩὬὫὠὥὪὮὯὡὦ(equipment.ItemNameTextId),
                 Grade = equipment.Grade, Quality = equipment.QualityType,
-                Collected = ὮὬὨὮὤὣὠὩὭὢὨ.ὭὧὪὨὢὧὬὣὭὫὥ(ὮὥὥὩὭὭὦὤὠὪὩ.Equipment, row.Id)
+                Collected = ὠὩὠὨὬὨὧὡὯὥὨ.ὮὬὮὯὤὢὫὫὭὫὢ(ὠὬὪὡὫὧὮὮὫὡὨ.Equipment, row.Id)
             });
         }
         return new EquipmentCollectionState { Entries = entries.ToArray() };
@@ -89,33 +89,33 @@ internal sealed partial class GameReader
     {
         var raw = Singleton<RawDataManager>.m_Instance;
         if (materialNames == null)
-            materialNames = raw.GetTableList<ResourceTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_COMMON, "ResourceTable")
-                .ToDictionary(row => row.Id, row => ὢὦὢὥὣὭὤὩὯὬὨ.ὣὪὡὢὥὭὨὥὪὭὩ(row.ItemNameTextId));
+            materialNames = raw.GetTableList<ResourceTable>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_COMMON, "ResourceTable")
+                .ToDictionary(row => row.Id, row => ὧὩὯὫὢὡὡὤὭὢὦ.ὤὩὬὫὠὥὪὮὯὡὦ(row.ItemNameTextId));
         if (equipmentRecipeRows == null)
         {
-            equipmentRecipeRows = raw.GetTableList<EquipmentMakingTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_COMMON, "EquipmentMakingTable").ToArray();
-            var boxes = raw.GetTableList<RandomBoxTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_COMMON, "RandomBoxTable").ToDictionary(row => row.Id);
-            var rewards = raw.GetTableList<RewardGroupTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_COMMON, "RewardGroupTable").ToDictionary(row => row.Id);
+            equipmentRecipeRows = raw.GetTableList<EquipmentMakingTable>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_COMMON, "EquipmentMakingTable").ToArray();
+            var boxes = raw.GetTableList<RandomBoxTable>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_COMMON, "RandomBoxTable").ToDictionary(row => row.Id);
+            var rewards = raw.GetTableList<RewardGroupTable>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_COMMON, "RewardGroupTable").ToDictionary(row => row.Id);
             recipeEquipmentIds = new Dictionary<int, int[]>();
             foreach (var recipe in equipmentRecipeRows)
             {
                 var reward = rewards[boxes[recipe.ResultItemId].RewardGroupId];
                 recipeEquipmentIds.Add(recipe.Id, reward.ItemId.Where((id, index) =>
-                    reward.ItemType[index] == (int)ὬὢὩὮὠὫὨὨὦὦὥ.Equip).ToArray());
+                    reward.ItemType[index] == (int)ὤὡὯὡὢὦὤὤὤὨὢ.Equip).ToArray());
             }
         }
 
         var select = Visible<EquipmentMakingSelectUI>();
         var detail = Visible<EquipmentMakingUI>();
         var owner = detail == null ? (object?)select : detail;
-        var character = owner == null ? null : Field(owner, "ὨὨὩὯὣὧὩὪὥὧὫ") as CharDBInfo;
-        var selected = detail == null ? null : Field(detail, "ὠὡὠὮὪὩὤὦὩὦὮ") as ὡὤὧὣὭὠὢὫὠὥὩ;
+        var character = owner == null ? null : Field(owner, "ὠὫὮὮὦὨὩὮὯὪὪ") as CharDBInfo;
+        var selected = detail == null ? null : Field(detail, "ὤὤὭὮὢὧὪὥὯὬὯ") as ὯὮὥὡὩὯὦὯὭὡὤ;
         var material = detail == null ? null : Field(detail, "_craftMaterial") as EquipmentMakingUI.EquipCraftMaterial;
         int? skillGroup = null;
         if (character != null)
         {
-            var characterTable = ὠὤὫὠὪὢὭὢὯὫὬ.ὦὬὣὢὤὥὯὣὬὦὪ(character.Id);
-            skillGroup = ὭὦὯὡὫὭὩὨὡὧὨ.ὣὢὫὤὬὡὡὨὠὪὮ(characterTable.TalentId).TalentSkillGroupId;
+            var characterTable = ὡὡὠὠὤὡὧὭὧὨὮ.ὮὢὬὩὩὡὭὮὥὢὫ(character.Id);
+            skillGroup = ὮὤὢὡὫὠὪὢὤὣὡ.ὢὠὩὩὧὫὠὮὠὭὦ(characterTable.TalentId).TalentSkillGroupId;
         }
         var recipes = new List<EquipmentCraftRecipe>();
         var owned = new Dictionary<(int, int), int>();
@@ -127,36 +127,36 @@ internal sealed partial class GameReader
                 var key = (row.MaterialItemType[index], row.MaterialItemId[index]);
                 if (!owned.TryGetValue(key, out var count))
                 {
-                    count = ὪὮὣὫὮὮὣὩὥὯὠ.ὥὯὯὧὪὤὥὥὯὪὬ((ὬὢὩὮὠὫὨὨὦὦὥ)key.Item1, key.Item2, ὬὧὮὧὪὡὫὩὪὨὢ.Inven);
+                    count = ὡὦὥὮὣὦὦὢὥὠὣ.ὬὧὮὭὨὩὩὨὪὫὩ((ὤὡὯὡὢὦὤὤὤὨὢ)key.Item1, key.Item2, ὢὨὡὥὫὡὪὣὮὮὫ.Inven);
                     owned.Add(key, count);
                 }
                 materials.Add(new EquipmentCraftMaterial
                 {
                     Type = key.Item1, Id = key.Item2,
-                    Name = key.Item1 == (int)ὬὢὩὮὠὫὨὨὦὦὥ.Resource ? materialNames![key.Item2] : $"材料 {key.Item1}:{key.Item2}",
+                    Name = key.Item1 == (int)ὤὡὯὡὢὦὤὤὤὨὢ.Resource ? materialNames![key.Item2] : $"材料 {key.Item1}:{key.Item2}",
                     Required = row.MaterialItemCount[index], Owned = count
                 });
             }
             recipes.Add(new EquipmentCraftRecipe
             {
-                Id = row.Id, Name = ὢὦὢὥὣὭὤὩὯὬὨ.ὤὢὮὨὠὧὦὣὡὠὬ(row.ItemNameLocalTextId),
+                Id = row.Id, Name = ὧὩὯὫὢὡὡὤὭὢὦ.ὧὮὥὩὧὣὠὣὪὡὣ(row.ItemNameLocalTextId),
                 TalentLevel = row.TalentLevel, SortOrder = row.SortOrder,
                 CatalystCost = skillGroup.HasValue
-                    ? (int?)ὭὦὯὡὫὭὩὨὡὧὨ.ὥὣὧὫὬὣὠὡὥὫὪ(skillGroup.Value, row.TalentLevel).CatalystValue : null,
+                    ? (int?)ὮὤὢὡὫὠὪὢὤὣὡ.ὩὣὫὤὮὦὩὬὨὮὧ(skillGroup.Value, row.TalentLevel).CatalystValue : null,
                 EquipmentIds = recipeEquipmentIds![row.Id], Materials = materials.ToArray()
             });
         }
         return new EquipmentCraftingState
         {
             SelectVisible = select != null, DetailVisible = detail != null,
-            Busy = ὮὤὥὭὫὮὨὢὥὨὡ.ὥὩὫὦὪὨὫὥὢὩὧ.ὣὨὣὯὫὬὫὢὭὮὭ ||
-                (detail != null && (bool)Field(detail, "ὮὡὭὧὠὪὡὠὬὭὨ")!),
-            SelectedRecipeId = selected?.ὩὭὠὭὠὠὫὯὮὢὭ, Quantity = material?.craftCount ?? 0,
+            Busy = ὦὤὯὣὩὫὭὯὨὩὧ.ὪὦὠὯὪὬὩὮὫὡὨ.ὭὮὬὪὮὥὧὫὡὧὨ ||
+                (detail != null && (bool)Field(detail, "ὨὫὥὭὪὢὢὡὡὪὮ")!),
+            SelectedRecipeId = selected?.ὢὯὫὬὡὤὤὦὢὬὥ, Quantity = material?.craftCount ?? 0,
             MaxQuantity = material?.MaxCraftCount ?? 0, CharacterId = character?.Id, TalentLevel = character?.TalentLevel,
-            Catalyst = ὪὮὣὫὮὮὣὩὥὯὠ.ὪὨὪὩὮὨὧὮὩὦὧ.Catalyst,
-            EquipmentCount = ὬὪὤὧὪὩὣὪὨὬὮ.ὯὩὧὩὢὬὬὣὫὬὤ.Length,
-            EquipmentCapacity = ὪὮὣὫὮὮὣὩὥὯὠ.ὪὨὪὩὮὨὧὮὩὦὧ.EquipSlot,
-            ListedRecipeIds = select == null ? Array.Empty<int>() : select.EquipmentMakingDatas.Select(row => row.ὩὭὠὭὠὠὫὯὮὢὭ).ToArray(),
+            Catalyst = ὡὦὥὮὣὦὦὢὥὠὣ.ὮὨὤὩὫὩὨὤὡὥὮ.Catalyst,
+            EquipmentCount = ὩὣὭὫὥὧὠὡὧὮὧ.ὭὨὣὡὮὯὧὣὫὧὦ.Length,
+            EquipmentCapacity = ὡὦὥὮὣὦὦὢὥὠὣ.ὮὨὤὩὫὩὨὤὡὥὮ.EquipSlot,
+            ListedRecipeIds = select == null ? Array.Empty<int>() : select.EquipmentMakingDatas.Select(row => row.ὢὯὫὬὡὤὤὦὢὬὥ).ToArray(),
             Recipes = recipes.ToArray()
         };
     }

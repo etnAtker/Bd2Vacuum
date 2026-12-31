@@ -2,8 +2,8 @@ using gamfs;
 using Proto.Design.pack1;
 using UnityEngine;
 using UnityEngine.AI;
-using FieldObjectType = ὧὩὮὩὩὬὢὬὫὣὢ;
-using PlayerData = ὪὮὣὫὮὮὣὩὥὯὠ;
+using FieldObjectType = ὪὢὭὧὭὨὯὪὬὩὧ;
+using PlayerData = ὡὦὥὮὣὦὦὢὥὠὣ;
 
 namespace Bd2Vacuum.Game;
 
@@ -16,36 +16,36 @@ internal sealed partial class GameReader
     // MapTable.GateId 定义出发地图。两个候选落点由当前任务进度选择。
     private int GateDestination(FieldGateTable gate)
     {
-        if (gate.Type == 1 || gate.ShowQuestId > 0 && !ὫὤὬὮὡὣὯὮὮὩὮ.ὨὢὧὨὡὫὦὦὨὢὡ(gate.ShowQuestId)) return 0;
-        var to = gate.PositionQuestId > 0 && ὫὤὬὮὡὣὯὮὮὩὮ.ὨὢὧὨὡὫὦὦὨὢὡ(gate.PositionQuestId)
+        if (gate.Type == 1 || gate.ShowQuestId > 0 && !ὠὬὣὮὡὩὬὡὭὧὩ.ὣὢὩὤὨὦὫὩὮὠὯ(gate.ShowQuestId)) return 0;
+        var to = gate.PositionQuestId > 0 && ὠὬὣὮὡὩὬὡὭὧὩ.ὣὢὩὤὨὦὫὩὮὠὯ(gate.PositionQuestId)
             ? gate.AfterMapId : gate.BeforeMapId;
         if (to <= 0 || !mapObjects.Any(m => m.Id == to && !m.IsHuntingGround)) return 0;
-        if (gate.EnableCollectionId > 0 && ὨὫὣὯὣὯὪὫὦὨὫ.ὥὠὯὭὫὩὣὡὪὧὧ(to)?.MapType != 1 &&
-            PlayerData.ὥὪὡὩὮὫὪὬὡὧὮ()?.ContainsKey(gate.EnableCollectionId) != true) return 0;
+        if (gate.EnableCollectionId > 0 && ὭὭὯὡὯὣὫὤὭὠὦ.ὦὫὧὧὤὮὦὯὨὥὮ(to)?.MapType != 1 &&
+            PlayerData.ὤὫὯὭὦὣὨὮὤὮὨ()?.ContainsKey(gate.EnableCollectionId) != true) return 0;
         return to;
     }
 
     private static GateSpotData? ActiveGate(GameFieldManager field, int id, int to)
     {
-        var spot = field.ὮὧὫὪὨὫὣὤὦὯὨ?.FirstOrDefault(g => g != null && g.ὫὪὧὥὨὣὩὯὯὮὠ == id &&
-            g.gameObject.activeInHierarchy && g.ὮὤὡὢὫὮὭὤὡὫὥ != null && g.ὮὤὡὢὫὮὭὤὡὫὥ.enabled);
-        return spot != null && spot.ὧὭὧὬὧὣὧὪὩὯὪ != null && spot.ὥὨὥὪὧὣὨὠὠὡὧ == to ? spot : null;
+        var spot = field.ὤὧὩὯὩὯὪὥὢὮὣ?.FirstOrDefault(g => g != null && g.ὨὡὦὯὭὩὩὤὯὡὡ == id &&
+            g.gameObject.activeInHierarchy && g.ὣὣὩὯὤὥὡὦὡὦὦ != null && g.ὣὣὩὯὤὥὡὦὡὦὦ.enabled);
+        return spot != null && spot.ὧὬὬὮὪὯὢὢὡὧὦ != null && spot.ὪὩὦὩὧὭὩὢὢὭὩ == to ? spot : null;
     }
 
     private void ReadRoutes(GameFieldManager field, MapObjects map, MapResourceRow row, bool here)
     {
         row.MoveSpeed = map.Speed;
-        if (here && field.ὭὩὩὯὠὪὯὢὯὬὬ.ὦὨὩὦὦὣὣὠὦὥὫ != null && field.ὭὩὩὯὠὪὯὢὯὬὬ.ὦὨὩὦὦὣὣὠὦὥὫ.ὡὤὢὦὩὯὧὣὫὤὥ > 0)
-            row.MoveSpeed = field.ὭὩὩὯὠὪὯὢὯὬὬ.ὦὨὩὦὦὣὣὠὦὥὫ.ὡὤὢὦὩὯὧὣὫὤὥ;
+        if (here && field.ὥὥὬὫὪὫὫὭὮὭὤ.ὣὯὦὭὫὫὨὤὮὭὯ != null && field.ὥὥὬὫὪὫὫὭὮὭὤ.ὣὯὦὭὫὫὨὤὮὭὯ.ὤὡὫὮὧὣὥὣὫὨὩ > 0)
+            row.MoveSpeed = field.ὥὥὬὫὪὫὫὭὮὭὤ.ὣὯὦὭὫὫὨὤὮὭὯ.ὤὡὫὮὧὣὥὣὫὨὩ;
         foreach (var id in map.Waypoints)
         {
-            if (!PlayerData.ὨὬὪὩὨὬὫὦὨὣὢ(id)) continue;
+            if (!PlayerData.ὦὨὣὮὣὣὤὩὤὭὠ(id)) continue;
             if (here)
             {
                 var station = field.GetWayPointController(id);
                 if (!UsableStation(station)) continue;
-                row.WaypointPosition = PointOnMap(station.ὤὫὣὭὠὡὯὣὦὯὡ);
-                row.WaypointPath = MeasureWalk(field, station.ὤὫὣὭὠὡὯὣὦὯὡ);
+                row.WaypointPosition = PointOnMap(station.ὪὮὣὮὥὥὦὯὭὦὤ);
+                row.WaypointPath = MeasureWalk(field, station.ὪὮὣὮὥὥὦὯὭὦὤ);
             }
             else if (map.Positions.TryGetValue((FieldObjectType.WayPoint, id), out var point))
                 row.WaypointPosition = point;
@@ -62,14 +62,14 @@ internal sealed partial class GameReader
             {
                 var spot = ActiveGate(field, gate.Id, to);
                 if (spot == null) continue;
-                exit.Position = PointOnMap(spot.ὤὫὣὭὠὡὯὣὦὯὡ);
+                exit.Position = PointOnMap(spot.ὪὮὣὮὥὥὦὯὭὦὤ);
                 // 部分特殊出口随机出生，不能读取会消耗随机数的 MapPositionData 访问器。
-                if (!(bool)Field(spot, "_isRandomSpawn")! && spot.ὥὪὮὭὨὠὦὮὤὫὭ is { } arrival)
+                if (!(bool)Field(spot, "_isRandomSpawn")! && spot.ὦὪὢὮὦὨὩὤὦὬὩ is { } arrival)
                     exit.Arrival = PointOnMap(arrival.movePlayerPosition);
-                exit.Path = MeasureWalk(field, spot.ὤὫὣὭὠὡὯὣὦὯὡ);
-                if (ὢὣὬὢὫὦὮὬὡὨὯ.ὬὤὩὠὪὡὡὭὨὩὧ(gate.Id, FieldObjectType.Gate))
+                exit.Path = MeasureWalk(field, spot.ὪὮὣὮὥὥὦὯὭὦὤ);
+                if (ὠὡὠὭὠὦὫὠὨὭὯ.ὠὧὫὨὢὨὭὣὢὫὪ(gate.Id, FieldObjectType.Gate))
                 {
-                    var icon = ὢὣὬὢὫὦὮὬὡὨὯ.ὥὮὬὧὠὯὧὨὣὩὮ(gate.Id, FieldObjectType.Gate);
+                    var icon = ὠὡὠὭὠὦὫὠὨὭὯ.ὤὬὩὨὢὭὮὭὬὭὢ(gate.Id, FieldObjectType.Gate);
                     exit.AutoMove = icon != null && icon.AvailableAutoMove != 0 && icon.AutoMoveInsideNpcId <= 0 &&
                         !string.IsNullOrEmpty(icon.IconSpriteName);
                 }
@@ -84,9 +84,9 @@ internal sealed partial class GameReader
     // 独立计算路径，不修改角色的目的地、移动模式或游戏正在使用的导航路径。
     private MapWalk? MeasureWalk(GameFieldManager field, Vector3 target)
     {
-        var player = field.ὭὩὩὯὠὪὯὢὯὬὬ;
-        if (player == null || player.ὦὨὩὦὦὣὣὠὦὥὫ == null) return null;
-        var agent = player.ὦὨὩὦὦὣὣὠὦὥὫ.ὠὣὮὤὮὠὯὮὣὯὥ;
+        var player = field.ὥὥὬὫὪὫὫὭὮὭὤ;
+        if (player == null || player.ὣὯὦὭὫὫὨὤὮὭὯ == null) return null;
+        var agent = player.ὣὯὦὭὫὫὨὤὮὭὯ.ὦὬὦὪὣὦὦὮὡὨὤ;
         var mask = agent != null ? agent.areaMask :
             (1 << NavMesh.GetAreaFromName("Walkable")) | (1 << NavMesh.GetAreaFromName("QuestFloor"));
         var origin = player.transform.position;
@@ -121,13 +121,13 @@ internal sealed partial class GameReader
             !int.TryParse(parts[3], out int id) || !int.TryParse(parts[4], out int to) ||
             command.Width != Screen.width || command.Height != Screen.height || command.HoldMs > 500 ||
             mapObjectsPackId != pack || TravelPack()?.Id != pack || IsBlocked() ||
-            Singleton<AppManager>.m_Instance.IsActiveUILoading() || ὫὨὨὣὠὥὢὠὪὮὣ.ὢὢὡὪὯὨὢὦὭὫὯ is not GameFieldDefaultUI ||
-            Singleton<QuestNavigationManager>.m_Instance?.ὥὥὤὫὤὤὪὮὮὫὤ == true) return false;
-        var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ;
-        if (!field.ὭὮὣὬὢὥὠὬὩὦὨ || field.ὮὮὧὧὩὤὯὥὢὦὤ.Id != from || field.ὭὩὩὯὠὪὯὢὯὬὬ == null) return false;
+            Singleton<AppManager>.m_Instance.IsActiveUILoading() || ὬὮὣὮὧὩὧὯὠὬὪ.ὯὢὣὤὥὮὨὪὯὮὪ is not GameFieldDefaultUI ||
+            Singleton<QuestNavigationManager>.m_Instance?.ὤὠὡὬὤὫὧὮὮὨὮ == true) return false;
+        var field = GameFieldManager.ὮὢὬὢὡὠὯὠὬὥὧ;
+        if (!field.ὣὩὩὥὡὣὩὫὭὨὣ || field.ὧὠὡὣὤὯὤὯὧὨὭ.Id != from || field.ὥὥὬὫὪὫὫὭὮὭὤ == null) return false;
         var gate = mapObjects.FirstOrDefault(m => m.Id == from)?.Gates.FirstOrDefault(g => g.Id == id);
         if (gate == null || to <= 0 || GateDestination(gate) != to) return false;
         var spot = ActiveGate(field, id, to);
-        return spot != null && (!checkDirection || MeasureWalk(field, spot.ὤὫὣὭὠὡὯὣὦὯὡ)?.Direction() == command.Key);
+        return spot != null && (!checkDirection || MeasureWalk(field, spot.ὪὮὣὮὥὥὦὯὭὦὤ)?.Direction() == command.Key);
     }
 }
