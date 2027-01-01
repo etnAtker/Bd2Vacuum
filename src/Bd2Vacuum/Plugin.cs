@@ -48,7 +48,7 @@ public sealed partial class Plugin : IRuntime
             settingsChanged = true;
         }
         tab = Math.Clamp(state.Tab, 0, Tabs.Length - 1);
-        collectibles = new(host.Error);
+        collectibles = new(reader, host.Error);
         input = new UnityInput(reader, Complete, Log, OverPanel, () => number != null);
         input.Bind(OverlayVisible);
         CounselingHint.Bind(settings.CounselingHint, host.Error);

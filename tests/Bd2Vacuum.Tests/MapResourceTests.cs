@@ -5,20 +5,56 @@ internal static class MapResourceTests
 {
     public static void Run(Action<string, Action> check)
     {
-        check("一次性调查点高亮覆盖收藏品和纯道具，排除无奖励和已调查对象", () =>
+        check("一次性收集指示器覆盖收藏品和纯道具，排除无奖励和已调查对象", () =>
         {
-            Assert(ResearchPoint.Uncollected(12, 0, false) && ResearchPoint.Uncollected(0, 3, false) &&
-                ResearchPoint.Uncollected(12, 3, false), "漏掉未收集的一次性奖励");
-            Assert(!ResearchPoint.Uncollected(0, 0, false) && !ResearchPoint.Uncollected(12, 0, true) &&
-                !ResearchPoint.Uncollected(0, 3, true) && !ResearchPoint.Uncollected(12, 3, true),
+            Assert(Collectible.Uncollected(12, 0, false) && Collectible.Uncollected(0, 3, false) &&
+                Collectible.Uncollected(12, 3, false), "漏掉未收集的一次性奖励");
+            Assert(!Collectible.Uncollected(0, 0, false) && !Collectible.Uncollected(12, 0, true) &&
+                !Collectible.Uncollected(0, 3, true) && !Collectible.Uncollected(12, 3, true),
                 "无奖励或已调查对象仍有高亮");
         });
         check("普通调查点靠近时保留游戏描边，特殊调查点由探查状态决定", () =>
         {
-            Assert(ResearchPoint.NativeHighlight(false, true, false) && !ResearchPoint.NativeHighlight(false, false, true),
+            Assert(Collectible.NativeHighlight(false, true, false) && !Collectible.NativeHighlight(false, false, true),
                 "普通调查点没有按交互距离判定");
-            Assert(ResearchPoint.NativeHighlight(true, false, true) && !ResearchPoint.NativeHighlight(true, true, false),
+            Assert(Collectible.NativeHighlight(true, false, true) && !Collectible.NativeHighlight(true, true, false),
                 "特殊调查点没有按探查状态判定");
+        });
+        check("首次进图无需触发调查点，待机稳定后即可点亮", () =>
+        {
+            Assert(Collectible.CanSwitchOutline(true, false, ResearchOutline.Idle, false), "遗漏初始待机的调查点");
+            Assert(!Collectible.CanSwitchOutline(true, false, ResearchOutline.Idle, true), "打断待机过渡");
+            Assert(!Collectible.CanSwitchOutline(false, true, ResearchOutline.Idle, false), "撤下提示时覆盖了待机动画");
+        });
+        check("调查点只切换稳定的描边状态，保留其他动画和游戏自身的描边", () =>
+        {
+            Assert(Collectible.CanSwitchOutline(true, false, ResearchOutline.Off, false), "未能从关闭状态开启描边");
+            Assert(Collectible.CanSwitchOutline(false, true, ResearchOutline.On, false), "未能撤下插件描边");
+            Assert(!Collectible.CanSwitchOutline(false, false, ResearchOutline.On, false), "撤下了游戏原生描边");
+            Assert(!Collectible.CanSwitchOutline(true, true, ResearchOutline.On, false), "重复播放描边");
+            foreach (var show in new[] { true, false })
+            {
+                Assert(!Collectible.CanSwitchOutline(show, true, ResearchOutline.Other, false), "打断了其他动画");
+                Assert(!Collectible.CanSwitchOutline(show, true, show ? ResearchOutline.Off : ResearchOutline.On, true),
+                    "打断了动画过渡");
+            }
+        });
+        check("展开地图只在玩家图标仍处于插件设置的位置时恢复层级", () =>
+        {
+            Assert(Collectible.CanRestorePlayer(7, 7, 6), "未恢复插件调整的顺序");
+            Assert(!Collectible.CanRestorePlayer(-1, 7, 6) && !Collectible.CanRestorePlayer(7, 8, 7) &&
+                !Collectible.CanRestorePlayer(7, 7, 5), "覆盖了游戏刷新后的顺序");
+        });
+        check("一次性收集指示器只标记可领取且尚未开始开箱的一次性宝箱", () =>
+        {
+            Assert(Collectible.Unopened(true, true, false), "遗漏一次性宝箱");
+            Assert(!Collectible.Unopened(false, true, false) && !Collectible.Unopened(true, false, false) &&
+                !Collectible.Unopened(true, true, true), "误标可再生奖励、已开启或正在开启的宝箱");
+        });
+        check("一次性收集指示器只在当前章节的所在地图显示", () =>
+        {
+            Assert(Collectible.CurrentPage(1, 2, 1, 2) && !Collectible.CurrentPage(1, 2, 1, 3) &&
+                !Collectible.CurrentPage(1, 2, 2, 2), "预览其他地图时误用当前场景坐标");
         });
         check("章节标签按类型区分同号章节，拖动顺序不改变章号", () =>
         {

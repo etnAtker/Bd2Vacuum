@@ -2,7 +2,7 @@
 
 [游戏版本适配 SOP](probe-adaptation.md) · [游戏状态与输入](game-state.md) · [开发指南](development.md)
 
-适用客户端为 **1231**，业务模块 **0.9.5**，`Assembly-CSharp.dll` 的 MVID 为 `7126a73f-f6ff-47c9-a090-db0492d5d5a3`。本文覆盖插件源码直接使用的 **390 个不同混淆名称**，其中 32 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调，24 个方法名用于定位鼠标轮询、收线按键、战斗调序、谈心选项刷新和采样版的 V2 行动结算。
+适用客户端为 **1231**，业务模块 **0.9.5**，`Assembly-CSharp.dll` 的 MVID 为 `7126a73f-f6ff-47c9-a090-db0492d5d5a3`。本文覆盖插件源码直接使用的 **400 个不同混淆名称**，其中 33 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调，24 个方法名用于定位鼠标轮询、收线按键、战斗调序、谈心选项刷新和采样版的 V2 行动结算。
 
 ## 查阅与维护
 
@@ -11,7 +11,7 @@
 - 类型行标出外层类型或全局命名空间。混淆的数据类型可通过表中标注的返回值、集合元素或访问路径定位。中文含义描述插件使用的条件，不能据此推断游戏内所有用途。
 - 首次使用、替换或移除混淆名称时，同步维护对应行。客户端更新时复核所属类型、赋值分支、取值单位及枚举含义，核对版本和 MVID。
 
-[主线与战斗](#主线与战斗) · [战术教材](#战术教材) · [战斗采样](#战斗采样) · [装备制造与收藏](#装备制造与收藏) · [章节与奖励汇总](#章节与奖励汇总) · [地图布置与场景对象](#地图布置与场景对象) · [一次性调查点高亮](#一次性调查点高亮) · [怪物与制伏结算](#怪物与制伏结算) · [出口与移动路径](#出口与移动路径) · [自用天赋与技能次数](#自用天赋与技能次数) · [地图预览与固定传送阵](#地图预览与固定传送阵) · [寻路目标与确认回调](#寻路目标与确认回调) · [列表与拖动](#列表与拖动) · [自动钓鱼](#自动钓鱼) · [谈心答案提示](#谈心答案提示)
+[主线与战斗](#主线与战斗) · [战术教材](#战术教材) · [战斗采样](#战斗采样) · [装备制造与收藏](#装备制造与收藏) · [章节与奖励汇总](#章节与奖励汇总) · [地图布置与场景对象](#地图布置与场景对象) · [一次性收集指示器](#一次性收集指示器) · [怪物与制伏结算](#怪物与制伏结算) · [出口与移动路径](#出口与移动路径) · [自用天赋与技能次数](#自用天赋与技能次数) · [地图预览与固定传送阵](#地图预览与固定传送阵) · [寻路目标与确认回调](#寻路目标与确认回调) · [列表与拖动](#列表与拖动) · [自动钓鱼](#自动钓鱼) · [谈心答案提示](#谈心答案提示)
 
 ## 主线与战斗
 
@@ -309,7 +309,7 @@
 
 | 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 插件方法 |
 |---|---|---|---|---|
-| `ὠὢὦὬὬὭὬὤὯὩὯ` | `FieldRewardObjectController` | 枚举 | 奖励物类别，别名 `BoxType`。只统计普通箱和隐藏箱 | `LoadMapObjects` |
+| `ὠὢὦὬὬὭὬὤὯὩὯ` | `FieldRewardObjectController` | 枚举 | 奖励物类别，别名 `BoxType`。地图资源统计普通箱和隐藏箱，收集指示器筛选一次性宝箱 | `LoadMapObjects` |
 | `ὮὥὩὪὨὮὠὦὠὥὯ` | 全局 | 类 | 场景动态记录，别名 `FieldData`。提供怪物刷新、奖励已取集合与制伏队列 | `AvailableMonsters` |
 | `ὪὢὭὧὭὨὯὪὬὩὧ` | 全局 | 枚举 | 场景对象类别，别名 `FieldObjectType`。区分出口、固定阵、怪物和 NPC | `LoadMapObjects` |
 | `ὪὥὢὡὬὥὮὣὯὢὦ` | 全局 | 类 | 固定传送阵表查询 | `LoadMapObjects` |
@@ -326,16 +326,16 @@
 | `ὤὨὡὨὭὡὥὣὪὡὦ` | 奖励组汇总项 | 字段 `int` | 该组奖励总数，扣除已取数得到剩余数量 | `LoadMapObjects` |
 | `ὣὩὩὥὡὣὩὫὭὨὣ` | `GameFieldManager` | 属性 `bool` | 场景加载完成标志。切图时清除，为假时停止读取场景目标和方向键移动 | `ReadMapObjects` |
 | `ὧὠὡὣὤὯὤὯὧὨὭ` | `GameFieldManager` | 属性 `MapTable` | 角色实际所在地图的 `MapTable`，用于核对章节和地图 ID，独立于预览页 | `ReadMapObjects` |
-| `ὡὪὬὥὣὡὠὤὤὩὫ` | `GameFieldManager` | 属性 `List<FieldRewardObjectController>` | 当前场景的奖励物控制器列表，统计激活的普通箱与隐藏箱 | `ReadMapObjects` |
+| `ὡὪὬὥὣὡὠὤὤὩὫ` | `GameFieldManager` | 属性 `List<FieldRewardObjectController>` | 当前场景的奖励物控制器列表，供地图资源和收集指示器筛选 | `ReadMapObjects` |
 | `ὨὢὧὢὠὣὢὧὨὫὢ` | `GameFieldManager` | 属性 `List<FieldMonsterController>` | 当前场景的怪物控制器列表，用于统计可召集和可制伏目标 | `ReadMapObjects` |
 | `ὭὭὦὩὠὮὣὫὤὫὯ` | `ὮὥὩὪὨὮὠὦὠὥὯ` | 方法 | 按章节和组 ID 判断是否已有奖励领取记录，避免查询时创建集合 | `ReadMapObjects` |
 | `ὣὮὤὫὦὩὣὧὣὠὦ` | `ὮὥὩὪὨὮὠὦὠὥὯ` | 方法 | 取该组已领取对象集合，读取 `Count`，只在记录存在时调用 | `ReadMapObjects` |
 | `ὣὨὨὦὦὠὥὭὯὭὥ` | `FieldRewardObjectController` | 属性 | 奖励物控制器绑定的奖励对象数据，属性与返回类型同名 | `ReadMapObjects` |
-| `ὡὫὡὣὮὠὣὠὪὩὡ` | `ὣὨὨὦὦὠὥὭὯὭὥ` | 字段 `int` | 奖励对象类别，按 `BoxType` 判断普通箱或隐藏箱 | `ReadMapObjects` |
+| `ὡὫὡὣὮὠὣὠὪὩὡ` | `ὣὨὨὦὦὠὥὭὯὭὥ` | 字段 `int` | 奖励对象类别，按 `BoxType` 区分普通箱、隐藏箱和一次性宝箱 | `ReadMapObjects` |
 
-## 一次性调查点高亮
+## 一次性收集指示器
 
-[CollectibleHighlight.cs](../src/Bd2Vacuum/Game/CollectibleHighlight.cs) · [调查点筛选和原生描边](game-state.md#一次性调查点高亮)
+[CollectibleHighlight.cs](../src/Bd2Vacuum/Game/CollectibleHighlight.cs) · [目标筛选、描边与位置提示](game-state.md#一次性收集指示器)
 
 | 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 插件方法 |
 |---|---|---|---|---|
@@ -349,6 +349,17 @@
 | `ὫὧὭὫὭὭὨὨὪὫὯ` | `ὡὦὥὮὣὦὦὢὥὠὣ` | 方法 | 单参数重载，按对象表 ID 查询当前章节已调查集合 | `HighlightCurrentMap` |
 | `ὢὦὮὩὤὮὬὭὠὦὡ` | `FieldObjectBase` | 属性 `bool` | 游戏上次更新的交互范围状态，普通点在范围内时保留原生描边 | `NativeHighlight` |
 | `ὢὦὢὬὭὦὭὠὧὨὣ` | `FieldResearchObjectController` | 属性 `bool` | 特殊点是否正被探查天赋发现，已发现时保留原生描边 | `NativeHighlight` |
+| `ὥὧὨὢὯὦὣὣὡὨὣ` | 全局 | 枚举 | 奖励重置方式，`ResetByOneTime` 表示一次性领取 | `HighlightCurrentMap` |
+| `ὧὣὡὣὫὥὬὦὢὯὮ` | `ὣὨὨὦὦὠὥὭὯὭὥ` | 字段 `ὥὧὨὢὯὦὣὣὡὨὣ` | 一次性宝箱须同时匹配重置方式和 `UniqueBox` | `HighlightCurrentMap` |
+| `ὩὤὦὮὧὦὤὭὥὣὩ` | `FieldRewardObjectController` | 属性 `bool` | 游戏按当前章节的奖励记录更新的可领取状态 | `HighlightCurrentMap` |
+| `ὩὥὠὧὢὣὢὥὥὣὭ` | `FieldRewardObjectController` | 反射字段 `bool` | 进入开箱结算后置为真，重新激活时清除。结算时撤下箭头和地图标记 | `HighlightCurrentMap` |
+| `ὦὭὠὥὨὦὠὤὣὫὯ` | 全局 | 枚举 | 方向箭头类型 `ArrowColor`，调查点使用 `Green` 子节点，宝箱使用 `Blue` | `Arrow` |
+| `ὬὬὮὤὩὣὬὬὧὬὥ` | `ὬὮὣὮὧὩὧὯὠὬὪ` | 静态方法 | 在游戏 UI 列表按类型名获取 `GameFieldDefaultUI` 或 `MapUI`，另行确认可见性 | `Refresh` |
+| `ὡὧὫὣὮὬὩὢὠὡὫ` | `FieldMinimapObjectIcon` | 属性 `FieldObjectBase` | 原生地图图标当前绑定的场景对象，按实例去重 | `CollectibleMap.Bind` |
+| `ὧὥὯὣὫὣὩὫὦὮὠ` | `FieldMinimapObjectIcon` | 属性 `bool` | `SetActive` 设置的图标显示状态，同时检查图标组件是否启用 | `CollectibleMap.Bind` |
+| `ὨὯὦὮὤὮὪὭὨὠὩ` | `ὭὭὯὡὯὣὫὤὭὠὦ` | 静态方法 | 将对象世界坐标的 X、Z 按地图比例和偏移投影到地图局部坐标 | `CollectibleMap.Show` |
+| `ὧὯὤὫὣὢὠὬὮὡὢ` | 全局 | 枚举 | 交互图标类别，`UniqueBox` 用于查询宝箱的原生图标名 | `CollectibleMap.Show` |
+| `ὥὧὮὠὬὯὨὡὦὡὫ` | `UISprite` | 属性 `SpriteAtlas` | 从地图图标模板的图集读取调查点和宝箱精灵 | `CollectibleMap.SpriteFrom` |
 
 ## 怪物与制伏结算
 

@@ -12,13 +12,13 @@ internal static class MigrationTests
                 settings.Execution.HoldMs == 150 && settings.MainStory.StoryTimeoutSeconds == 180 && !settings.MainStory.UseBattleSolver && !settings.WriteLog &&
                 settings.Fishing is { MaxCasts: 0, AutoSell: true, SellAtPercent: 90 }, "旧配置加载失败");
         });
-        check("便利性功能独立保存，谈心答案提示和调查点高亮默认开启", () =>
+        check("便利性功能独立保存，谈心答案提示和一次性收集指示器默认开启", () =>
         {
             var mute = AppSettings.Parse("""{"muteOnFocusLoss":true}""");
             var back = AppSettings.Parse("""{"rightClickBack":true}""");
             var noHighlight = AppSettings.Parse("""{"collectibleHighlight":false}""");
             Assert(!noHighlight.CollectibleHighlight && noHighlight.CounselingHint,
-                "关闭调查点高亮时影响了谈心答案提示");
+                "关闭一次性收集指示器时影响了谈心答案提示");
             Assert(mute.MuteOnFocusLoss && !mute.RightClickBack && !back.MuteOnFocusLoss && back.RightClickBack,
                 "便利性功能开关相互影响");
             var json = Newtonsoft.Json.Linq.JObject.Parse(mute.Serialize());

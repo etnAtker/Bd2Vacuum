@@ -201,13 +201,35 @@ public sealed class EquipmentCraftMaterial
     public int Owned { get; set; }
 }
 
-internal static class ResearchPoint
+internal enum CollectibleKind { Normal, Special, Chest }
+internal enum ResearchOutline { Other, Idle, Off, On }
+
+internal static class Collectible
 {
     // MapUI.GetOnceRewardInfos 同时统计收藏品和纯道具奖励。
     public static bool Uncollected(int collectionId, int rewardType, bool researched) =>
         !researched && (collectionId != 0 || rewardType != 0);
 
     public static bool NativeHighlight(bool special, bool nearby, bool detected) => special ? detected : nearby;
+
+    public static bool CanSwitchOutline(bool show, bool owned, ResearchOutline current, bool transitioning)
+    {
+        if (transitioning) return false;
+        return current switch
+        {
+            ResearchOutline.Idle or ResearchOutline.Off => show,
+            ResearchOutline.On => !show && owned,
+            _ => false
+        };
+    }
+
+    public static bool CanRestorePlayer(int placed, int current, int layer) =>
+        placed > 0 && current == placed && layer == placed - 1;
+
+    public static bool Unopened(bool once, bool available, bool opening) => once && available && !opening;
+
+    public static bool CurrentPage(int pack, int map, int previewPack, int previewMap) =>
+        pack == previewPack && map == previewMap;
 }
 
 public sealed class MapResourceState

@@ -246,7 +246,7 @@ internal sealed partial class GameReader
             WinVisible = result != null && IsVisible(Field(result, "_winObject") as GameObject),
             LoseVisible = result != null && IsVisible(Field(result, "_loseObject") as GameObject) };
     }
-    private object? Field(object owner, string name)
+    internal object? Field(object owner, string name)
     {
         var key = owner.GetType().FullName + ":" + name;
         if (!fields.TryGetValue(key, out var field))

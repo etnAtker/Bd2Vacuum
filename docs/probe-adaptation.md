@@ -43,7 +43,7 @@ Select-String -Path 'src/Bd2Vacuum/Game/*.cs' -Pattern '[ὠ-Ὧ]+|\bField\(|Get
 | 插件文件 | 核验重点 |
 |---|---|
 | [CounselingHint.cs](../src/Bd2Vacuum/Game/CounselingHint.cs) | 核对 `VisualNovelSelectChoiceItem.StateUI` 的[刷新方法](probe-symbols.md#谈心答案提示)、`_root` 和 `_friendshipCounselingCorrect`。确认谈心选项打乱后保留原始索引，回放使用该索引与 `CorrectSelectDialogIndex` 比较 |
-| [CollectibleHighlight.cs](../src/Bd2Vacuum/Game/CollectibleHighlight.cs) | 对照 `MapUI.GetOnceRewardInfos` 核对[调查点类别、奖励字段和已调查记录](probe-symbols.md#一次性调查点高亮)。确认 `ActiveHighlightedResearchObject(bool)` 只播放描边动画，核对靠近、离开和探查结束时的状态及 `OutLineOFF` 动画名 |
+| [CollectibleHighlight.cs](../src/Bd2Vacuum/Game/CollectibleHighlight.cs) | 对照 `MapUI.GetOnceRewardInfos` 核对[调查点类别、奖励字段和已调查记录](probe-symbols.md#一次性收集指示器)。确认 `ActiveHighlightedResearchObject(bool)` 只播放描边动画，核对首次进图的 `ObjectOutLineIdle` 和靠近、离开、探查结束时的 `OutLineON`、`OutLineOFF` 状态名，确认插件跳过其他动画和过渡。检查 `UniqueBox` 的重置类型、领取和开箱状态，确认宝箱动画由游戏控制。核对箭头子节点、材质、两种地图的投影、图集、迷雾和玩家图标层级 |
 | `GameReader.cs`、`GameReader.Equipment.cs` | 快速探索忙碌状态、战斗结算、制造角色、配方与数量控件。制造列表和详情分别沿继承链查找角色字段 |
 | `GameReader.MapResource.cs`、`GameReader.MapTalents.cs` | 章节分类、奖励缓存、服务器时间、角色库存索引。对照 [MapResourcePlanner](../src/Bd2Vacuum/Tasks/MapResourcePlanner.cs) 检查制伏、吸取、探查、召集的枚举数值 |
 | `GameReader.MapObjects.cs`、`GameReader.MapRoutes.cs` | 怪物基类上的可制伏条件、待提交和等待结果两个非公开静态队列、出口条件与随机落点标记。静态队列由 `OverwhelmPending` 单独读取 |
@@ -116,7 +116,7 @@ if ($LASTEXITCODE) { throw '请核对审计报告和错误输出' }
 
 - 主线核对任务进度、选中章节、剧情、自动战斗、结算和领奖。
 - 谈心核对初次选项标记、切换开关、手动选择后的好感度结算和回放标记，普通剧情选项不显示提示。
-- 在有收藏品和纯道具奖励的地图核对[一次性调查点高亮](game-state.md#一次性调查点高亮)。关闭开关时，普通点靠近后仍有描边，特殊点仍可通过探查发现。领取后离开交互范围并结束探查，再次进入地图，已领取的点应无插件描边。
+- 在有收藏品和纯道具奖励的地图核对[一次性收集指示器](game-state.md#一次性收集指示器)。进图后保持原地，确认未触发的普通点和隐藏点直接显示描边。关闭开关时，普通点靠近后仍有描边，特殊点仍可通过探查发现。领取后离开交互范围并结束探查，再次进入地图，已领取的点应无插件提示。检查普通点白箭头、特殊点绿箭头、一次性宝箱蓝箭头和两种地图的图标。在未探索区域核对两种地图上的标记、迷雾和探索进度，确认玩家图标未被遮挡。切换预览页、开箱、探查和热重载时检查重复和残留。核对开关切换时调查点的其他动画和宝箱动画不被重播，关闭后保留游戏自行调整的图层顺序。
 - 装备核对列表拖动、角色、配方、批量和材料。制造会实际消耗资源。
 - 地图核对天赋预算、制伏结算、路线、固定阵与移动确认目标。
 - 钓鱼核对长按、提竿和收线、弹窗与停止时的松键。测试前确认自动卖鱼设置。
