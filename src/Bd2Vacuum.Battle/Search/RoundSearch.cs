@@ -5,6 +5,38 @@ internal static class RoundSearch
 {
     private sealed record Node(Board State, Placement[][] Path, long EnemyHp, long AllyHp);
 
+    // 只给首轮枚举排序。覆盖按出手前的格子估算，击退、嘲讽、击杀换目标仍由完整模拟决定。
+    private static int[] PreferredColumns(Encounter battle, Board board, Fighter[] team)
+    {
+        var rules = battle.Rules;
+        var enemies = new Fighter?[rules.Cells];
+        foreach (var u in board.Units)
+            if (!battle.IsAlly(u.Id) && u.Hp > 0) enemies[u.Cell] = u;
+        var threats = battle.Opposing.Where(s => s.InitialAction > 0).Select(s => s.Actor).ToHashSet();
+        var result = new int[team.Length];
+        if (enemies.All(u => u == null)) return result;
+        for (int i = 0; i < team.Length; i++)
+        {
+            int id = team[i].Id;
+            var choice = new ActionChoices(battle, board, id, battle.FirstTurn);
+            var skill = choice.Count > 0 && choice.BaseCost <= board.BlueSp ? choice.Skill : choice.Skill.Basic;
+            if (skill?.Damage == null || skill.FixedCell.HasValue) continue;
+            int best = -1;
+            for (int col = 0; col < rules.Width; col++)
+            {
+                int main = Targeting.Main(enemies, rules.Width, col, skill.Skip);
+                int score = 0;
+                foreach (int cell in Targeting.Area(rules, main, skill.Range, skill.Radius))
+                    if (enemies[cell] is { } target)
+                        score += target.OnDestroyed != null ? 1 : threats.Contains(target.Id) ? 3 : 2;
+                if (score <= best) continue;
+                best = score;
+                result[i] = col;
+            }
+        }
+        return result;
+    }
+
     private static bool HurtsOwnSide(Skill skill)
     {
         if (skill.SelfDestruct) return true;
@@ -29,7 +61,8 @@ internal static class RoundSearch
 
     // 六轮允许首轮使用的九回合冷却技能再次出手。
     internal static Solution? Solve(Encounter battle, SearchProfile profile, bool quickFirst, int maxRounds = 6,
-        CancellationToken token = default, bool quickOnly = false, Func<Placement[], bool>? tried = null, Func<bool>? stop = null)
+        CancellationToken token = default, bool quickOnly = false, Func<Placement[], bool>? tried = null, Func<bool>? stop = null,
+        bool compact = false)
     {
         int width = profile.Width;
         bool lethal = profile.Lethal;
@@ -40,11 +73,12 @@ internal static class RoundSearch
             if (quick != null) return quick;
         }
         if (quickOnly) return null;
-        return Search(battle, width, maxRounds, token, lethal, false, ref openings, ref followups, tried, stop);
+        return Search(battle, width, maxRounds, token, lethal, false, ref openings, ref followups, tried, stop, compact);
     }
 
     private static Solution? Search(Encounter battle, int width, int maxRounds, CancellationToken token,
-        bool lethal, bool quick, ref int openings, ref int followups, Func<Placement[], bool>? tried, Func<bool>? stop)
+        bool lethal, bool quick, ref int openings, ref int followups, Func<Placement[], bool>? tried, Func<bool>? stop,
+        bool compact = false)
     {
         var allies = battle.Allies.Select(u => u.Id).ToHashSet();
         int living = battle.Allies.Count(u => u.Hp > 0);
@@ -84,8 +118,12 @@ internal static class RoundSearch
                     orders = Enumerable.Range(0, team.Length).SelectMany(i => FormationSearch.Enumerate(
                         battle.Rules, [.. team.Skip(i), .. team.Take(i)], blocked: blocked, fixedOrder: true));
                 }
+                else if (round == 1 && !lethal && battle.Pets.Length == 0 && team.Length >= 4)
+                    orders = FormationSearch.Enumerate(battle.Rules, team, blocked: blocked,
+                        preferred: PreferredColumns(battle, node.State, team));
                 else if (blocked.Length > 0 || battle.Pets.Length != 0)
-                    orders = FormationSearch.Enumerate(battle.Rules, team, rows, blocked, fixedOrder: quick);
+                    orders = FormationSearch.Enumerate(battle.Rules, team, rows, blocked, fixedOrder: quick,
+                        singleColumn: compact && team.Length >= 3);
                 else
                 {
                     if (!formations.TryGetValue((team.Length, rows), out var cached))

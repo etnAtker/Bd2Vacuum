@@ -1,6 +1,6 @@
 namespace Bd2Vacuum.Battle;
 
-public sealed record Placement(int Actor, int Cell, bool Cast = false, int Burst = 0, bool Normal = false);
+public readonly record struct Placement(int Actor, int Cell, bool Cast = false, int Burst = 0, bool Normal = false);
 public sealed record Solution(Placement[][] Orders, int Openings, int Finishes)
 {
     public Placement[] First => Orders[0];
@@ -13,7 +13,7 @@ public static class FormationSearch
 {
     // 对移动方向和目标只取决于列号的行动，每种列分配只保留一种不重叠的排法。
     public static IEnumerable<Placement[]> Enumerate(Rules rules, Fighter[] team, bool allRows = false,
-        int[]? blocked = null, bool fixedOrder = false)
+        int[]? blocked = null, bool fixedOrder = false, bool singleColumn = false, int[]? preferred = null)
     {
         if (rules.Width < 1 || rules.Cells < rules.Width || rules.Cells % rules.Width != 0 ||
             team.Length == 0 || team.Length > rules.Cells || team.Select(u => u.Id).Distinct().Count() != team.Length)
@@ -34,8 +34,11 @@ public static class FormationSearch
             {
                 if (used[i] || fixedOrder && i != index) continue;
                 used[i] = true;
-                for (int col = 0; col < depth.Length; col++)
+                int first = preferred?[i] ?? 0;
+                for (int offset = 0; offset < depth.Length; offset++)
                 {
+                    int col = (first + offset) % depth.Length;
+                    if (singleColumn && index > 0 && col % rules.Width != moves[0].Cell % rules.Width) continue;
                     int row = depth[col];
                     while (blocked?.Contains(row * depth.Length + col) == true) row++;
                     int cell = row * depth.Length + col;
@@ -61,22 +64,6 @@ public static class FormationSearch
                 if (plan[j].Actor == move.Actor || plan[j].Cell == move.Cell) return false;
         }
         return true;
-    }
-
-    internal static Fighter[] Place(Fighter[] units, Placement[] plan, Rules rules, TurnBuffers? buffers = null)
-    {
-        if (plan.Length != units.Length || !ValidPositions(plan, rules)) throw new ArgumentException("出手队列或站位不合法");
-        var placed = new Fighter[plan.Length];
-        for (int i = 0; i < plan.Length; i++)
-        {
-            var move = plan[i];
-            Fighter? actor = null;
-            foreach (var u in units)
-                if (u.Id == move.Actor) { actor = u; break; }
-            if (actor == null) throw new ArgumentException("出手队列或站位不合法");
-            placed[i] = actor.Cell == move.Cell ? actor : buffers?.Position(actor, move.Cell) ?? actor with { Cell = move.Cell };
-        }
-        return placed;
     }
 
     // 只搜索几何覆盖。攻击者之前的队员击退，未出手队员不参与。覆盖相同时保留更短的前缀。
@@ -161,26 +148,27 @@ public static class FormationSearch
     }
 
     public static Solution? Solve(Encounter battle, CancellationToken token = default, bool quickFirst = false,
-        Func<Placement[], bool>? tried = null)
+        Func<Placement[], bool>? tried = null, Func<bool>? stopImproving = null)
     {
         // 教材优先搜索无需碰撞的击退路线，避免碰撞伤害改变后续选敌。
         var plan = SolveCore(battle with { AllowPushCollision = false }, token, quickFirst, tried);
         if (plan == null) return SolveCore(battle, token, quickFirst, tried);
         // 等待自爆或重召可能多耗数轮。允许碰撞时只补查能提前获胜的轮数。
         if (battle.AllowPushCollision && battle.Pets.Length > 0 && plan.Orders.Length > 1)
-            return SolveCore(battle, token, quickFirst, tried, plan.Orders.Length - 1) ?? plan;
+            return SolveCore(battle, token, quickFirst, tried, plan.Orders.Length - 1, stopImproving) ?? plan;
         return plan;
     }
 
     private static Solution? SolveCore(Encounter battle, CancellationToken token, bool quickFirst,
-        Func<Placement[], bool>? tried, int maxRounds = 6)
+        Func<Placement[], bool>? tried, int maxRounds = 6, Func<bool>? stop = null)
     {
         token.ThrowIfCancellationRequested();
         // 完整普攻配置可逐轮搜索。只有击退和技能配置的样本使用两轮短程搜索。
         if (battle.Friendly.All(s => s.Basic != null))
         {
             var profile = SearchProfile.Read(battle);
-            return RoundSearch.Solve(battle with { AllowDeaths = profile.Lethal && battle.AllowDeaths }, profile, quickFirst, maxRounds, token, tried: tried);
+            return RoundSearch.Solve(battle with { AllowDeaths = profile.Lethal && battle.AllowDeaths }, profile,
+                quickFirst, maxRounds, token, tried: tried, stop: stop);
         }
         if (battle.Pets.Length != 0)
             throw new NotSupportedException("多回合搜索缺少可用的普攻配置，需重新采样或适配普攻范围");

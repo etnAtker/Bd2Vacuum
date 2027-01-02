@@ -158,7 +158,8 @@ public static class BattleSequence
             int action = previous.RedActions[s.Actor];
             return action == 0 ? Basic(s.ForCostume(actor.ActiveCostume)) : s.ForCostume(action);
         }
-        var skills = new Skill[order == null ? battle.Opposing.Length : Math.Min(order.Length, actionLimit)];
+        int length = order == null ? battle.Opposing.Length : Math.Min(order.Length, actionLimit);
+        var skills = battle.Buffers?.Queue(length) ?? new Skill[length];
         if (order != null)
         {
             for (int i = 0; i < skills.Length; i++) skills[i] = Blue(order[i]);

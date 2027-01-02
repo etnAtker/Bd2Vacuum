@@ -213,6 +213,19 @@ internal static class BattleTests
             catch (ArgumentException) { return; }
             throw new Exception("未识别占用阵亡角色格子的布阵");
         });
+        check("自爆召唤队限量试探可重放的胜局，保留爆发与减员限制", () =>
+        {
+            foreach (int stage in new[] { 5, 6 })
+            {
+                var battle = Load(stage).Encounter();
+                var metrics = new SearchMetrics();
+                var trial = FormationTrials.Solve(battle, metrics: metrics)
+                    ?? throw new Exception($"未找到第 {stage} 关的召唤路线");
+                Assert(metrics.Expansions < 100000 && metrics.FirstWinMs.HasValue);
+                Assert(trial.Plan.Orders.Length <= (stage == 5 ? 5 : 3));
+                BattleSequence.VerifyVictory(battle, trial.Plan.Orders, trial.CriticalSeed);
+            }
+        });
         check("教材第 5 关从配置独立求解，减员后只安排存活角色行动", () =>
         {
             var scenario = Load(5);

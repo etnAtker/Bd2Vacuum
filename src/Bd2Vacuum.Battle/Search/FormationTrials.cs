@@ -46,6 +46,7 @@ public static partial class FormationTrials
         bool TimeToFinish() => clock.ElapsedMilliseconds >= milliseconds * 4L / 5;
         battle = battle with { Metrics = metrics, Buffers = new(battle.Rules.Cells) };
         var profile = SearchProfile.Read(battle);
+        long Remaining() => milliseconds <= 0 ? int.MaxValue : Math.Max(0, milliseconds * 4L / 5 - clock.ElapsedMilliseconds);
         // 预览有偏差时，从新盘面重新验证剩余指令。重新搜索未必能枚举到原来的站位。
         if (continuation is { Length: > 0 } && battle.Pets.Length == 0 && ValidContinuation(battle, continuation) &&
             tried?.Invoke(continuation[0]) != true &&
@@ -81,14 +82,29 @@ public static partial class FormationTrials
                 plan = selected;
             }
             if (plan == null && !(explore && (playerRandom || enemyRandom))) return null;
-            return Sample(battle, plan, explore, token, attempt * 16, TimeToFinish, tried, enemyRandom, candidate => Compare(candidate, true));
+            return Sample(battle, plan, explore, token, attempt * 16, TimeToFinish, Remaining, tried, enemyRandom,
+                candidate => Compare(candidate, true));
         }
 
         if (battle.Pets.Length == 1 && battle.Pets[0].Skill.SelfDestruct || battle.Friendly.Any(s => s.Basic == null))
         {
-            var plan = FormationSearch.Solve(battle, token, quickFirst: true, tried: tried);
+            if (battle.Pets.Length == 1 && battle.Friendly.All(s => s.Basic != null) && battle.Allies.Length >= 2)
+            {
+                // 召唤队先试同列集火或短程分散布阵。限制试探用时，未命中继续完整搜索。
+                var compact = battle with { AllowDeaths = lethal && battle.AllowDeaths };
+                long until = clock.ElapsedMilliseconds + Math.Min(3000, milliseconds / 4);
+                bool StopProbe() => milliseconds > 0 && clock.ElapsedMilliseconds >= until;
+                var early = !lethal && battle.Allies.Length >= 4 && battle.Pushes.Length == battle.Allies.Length
+                    ? Search(compact, 400, false, attempt * 16, token, StopProbe, tried: tried, maxRounds: 3).FirstOrDefault()
+                    : RoundSearch.Solve(compact, profile, false, lethal ? 6 : 3, token, tried: tried, stop: StopProbe, compact: true);
+                if (early != null && metrics != null) metrics.FirstWinMs ??= clock.ElapsedMilliseconds;
+                if (early != null && (!enemyRandom && !playerRandom ||
+                    Repeat(battle, early.Orders, CheckSamples, 1000, token, out _, CheckSamples, TimeToFinish) == CheckSamples) &&
+                    Evaluate(early, false) is { } win) return win;
+            }
+            var plan = FormationSearch.Solve(battle, token, quickFirst: true, tried: tried, stopImproving: TimeToFinish);
             // 没有其他可行开局时仍允许重试随机分支。
-            if (plan == null && tried != null) plan = FormationSearch.Solve(battle, token, quickFirst: true);
+            if (plan == null && tried != null) plan = FormationSearch.Solve(battle, token, quickFirst: true, stopImproving: TimeToFinish);
             return Evaluate(plan, false);
         }
         if (attempt == 0 && battle.FirstTurn == 1 && !battle.Incoming && battle.Pets.Length == 0 &&
@@ -99,7 +115,7 @@ public static partial class FormationTrials
         // 大队伍的即死战会枚举全部出手顺序和技能组合。先试一批布阵，给后续随机搜索留出时间。
         bool probe = lethal && battle.Allies.Count(u => u.Hp > 0) >= 4;
         Solution? Probe(int width, int index) =>
-            Search(battle, width, false, attempt * 16 + index, token, tried: tried).FirstOrDefault();
+            Search(battle, width, false, attempt * 16 + index, token, tried: tried, remaining: Remaining).FirstOrDefault();
         var direct = probe ? Probe(1200, 0) : null;
         long deadline = clock.ElapsedMilliseconds + Math.Min(lethal ? 1500 : 800, milliseconds / 4);
         bool interrupted = false;
@@ -122,7 +138,7 @@ public static partial class FormationTrials
     }
 
     private static TrialResult? Sample(Encounter battle, Solution? direct, bool explore, CancellationToken token, int offset,
-        Func<bool> finish, Func<Placement[], bool>? tried, bool enemyRandom, Func<Solution, Solution> compare)
+        Func<bool> finish, Func<long> remaining, Func<Placement[], bool>? tried, bool enemyRandom, Func<Solution, Solution> compare)
     {
         Solution? best = null;
         int most = 0;
@@ -138,7 +154,7 @@ public static partial class FormationTrials
                 int width = enemyRandom ? batch switch { 0 => 1600, 1 => 2400, _ => 4000 }
                     : batch < 5 ? 400 * (batch + 2) : 4000;
                 foreach (var candidate in Search(battle, width, true, offset + batch + (enemyRandom ? 1 : 2), token,
-                    () => best != null && finish(), tried: tried).Take(12))
+                    () => best != null && finish(), tried: tried, remaining: remaining).Take(12))
                     yield return candidate;
             }
         }
@@ -241,7 +257,7 @@ public static partial class FormationTrials
 
     private static IEnumerable<Solution> Search(Encounter battle, int budget, bool sampleCritical, int seed, CancellationToken token,
         Func<bool>? stop = null, Strategy? strategy = null, Func<Placement[], bool>? tried = null, int rotation = 0,
-        Node? prefix = null, int? maxRounds = null)
+        Node? prefix = null, int? maxRounds = null, Func<long>? remaining = null)
     {
         var random = new Random(seed);
         var allies = battle.Allies.Select(u => u.Id).ToHashSet();
@@ -274,6 +290,7 @@ public static partial class FormationTrials
         int horizon = maxRounds ?? (prefix == null ? SearchRounds : RepairRounds);
         for (int round = prefix?.Path.Length ?? 0; round < horizon && frontier.Count > 0; round++)
         {
+            long start = remaining?.Invoke() ?? 0;
             int turn = battle.FirstTurn + round * 2;
             var candidates = new Dictionary<((ulong Living, ulong Used, int Sp), Approach), Node>();
             foreach (var node in frontier)
@@ -291,8 +308,8 @@ public static partial class FormationTrials
                 var choices = team.Select(u => new ActionChoices(battle, board, u.Id, turn)).ToArray();
                 var indices = Enumerable.Range(0, team.Length).ToArray();
                 // 同一盘面的小队会反复抽到相同行动。随机结算必须逐次消耗随机数，不能合并。
-                var seen = !sampleCritical && team.Length is 1 or 2
-                    ? new HashSet<(Placement, Placement?)>() : null;
+                var seen = !sampleCritical && team.Length <= 3
+                    ? new HashSet<(Placement, Placement, Placement)>() : null;
                 for (int attempt = 0; attempt < budget / frontier.Count; attempt++)
                 {
                     token.ThrowIfCancellationRequested();
@@ -313,7 +330,8 @@ public static partial class FormationTrials
                         order[i] = new Placement(team[k].Id, cells[i], cast, cast ? level : 0, !cast && random.Next(100) < 80);
                     }
                     if (round == 0 && tried?.Invoke(order) == true) continue;
-                    if (seen != null && !seen.Add((order[0], order.Length == 2 ? order[1] : null))) continue;
+                    if (seen != null && !seen.Add((order[0], order.Length > 1 ? order[1] : default,
+                        order.Length > 2 ? order[2] : default))) continue;
                     if (round == 0) openings++;
                     else followups++;
                     Turn result;
@@ -371,7 +389,20 @@ public static partial class FormationTrials
             // 控制同一开局占用的名额，避免偶然的高伤害主导后续复测。
             var ranked = candidates.Values.GroupBy(n => n.Path[0]).SelectMany(g => g.OrderByDescending(n => n.Score).Take(4))
                 .OrderByDescending(n => n.Score);
-            frontier = strategy == null ? ranked.Take(32).ToList() : Diverse(ranked);
+            int width = 32;
+            if (remaining != null && round + 1 < horizon)
+            {
+                long left = remaining();
+                long perRound = left / (horizon - round - 1);
+                long elapsed = start - left;
+                // 按刚完成的一层估计后续吞吐量。同步减少候选和每层试探量，保留深入搜索的机会。
+                if (elapsed > perRound && elapsed > 0)
+                {
+                    budget = Math.Max(64, (int)(budget * perRound / elapsed));
+                    width = Math.Min(width, budget / 8);
+                }
+            }
+            frontier = strategy == null ? ranked.Take(width).ToList() : Diverse(ranked);
         }
     }
 

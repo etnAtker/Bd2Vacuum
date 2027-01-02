@@ -7,8 +7,18 @@ internal sealed class TurnBuffers(int cells)
     internal readonly List<Buff> Buffs = new();
     internal readonly Dictionary<(int Cell, int Range, int Radius), int[]> Areas = new();
     internal readonly Fighter?[] Grid = new Fighter?[cells];
+    internal readonly List<Fighter> EndOrder = new(cells);
+    internal readonly List<Buff> EndEffects = new();
+    internal readonly Dictionary<int, int> PetCosts = new();
+    private readonly Dictionary<int, Skill[]> queues = new();
     private readonly Dictionary<(int Actor, int Cell), (Fighter Source, Fighter Placed)> positions = new();
     private readonly Dictionary<int, (Skill Source, Skill Push)> pushes = new();
+
+    internal Skill[] Queue(int count)
+    {
+        if (!queues.TryGetValue(count, out var skills)) queues[count] = skills = new Skill[count];
+        return skills;
+    }
 
     // 编号相同的角色在下一节点可能已受伤或变身。仅复用来自同一实例的不可变副本。
     internal Fighter Position(Fighter actor, int cell)
@@ -98,7 +108,16 @@ internal sealed partial class SkillTurn
                 if (units[a.Id].Hp == 0)
                     foreach (var move in order)
                         if (move.Cell == units[a.Id].Cell) throw new ArgumentException("布阵占用阵亡角色的格子");
-            foreach (var u in FormationSearch.Place(team, order, battle.Rules, battle.Buffers)) units[u.Id] = u;
+            if (order.Length != team.Length || !FormationSearch.ValidPositions(order, battle.Rules))
+                throw new ArgumentException("出手队列或站位不合法");
+            foreach (var move in order)
+            {
+                if (!units.TryGetValue(move.Actor, out var actor) || actor.Hp <= 0 ||
+                    !battle.IsAlly(actor.Id) && battle.PetFor(actor.Id, previous) == null)
+                    throw new ArgumentException("出手队列或站位不合法");
+                if (actor.Cell != move.Cell)
+                    units[actor.Id] = battle.Buffers?.Position(actor, move.Cell) ?? actor with { Cell = move.Cell };
+            }
         }
         blue = previous.BlueSp;
         red = previous.RedSp;
@@ -214,7 +233,10 @@ internal sealed partial class SkillTurn
             if (blue < 0 || red < 0) throw new NotSupportedException("预约技能 SP 不足");
         }
         // 预扣整队费用后，只有首个消耗剩余 SP 的施法者取得余量。本轮出手回复的 SP 不参与倍率。
-        var spender = player ? skills.FirstOrDefault(s => s.Costume > 0 && s.RatePerRemainingSp != 0) : null;
+        Skill? spender = null;
+        if (player)
+            foreach (var s in skills)
+                if (s.Costume > 0 && s.RatePerRemainingSp != 0) { spender = s; break; }
         int remaining = spender == null ? 0 : blue;
         blue -= remaining;
         // 保存出手前的预约供准备画面核对，沉默会在我方行动中取消预约。
@@ -230,8 +252,12 @@ internal sealed partial class SkillTurn
         RefreshAuras();
         if (player) UpdateDeathTime();
         if (player && battle.Pets.Length > 0)
-            pendingPetCosts = skills.Where(s => s.Cost > 0 && battle.FindPet(s.Actor, summons) != null)
-                .ToDictionary(s => s.Actor, s => s.Cost);
+        {
+            pendingPetCosts = battle.Buffers?.PetCosts ?? new();
+            pendingPetCosts.Clear();
+            foreach (var s in skills)
+                if (s.Cost > 0 && battle.FindPet(s.Actor, summons) != null) pendingPetCosts.Add(s.Actor, s.Cost);
+        }
         foreach (var skill in skills)
         {
             pendingPetCosts?.Remove(skill.Actor);
@@ -527,15 +553,32 @@ internal sealed partial class SkillTurn
     private void ResolveEndEffects(ref HashSet<int>? revived)
     {
         // 按红方、蓝方各自的格号顺序，在效果到期前结算持续伤害和治疗。
-        foreach (var side in new[] { battle.Enemies, team })
-            foreach (var u in side.Where(u => units.ContainsKey(u.Id)).OrderBy(u => units[u.Id].Cell))
-                foreach (var b in buffs.Where(b => b.Target == u.Id &&
-                    Mod(b).Kind is ModifierKind.Dot or ModifierKind.Heal or ModifierKind.SpRegen).ToArray())
+        var ordered = battle.Buffers?.EndOrder ?? new();
+        var effects = battle.Buffers?.EndEffects ?? new();
+        var allies = team;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            ordered.Clear();
+            foreach (var u in pass == 0 ? battle.Enemies : allies)
+            {
+                if (!units.TryGetValue(u.Id, out var unit)) continue;
+                int index = ordered.Count;
+                while (index > 0 && ordered[index - 1].Cell > unit.Cell) index--;
+                ordered.Insert(index, unit);
+            }
+            foreach (var u in ordered)
+            {
+                // 结算可能清除旧效果或触发新效果，逐目标冻结本次要结算的列表。
+                effects.Clear();
+                foreach (var b in buffs)
+                    if (b.Target == u.Id && Mod(b).Kind is ModifierKind.Dot or ModifierKind.Heal or ModifierKind.SpRegen)
+                        effects.Add(b);
+                foreach (var b in effects)
                 {
                     if (!units.TryGetValue(u.Id, out var target) || target.Hp == 0) break;
                     if (Mod(b).Kind == ModifierKind.SpRegen)
                     {
-                        ChangeSp(side != battle.Enemies, (int)b.Effect.Rate);
+                        ChangeSp(pass == 1, (int)b.Effect.Rate);
                         continue;
                     }
                     if (Mod(b).Kind == ModifierKind.Heal)
@@ -553,5 +596,7 @@ internal sealed partial class SkillTurn
                         break;
                     }
                 }
+            }
+        }
     }
 }
