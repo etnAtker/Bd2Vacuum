@@ -24,6 +24,7 @@ internal sealed partial class GameReader
         {
             PackId = packId, MapId = field.ὧὠὡὣὤὯὤὯὧὨὭ.Id,
             FieldVisible = Visible<GameFieldDefaultUI>() != null,
+            Expelling = Singleton<FieldEncountManager>.m_Instance?.ὯὭὩὥὯὥὥὠὡὡὪ == true,
             SummaryReady = ὪὫὭὩὮὢὦὨὬὣὢ.ὮὥὮὧὢὥὫὬὬὭὢ
         };
         var packs = new List<MapResourcePack>();

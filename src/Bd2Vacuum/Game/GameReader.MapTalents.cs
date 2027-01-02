@@ -24,7 +24,12 @@ internal sealed partial class GameReader
     }
 
     private static bool IsMapTalent(TalentKind kind) => kind is TalentKind.FieldRewardResearch or
-        TalentKind.FieldRewardAbsorb or TalentKind.FieldMonsterSummon or TalentKind.Overwhelm;
+        TalentKind.FieldRewardAbsorb or TalentKind.FieldMonsterSummon or TalentKind.Overwhelm or TalentKind.Stealth;
+
+    // 剩余秒数的访问器会调用 TimerManager.Now()，只读效果截止点。
+    private static long StealthRemaining(TalentSkillManager manager, long now) =>
+        manager.TryGetTalentSkillDurationData(TalentKind.Stealth, out var stealth)
+            ? Math.Max(0, stealth.ὢὪὣὭὧὪὪὧὨὮὡ - now) : 0;
 
     // TalentExp 是累计值。快捷菜单用扣除较低等阶所需经验后的余额判断本阶是否已满。
     private static (int Exp, int NeedExp) ReadTalentExperience(int talentId, CharDBInfo character)
@@ -75,6 +80,7 @@ internal sealed partial class GameReader
             (animation != null && animation.ὫὬὢὭὡὤὥὩὧὭὠ);
         state.Catalyst = PlayerData.ὮὨὤὩὫὩὨὤὡὥὮ.Catalyst;
         state.ResearchActive = manager.IsTalentSkillReseaching(TalentKind.FieldRewardResearch);
+        state.StealthMs = StealthRemaining(manager, now);
         var skills = new List<MapTalent>();
         foreach (var character in characters.Values)
         {
@@ -95,12 +101,14 @@ internal sealed partial class GameReader
             var limited = kind is TalentKind.FieldRewardAbsorb or TalentKind.FieldMonsterSummon or TalentKind.Overwhelm;
             var (exp, needExp) = limited && row.Type != 1 && character.TalentLevel < talent.MaxLevel
                 ? ReadTalentExperience(row.TalentId, character) : (0, 0);
-            var until = kind == TalentKind.FieldRewardResearch ? TalentUsage.ὧὪὫὪὣὨὢὪὩὪὡ(skill.GroupId) : 0L;
+            var until = kind is TalentKind.FieldRewardResearch or TalentKind.Stealth
+                ? TalentUsage.ὧὪὫὪὣὨὢὪὩὪὡ(skill.GroupId) : 0L;
             var available = character.Hp > 0 && !ὡὡὠὠὤὡὧὭὧὨὮ.ὯὣὭὩὩὧὪὩὣὭὪ(character) &&
                 !talent.BanPackId.Contains(pack.ὮὤὯὡὯὤὥὤὧὯὤ.Id) &&
                 (!ὫὥὦὮὬὠὩὬὮὮὦ.ὣὪὪὠὬὪὠὥὪὯὬ() || ὤὭὢὥὯὬὣὦὭὦὬ.ὬὧὨὤὣὭὩὢὡὩὬ.Contains(skill.ClassType)) &&
                 !manager.IsDurationingSkill(skill.GroupId) &&
                 (until <= 0 || until <= now) &&
+                (kind != TalentKind.Stealth || state.StealthMs == 0 && !manager.IsTalentSkillDurationing(kind)) &&
                 (kind != TalentKind.FieldRewardResearch || !state.ResearchActive);
             skills.Add(new MapTalent
             {

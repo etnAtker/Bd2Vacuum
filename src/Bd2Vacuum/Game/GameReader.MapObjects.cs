@@ -130,10 +130,11 @@ internal sealed partial class GameReader
     {
         var field = GameFieldManager.ὮὢὬὢὡὠὯὠὬὥὧ;
         if (field == null || mapObjectsPackId != state.PackId || state.Maps.Length != mapObjects.Length) return;
+        var guards = state.HasGuards ? ReadGuards(field) : Array.Empty<Guard>();
         for (int i = 0; i < state.Maps.Length; i++)
         {
             var row = state.Maps[i];
-            if (!row.IsHuntingGround) ReadRoutes(field, mapObjects[i], row, row.MapId == state.MapId);
+            if (!row.IsHuntingGround) ReadRoutes(field, mapObjects[i], row, row.MapId == state.MapId, guards);
         }
     }
 
@@ -181,6 +182,8 @@ internal sealed partial class GameReader
         foreach (var monster in field.ὨὢὧὢὠὣὢὧὨὫὢ)
         {
             if (monster == null || !monster.gameObject.activeSelf) continue;
+            if (monster.ὪὫὮὡὥὫὣὤὭὢὬ?.ὡὫὡὣὮὠὣὠὪὩὡ == (int)Define_MonsterType.MonsterFieldGuard &&
+                monster.gameObject.activeInHierarchy) state.HasGuards = true;
             var id = monster.ὨὢὮὩὦὥὤὫὦὪὡ;
             if (monster.ὪὫὮὡὥὫὣὤὭὢὬ?.ὡὫὡὣὮὠὣὠὪὩὡ == (int)Define_MonsterType.MonsterFieldReward)
             {

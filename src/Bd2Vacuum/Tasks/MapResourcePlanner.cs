@@ -27,14 +27,14 @@ public sealed class MapResourceSettings
 
 public sealed class MapResourcePlanner(MapResourceState state, bool continueOverwhelmAfterAbsorb = false)
 {
-    public const int Overwhelm = 3, Absorb = 4, Research = 6, Summon = 20;
+    public const int Overwhelm = 3, Absorb = 4, Research = 6, Stealth = 17, Summon = 20;
     // 只看已知的每日次数，角色在本章受限、缺少天赋药或未读到吸取天赋都不能证明次数耗尽。
     public bool StopAfterChapter { get; } = !continueOverwhelmAfterAbsorb &&
         Budget(state, Absorb) is { Limit: > 0, Remaining: 0 };
 
     public static string Label(int kind) => kind switch
     {
-        Overwhelm => "制伏", Absorb => "吸取", Research => "探查", Summon => "召集",
+        Overwhelm => "制伏", Absorb => "吸取", Research => "探查", Stealth => "潜行", Summon => "召集",
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
@@ -53,7 +53,7 @@ public sealed class MapResourcePlanner(MapResourceState state, bool continueOver
     public static MapTalent? Select(MapResourceState state, int kind, int reservedCost = 0)
     {
         var candidates = state.Skills.Where(s => s.Kind == kind && s.Available &&
-            (long)s.Cost + reservedCost <= state.Catalyst && (kind == Research || s.Used < s.Limit));
+            (long)s.Cost + reservedCost <= state.Catalyst && (kind is Research or Stealth || s.Used < s.Limit));
         var ordered = kind is Overwhelm or Absorb or Summon
             ? candidates.OrderBy(s => s.Level).ThenBy(s => s.Exp >= s.NeedExp).ThenByDescending(s => s.Exp)
             : candidates.OrderByDescending(s => s.Level);

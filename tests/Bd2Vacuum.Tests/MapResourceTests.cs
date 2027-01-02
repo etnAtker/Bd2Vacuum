@@ -1149,6 +1149,155 @@ internal static class MapResourceTests
             s.Show("map.open");
             s.Wait(); s.Expect("map.step:1:11:2:13");
         });
+        check("守卫视野和近身遭遇分别按距离与朝向判断", () =>
+        {
+            var range = new GuardRange(4, Math.Cos(Math.PI / 4), 1.4, -1);
+            Assert(range.Sees(3, 1) && !range.Sees(4, 1) && !range.Sees(2, 0), "视野边界不符");
+            Assert(range.Reaches(1, -0.9) && !range.Reaches(1.5, 1), "忽略背后近身遭遇");
+        });
+        check("覆盖相同时优先绕过守卫，折返同一出口不能规避路线成本", () =>
+        {
+            var s = GuardScene();
+            var here = s.Map.Maps[0];
+            s.Map.Maps = [.. s.Map.Maps, new() { MapId = 13, Gates = [Door(33, 11)] }];
+            here.Gates = [.. here.Gates, Door(32, 13)];
+            Assert(Plan(s).Single().GateId == 31, "绕圈回到守卫面前");
+            s.Map.Maps[2].Gates = [Door(34, 12)];
+            Assert(Plan(s)[0].GateId == 32, "忽略安全的中转图");
+            here.Gates = [.. here.Gates, Door(35, 12)];
+            Assert(Plan(s).Single().GateId == 35, "同图安全出口未优先");
+        });
+        check("接近守卫才潜行，确认生效后穿过必经路段，潜行不计收取", () =>
+        {
+            var s = GuardScene();
+            var path = s.Map.Maps[0].Gates[0].Path!;
+            path.GuardAt = 8;
+            path.GuardEnd = 10;
+            s.Expect("map.step:1:11:31:12");
+            s.Wait();
+            path.GuardAt = 2;
+            path.GuardEnd = 4;
+            s.Cast(Stealth, interrupted: true);
+            s.Wait(600);
+            s.Map.StealthMs = 5000;
+            s.Wait(); s.Expect("map.step:1:11:31:12");
+            s.Map.MapId = 12;
+            s.Map.Maps[1].Normal = 0;
+            s.Wait(); s.Wait();
+            Assert(s.Session.Finished && s.Session.Status.Message.Contains("结算 0 次"), "潜行被算作收取");
+        });
+        check("潜行不足以穿过守卫时在视野外等到可重新施放", () =>
+        {
+            var s = GuardScene();
+            s.Map.StealthMs = 200;
+            s.Wait();
+            s.Map.StealthMs = 0;
+            s.Cast(Stealth);
+        });
+        check("守卫转身拦住原生导航时先取消对应出口，再潜行", () =>
+        {
+            var s = GateScene();
+            s.Expect("map.open");
+            s.Page(11, "map.gate:11:31:12");
+            s.Wait(); s.Expect("map.gate:11:31:12");
+            s.Map.TravelPageId = 0;
+            s.Map.Navigating = s.Map.HasGuards = true;
+            s.Map.Maps[0].Gates[0].Path!.GuardAt = 1;
+            s.Map.Skills = [.. s.Map.Skills, Skill(Stealth, limit: 0)];
+            s.Show("map.gate.stop:32:11");
+            s.Wait();
+            s.Show("map.gate.stop:31:11");
+            s.Expect("map.gate.stop:31:11");
+            s.Wait();
+            s.Map.Navigating = false;
+            s.Show("map.skills");
+            s.Wait(); s.Cast(Stealth);
+        });
+        check("遣返跨遮罩只记录一次，重走同一出口时提前潜行，反复遣返排除该路段", () =>
+        {
+            var s = GuardScene();
+            var path = s.Map.Maps[0].Gates[0].Path!;
+            path.GuardAt = 6;
+            s.Expect("map.step:1:11:31:12");
+            s.Map.Expelling = s.Frame.Blocked = true;
+            s.Map.FieldVisible = false;
+            s.Wait(); s.Wait(2500);
+            s.Map.Expelling = s.Frame.Blocked = false;
+            s.Map.FieldVisible = true;
+            path.GuardAt = null;
+            path.GuardNear = 2;
+            s.Wait(); s.Cast(Stealth);
+            s.Map.StealthMs = 5000;
+            s.Wait(); s.Expect("map.step:1:11:31:12");
+            s.Map.Expelling = true;
+            s.Wait();
+            s.Map.Expelling = false;
+            s.Wait(); s.Wait();
+            Assert(s.Session.Finished && s.Session.Status.Message.Contains("1 张地图未到达"), "遣返后无限重试");
+        });
+        check("遣返后残留的跨图寻路按原目标取消，再按当前落点规划", () =>
+        {
+            var s = Travel();
+            s.Expect("map.open");
+            s.Page(12, "map.move:12");
+            s.Wait(); s.Expect("map.move:12");
+            s.Map.TravelPageId = 0;
+            s.Map.Navigating = s.Map.Expelling = true;
+            s.Wait();
+            s.Map.Expelling = false;
+            s.Show("map.nav.stop:11");
+            s.Wait();
+            s.Show("map.nav.stop:12");
+            s.Expect("map.nav.stop:12");
+            s.Map.Navigating = false;
+            s.Map.DirectionKeys = true;
+            s.Map.Maps[0].Gates = [Door(32, 12)];
+            s.Wait(); s.Wait(); s.Expect("map.step:1:11:32:12");
+        });
+        check("没有方向键时先潜行再开启出口导航，已生效的潜行不重发", () =>
+        {
+            var s = GuardScene();
+            s.Map.DirectionKeys = false;
+            s.Cast(Stealth);
+            s.Map.StealthMs = 5000;
+            s.Show("map.open");
+            s.Wait(); s.Expect("map.open");
+            s.Page(11, "map.gate:11:31:12");
+            s.Wait(); s.Expect("map.gate:11:31:12");
+            s.Map.TravelPageId = 0;
+            s.Map.Navigating = true;
+            s.Show("map.gate.stop:31:11");
+            s.Wait();
+        });
+        check("潜行不可用时可局部绕行或等守卫转身，无通路时结束本段", () =>
+        {
+            var s = GuardScene();
+            s.Map.Skills = [Skill(Absorb), Skill(Research)];
+            var path = s.Map.Maps[0].Gates[0].Path!;
+            path.Detour = new() { DeltaZ = 1, Length = 7 };
+            Assert(s.Expect("map.step:1:11:31:12:detour").Key == "W", "未使用绕行方向");
+            path.Detour = null;
+            s.Wait(); s.Wait();
+            path.GuardAt = null;
+            s.Expect("map.step:1:11:31:12");
+            s = GuardScene();
+            s.Map.Skills[^1].Cost = 11;
+            s.Wait(); s.Wait(8100); s.Wait();
+            Assert(s.Session.Finished && s.Session.Status.Message.Contains("未到达"), "缺药时无限等待");
+        });
+        check("通往固定阵的守卫同样触发潜行，到达交互范围后打开固定阵", () =>
+        {
+            var s = Travel(true);
+            s.Map.DirectionKeys = s.Map.HasGuards = true;
+            s.Map.Maps[0].Gates = [];
+            s.Map.Maps[0].WaypointPath = new() { GuardAt = 1, GuardEnd = 3, Length = 5, DeltaX = 5 };
+            s.Map.Skills = [.. s.Map.Skills, Skill(Stealth, limit: 0)];
+            s.Cast(Stealth);
+            s.Map.StealthMs = 5000;
+            s.Wait(); s.Expect("map.step:1:11:0:12");
+            s.Show("map.waypoint.open:11");
+            s.Wait(); s.Expect("map.waypoint.open:11");
+        });
         check("金币只能传一次时，不能计划第二次扣费", () =>
         {
             var s = Travel(true);
@@ -1163,6 +1312,15 @@ internal static class MapResourceTests
 
     private static MapGate Door(int id, int to) => new()
         { Id = id, To = to, Path = new() { Length = 1, DeltaX = 1 } };
+
+    private static Scene GuardScene()
+    {
+        var s = GateScene();
+        s.Map.HasGuards = true;
+        s.Map.Maps[0].Gates[0].Path = new() { Length = 12, DeltaX = 12, GuardAt = 2, GuardEnd = 4 };
+        s.Map.Skills = [.. s.Map.Skills, Skill(Stealth, limit: 0)];
+        return s;
+    }
 
     private static Scene GateScene()
     {

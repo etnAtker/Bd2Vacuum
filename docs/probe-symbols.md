@@ -2,7 +2,7 @@
 
 [游戏版本适配 SOP](probe-adaptation.md) · [游戏状态与输入](game-state.md) · [开发指南](development.md)
 
-适用客户端为 **1231**，业务模块 **0.9.6**，`Assembly-CSharp.dll` 的 MVID 为 `7126a73f-f6ff-47c9-a090-db0492d5d5a3`。本文覆盖插件源码直接使用的 **400 个不同混淆名称**，其中 33 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调，24 个方法名用于定位鼠标轮询、收线按键、战斗调序、谈心选项刷新和采样版的 V2 行动结算。
+适用客户端为 **1231**，业务模块 **0.9.6**，`Assembly-CSharp.dll` 的 MVID 为 `7126a73f-f6ff-47c9-a090-db0492d5d5a3`。本文覆盖插件源码直接使用的 **404 个不同混淆名称**，其中 33 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调，24 个方法名用于定位鼠标轮询、收线按键、战斗调序、谈心选项刷新和采样版的 V2 行动结算。
 
 ## 查阅与维护
 
@@ -363,7 +363,7 @@
 
 ## 怪物与制伏结算
 
-[GameReader.MapObjects.cs](../src/Bd2Vacuum/Game/GameReader.MapObjects.cs)
+[GameReader.MapObjects.cs](../src/Bd2Vacuum/Game/GameReader.MapObjects.cs) · [GameReader.MapGuards.cs](../src/Bd2Vacuum/Game/GameReader.MapGuards.cs)
 
 | 混淆名称 | 声明类型或定位入口 | 种类 | 含义与使用条件 | 插件方法 |
 |---|---|---|---|---|
@@ -371,7 +371,10 @@
 | `ὡὥὫὮὡὧὠὤὦὣὬ` | `ὮὥὩὪὨὮὠὦὠὥὯ` | 方法 | 取怪物下次刷新时间（毫秒）。记录缺失时，只有刷新时间晚于当前时间才可排除该怪物 | `AvailableMonsters` |
 | `ὨὢὮὩὦὥὤὫὦὪὡ` | `FieldMonsterController` | 属性 `int` | 场景怪物 ID，关联怪物动态记录和刷新时间 | `ReadMapObjects` |
 | `ὪὫὮὡὥὫὣὤὭὢὬ` | `FieldMonsterController` | 属性 | 怪物控制器绑定的怪物定义 | `ReadMapObjects` |
-| `ὡὫὡὣὮὠὣὠὪὩὡ` | 怪物定义 | 字段 `int` | 怪物类别，按 `Define_MonsterType` 区分奖励怪、冲撞怪和追逐怪 | `ReadMapObjects` |
+| `ὡὫὡὣὮὠὣὠὪὩὡ` | 怪物定义 | 字段 `int` | 怪物类别，按 `Define_MonsterType` 区分奖励怪、冲撞怪、追逐怪和驱逐守卫 `MonsterFieldGuard` | `ReadMapObjects`、`ReadGuards` |
+| `ὯὭὩὥὯὥὥὠὡὡὪ` | `FieldEncountManager` | 属性 `bool` | 守卫遭遇协程正在强制遣返队伍，移动结束后清零 | `ReadMapResource`、`StepReady` |
+| `ὤὡὫὧὫὪὥὯὤὦὮ` | `AIController` | 属性 `MoveController` | 守卫的移动控制器，配合反射字段 `_aiMoveInfo` 中的实时视野和近身范围判断路径 | `ReadGuards` |
+| `ὧὩὠὠὣὤὮὨὥὨὨ` | `MoveController` | 属性 `Vector3` | AI 计算视野角和遭遇角时使用的世界方向向量 | `ReadGuards` |
 | `ὫὨὧὦὢὮὪὣὠὨὯ` | `FieldMonsterController` | 属性 `bool` | 活动刷怪流程接管并移除场景怪物时置真。插件排除带此标志的召集目标 | `ReadMapObjects` |
 | `ὥὡὠὣὨὡὮὨὬὧὮ` | 怪物定义 | 字段 `int` | 怪物刷新配置 ID（`RegenId`），大于零才纳入制伏候选 | `ReadMapObjects` |
 | `ὪὢὢὤὫὨὣὫὣὠὫ` | `FieldMonsterController` | 属性 `bool` | 遭遇或移除处理时置真。插件在该标志为真时排除制伏目标 | `ReadMapObjects` |
@@ -432,7 +435,8 @@
 | `ὣὡὣὡὨὠὯὪὢὬὢ` | `TalentSkillManager` | 属性 `bool` | 场景天赋正在使用，`ResetUsingFieldTalentSkill` 可清除此标志 | `ReadTalents` |
 | `ὪὡὪὠὦὠὡὣὮὤὥ` | `ὯὨὡὨὪὢὥὠὪὪὣ` | 静态属性 `bool` | 技能使用请求处理中，防止在请求尚未结束时再次施放 | `ReadTalents` |
 | `ὫὬὢὭὡὤὥὩὧὭὠ` | `CharacterAnimationController` | 属性 `bool` | 当前动画状态是否匹配 `TalentSkill` | `ReadTalents` |
-| `ὧὪὫὪὣὨὢὪὩὪὡ` | `ὯὨὡὨὪὢὥὠὪὪὣ` | 方法 | 按技能组取得效果结束时间（毫秒），无记录返回 0，用于探查可用性 | `ReadTalents` |
+| `ὧὪὫὪὣὨὢὪὩὪὡ` | `ὯὨὡὨὪὢὥὠὪὪὣ` | 方法 | 按技能组取得效果结束时间（毫秒），无记录返回 0，用于探查和潜行可用性 | `ReadTalents` |
+| `ὢὪὣὭὧὪὪὧὨὮὡ` | `TalentSkillManager.TryGetTalentSkillDurationData` 返回的 `ὦὧὣὨὯὠὥὠὡὫὧ` | 属性 `long` | 潜行截止时间（服务器毫秒），减去 `MapServerMilliseconds` 得剩余时长 | `StealthRemaining` |
 | `ὯὣὭὩὩὧὪὩὣὭὪ` | `ὡὡὠὠὤὡὧὭὧὨὮ` | 方法 | 角色是否受当前章节限制或位于禁用名单。为真时不能使用天赋 | `ReadTalents` |
 | `ὫὥὦὮὬὠὩὬὮὮὦ` | 全局 | 类 | 当前活动场景类别查询 | `ReadTalents` |
 | `ὣὪὪὠὬὪὠὥὪὯὬ` | `ὫὥὦὮὬὠὩὬὮὮὦ` | 方法 | 判断是否处于 `EventHub` 或 `MiniEventHub`，这些场景需要校验技能允许列表 | `ReadTalents` |

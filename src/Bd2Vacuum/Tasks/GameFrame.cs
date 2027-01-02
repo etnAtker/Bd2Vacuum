@@ -247,6 +247,9 @@ public sealed class MapResourceState
     public long Catalyst { get; set; }
     public MapTalent[] Skills { get; set; } = Array.Empty<MapTalent>();
     public bool ResearchActive { get; set; }
+    public long StealthMs { get; set; }
+    public bool HasGuards { get; set; }
+    public bool Expelling { get; set; }
     public bool SkillsOpen { get; set; }
     public bool SkillsHorizontal { get; set; }
     public int[] ListedCharacters { get; set; } = Array.Empty<int>();
@@ -331,6 +334,14 @@ public sealed class MapPoint
     public float Z { get; set; }
 }
 
+// 遭遇距离独立于视野，背对玩家也可能触发近身遣返。
+internal readonly record struct GuardRange(double Sight, double SightCos, double Contact, double ContactCos)
+{
+    public double Radius => Math.Max(Sight, Contact);
+    public bool Sees(double distance, double facing) => distance < Sight && facing > SightCos;
+    public bool Reaches(double distance, double facing) => distance < Contact && facing > ContactCos;
+}
+
 public sealed class MapWalk
 {
     public static double Distance(double x, double z) => Math.Sqrt(x * x + z * z);
@@ -338,6 +349,10 @@ public sealed class MapWalk
     public float Length { get; set; }
     public float DeltaX { get; set; }
     public float DeltaZ { get; set; }
+    public float? GuardAt { get; set; }
+    public float GuardEnd { get; set; }
+    public float? GuardNear { get; set; }
+    public MapWalk? Detour { get; set; }
 
     // 游戏的方向输入沿世界坐标 X/Z。仅将到下个拐点的向量量化为八方向。
     public string Direction()

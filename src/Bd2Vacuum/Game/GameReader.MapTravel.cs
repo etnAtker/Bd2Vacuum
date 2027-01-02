@@ -107,7 +107,7 @@ internal sealed partial class GameReader
                 int id = (int)Field(navigation, "ὣὦὤὢὧὨὪὣὮὨὪ")!;
                 var cancel = GameObjectOf(Field(auto, "_cancelButton") as Component);
                 if (type == FieldObjectType.Gate) Add($"map.gate.stop:{id}:{currentId}", cancel);
-                else if (WalkMap(type, id, pack.Id) == currentId) Add("map.nav.stop:" + currentId, cancel);
+                else if (WalkMap(type, id, pack.Id) is > 0 and var goal) Add("map.nav.stop:" + goal, cancel);
             }
             // 交互键会在相邻 NPC、传送阵等对象之间切换，按键前重新核对实际绑定。
             var interaction = field.ὡὮὪὯὠὡὦὠὣὧὬ;

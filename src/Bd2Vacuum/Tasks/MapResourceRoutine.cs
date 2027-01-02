@@ -15,12 +15,12 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
         if (observation.MapResource is not { } state || CurrentMap(state) is not { } here)
             return "请进入章节地图";
         var target = here.IsHuntingGround ? "map.hunt.exit:" + here.MapId : "map.skills";
-        if (observation.Loading || observation.Blocked || state.Busy || state.Navigating ||
+        if (observation.Loading || observation.Blocked || state.Busy || state.Expelling || state.Navigating ||
             observation.Battle?.Playing == true || !state.FieldVisible || state.SkillsOpen || state.PackTab >= 0 ||
             state.TravelPageId > 0 || !RoutineMachine.CanClick(target, observation))
             return "请结束交互或寻路，返回可自由移动的地图";
         if (state.Packs.All(pack => options.DisabledPacks.Contains(pack.PackId))) return "没有已开放且启用的章节";
-        if (state.Skills.Length == 0) return "未读取到采集天赋";
+        if (!state.Skills.Any(s => s.Kind != Stealth)) return "未读取到采集天赋";
         return null;
     }
 
@@ -46,6 +46,9 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
         private int index, destination, collected, skipped, retriedPickMap, checkedMap;
         private enum Route { Station, Walk, Gate, Direction }
         private readonly HashSet<MapLeg> blocked = [], traversed = [];
+        private readonly HashSet<MapLeg> expelled = [];
+        private bool recovering, repeated;
+        private long waitingSince, nextGuardCheck;
         private MapLeg? leg;
         private long progressSince;
         private float remaining;
@@ -69,8 +72,19 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
             if (since == 0) since = now;
             var state = observation.MapResource;
             if (observation.Battle?.Playing == true) { Fail("途中进入战斗，已停止收取"); return null; }
-            var ready = !observation.Loading && !observation.Blocked && state != null && !state.Busy;
-            var timeout = pending is { Timeout: > 0 } step ? step.Timeout : settings.ConfirmationTimeoutMs;
+            var ready = !observation.Loading && !observation.Blocked && state != null && !state.Busy && !state.Expelling;
+            // 遣返动画会隐藏场景并打断导航，须在检查遮罩和动作确认之前记录。消耗类点击仍等原结果。
+            if (state?.Expelling == true && !recovering && leg is { } hit && state.MapId == hit.From &&
+                state.PackId == Pack.PackId && pending?.Command.Target?.StartsWith("map.skill:", StringComparison.Ordinal) != true &&
+                pending?.Command.Target?.StartsWith("map.waypoint:", StringComparison.Ordinal) != true)
+            {
+                repeated = !expelled.Add(hit);
+                recovering = true;
+                ClearStep(now);
+                Status = new("map", "running", "守卫驱逐，等待返回场景");
+            }
+            var timeout = recovering ? 30000 : pending is { Timeout: > 0 } step ? step.Timeout :
+                waitingSince > 0 && pending == null ? 15000 : settings.ConfirmationTimeoutMs;
             if (now - since >= timeout)
             {
                 if (ready && pending?.Fallback is { } fallback)
@@ -82,6 +96,15 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                 return null;
             }
             if (!ready || state == null) { ResetObservations(); return null; }
+            if (recovering && pending == null && !state.Navigating)
+            {
+                if (!Stable("returned", state.FieldVisible && state.TravelPageId == 0 && CurrentMap(state) != null)) return null;
+                if (repeated) RejectLeg();
+                else { leg = null; destination = 0; }
+                recovering = false;
+                ClearStep(now);
+                return null;
+            }
             if (leg is { } active && pending != null && state.PackId == Pack.PackId && state.MapId != active.From &&
                 state.FieldVisible && state.TravelPageId == 0 && CurrentMap(state) is { } landed &&
                 (landed.IsHuntingGround || !active.Station && state.MapId != destination))
@@ -102,8 +125,9 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                 }
             }
             // 仅在同一寻路列表项仍可点击时重开地图。弹窗、切图和实际行走沿用原确认期限。
-            Step? next = null;
-            if (now - since >= PickResponseTimeoutMs && state.TravelPageId > 0 &&
+            Step? next = StopForGuard(now, state, observation);
+            if (next == null && recovering && pending == null) return null;
+            if (next == null && now - since >= PickResponseTimeoutMs && state.TravelPageId > 0 &&
                 pending?.Command.Target is { } pickTarget &&
                 (pickTarget == "map.move.pick:" + state.TravelPageId ||
                     route == Route.Gate && leg != null && pickTarget == GateTarget(".pick")) &&
@@ -117,7 +141,7 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                         (s, _) => s.TravelPageId == 0 && s.FieldVisible,
                         _ => { retriedPickMap = page; approached = false; });
             }
-            else if (route == Route.Gate && leg != null && pending?.Command.Target is { } gateTarget &&
+            else if (next == null && route == Route.Gate && leg != null && pending?.Command.Target is { } gateTarget &&
                 gateTarget.StartsWith("map.gate", StringComparison.Ordinal) &&
                 now - since >= PickResponseTimeoutMs && state.MapId == leg.Value.From &&
                 !state.Navigating && !observation.VisibleUi.Contains("AutoMoveConfirmPopupUI") &&
@@ -132,7 +156,7 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                     return null;
                 }
             }
-            else if (pending != null)
+            else if (next == null && pending != null)
             {
                 if (!Stable("confirm", pending.Confirm(state, observation))) return null;
                 pending.Done?.Invoke(state);
@@ -245,6 +269,7 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                         approached = false;
                         retriedPickMap = 0;
                         progressSince = 0;
+                        waitingSince = 0;
                         if (!state.RoutesReady)
                         {
                             Fail($"未完整读取{Pack.Label}的出口表，请检查插件和游戏数据");
@@ -277,6 +302,7 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                 visited.Clear();
                 blocked.Clear();
                 traversed.Clear();
+                expelled.Clear();
                 leg = null;
                 checkedMap = 0;
                 destination = 0;
@@ -299,8 +325,8 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                 key.Append($"/{skill.Kind}:{skill.GroupId}:{skill.Limit}:{skill.Used}:{skill.Available}:{skill.Cost}");
             foreach (var row in state.Maps)
             {
-                key.Append($"#{row.MapId}:{row.HasWaypoint}:{row.IsHuntingGround}");
-                foreach (var gate in row.Gates) key.Append($">{gate.Id}:{gate.To}");
+                key.Append($"#{row.MapId}:{row.HasWaypoint}:{row.IsHuntingGround}:{row.WaypointPath?.GuardAt != null}:{row.WaypointPath?.Detour != null}");
+                foreach (var gate in row.Gates) key.Append($">{gate.Id}:{gate.To}:{gate.Path?.GuardAt != null}:{gate.Path?.Detour != null}");
             }
             foreach (var step in excluded) key.Append($"!{step.From}:{step.To}:{step.GateId}");
             return key.ToString();
@@ -342,12 +368,13 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
             if (!RoutineMachine.CanClick(key, obs))
                 return Scroll(obs, state.ListedCharacters, skill.CharacterId, "map.skills.list", "map.skill:", state.SkillsHorizontal, message);
 
-            // 技能使用会消耗次数。等新观测同时证明已扣次数、对应资源减少，不因控件消失重发。
+            // 持续天赋核对效果，收取天赋核对次数和目标变化，均不因控件消失重发。
             return Click(key, message, (s, _) =>
             {
                 if (s.PackId != state.PackId || s.MapId != row.MapId ||
                     s.Maps.FirstOrDefault(m => m.MapId == row.MapId) is not { } current) return false;
                 if (skill.Kind == Research) return s.ResearchActive;
+                if (skill.Kind == Stealth) return s.StealthMs > 0;
                 if (!s.Skills.Any(t => t.Kind == skill.Kind && t.GroupId == skill.GroupId && t.Used > skill.Used)) return false;
                 return skill.Kind switch
                 {
@@ -358,12 +385,39 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                 };
             }, _ =>
             {
-                if (skill.Kind != Research)
+                if (skill.Kind == Stealth) progressSince = waitingSince = 0;
+                else if (skill.Kind != Research)
                 {
                     collected++;
                     traversed.Clear();
                 }
             }, timeout: 30000);
+        }
+
+        private static MapWalk? PathTo(MapResourceRow here, MapLeg walk) => walk.Station ? here.WaypointPath :
+            here.Gates.FirstOrDefault(g => g.Id == walk.GateId && g.To == walk.To)?.Path;
+
+        private Step? StopForGuard(long now, MapResourceState state, GameFrame obs)
+        {
+            if (!state.Navigating || !state.FieldVisible || state.TravelPageId != 0 || leg is not { } walk ||
+                state.MapId != walk.From || state.PackId != Pack.PackId || pending?.Command.Target is { } key &&
+                key.Contains(".stop:", StringComparison.Ordinal)) return null;
+            if (!recovering)
+            {
+                if (!state.HasGuards || pending == null || now < nextGuardCheck || CurrentMap(state) is not { } here) return null;
+                obs.EnsureRoutes();
+                var path = PathTo(here, walk);
+                if (path?.GuardAt is not { } distance || distance > Math.Max(1, here.MoveSpeed * 1.2) ||
+                    state.StealthMs > 0 && (distance <= 0.5 || state.StealthMs * here.MoveSpeed >= 1000 * path.GuardEnd))
+                {
+                    nextGuardCheck = now + 100;
+                    return null;
+                }
+            }
+            var stop = StopTarget(route == Route.Walk ? destination : state.MapId);
+            return !RoutineMachine.CanClick(stop, obs) ? null :
+                Click(stop, "守卫附近停止寻路", (s, _) => !s.Navigating,
+                    _ => { if (!walk.Station && state.DirectionKeys) route = Route.Direction; approached = false; });
         }
 
         private Step? Travel(long now, MapResourceState state, GameFrame obs)
@@ -409,23 +463,64 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                 }
                 return Walk(state, obs, name, false);
             }
-            if (state.SkillsOpen) return CloseSkills();
-            if (route == Route.Station && stationAvailable)
+            if (leg is not { } walk || CurrentMap(state) is not { } here) return null;
+            if (route == Route.Station && stationAvailable && !state.SkillsOpen)
             {
                 var open = "map.waypoint.open:" + state.MapId;
                 if (RoutineMachine.CanClick(open, obs))
                     return Click(open, "打开固定传送阵", (s, _) => s.WaypointMode && s.TravelPageId > 0,
                         fallback: RejectLeg);
+            }
+            var path = PathTo(here, walk);
+            bool detour = false;
+            bool guarded = false;
+            if (path != null && (path.GuardAt != null || path.GuardNear != null && expelled.Contains(walk)))
+            {
+                var skill = Select(state, Stealth);
+                // 已经被驱逐过的路段，即使守卫此刻背对玩家，也在接近侦测半径时准备潜行。
+                var danger = expelled.Contains(walk) && skill != null ? path.GuardNear ?? path.GuardAt : path.GuardAt;
+                guarded = danger != null;
+                if (guarded && state.StealthMs == 0 && state.DirectionKeys && path.Detour != null &&
+                    (skill == null || !expelled.Contains(walk)))
+                {
+                    path = path.Detour;
+                    detour = true;
+                }
+                else if (danger is { } distance && (!state.DirectionKeys || distance <= Math.Max(1, here.MoveSpeed)))
+                {
+                    bool fading = state.StealthMs > 0 && here.MoveSpeed > 0 && distance > 0.5 &&
+                        state.StealthMs * here.MoveSpeed < 1000 * path.GuardEnd && state.StealthMs <= 2000;
+                    if (state.StealthMs == 0 && skill != null)
+                        return UseSkill(state, obs, here, skill);
+                    if (state.StealthMs == 0 || fading)
+                    {
+                        if (state.SkillsOpen) return CloseSkills();
+                        if (waitingSince == 0) since = waitingSince = now;
+                        if (now - waitingSince >= 8000)
+                        {
+                            RejectLeg();
+                            ClearStep(now);
+                            return null;
+                        }
+                        Status = new("map", "running", fading ? $"等待潜行结束 · {name}" : $"等待守卫让路 · {name}");
+                        ResetObservations();
+                        return null;
+                    }
+                }
+            }
+            if (waitingSince > 0) progressSince = waitingSince = 0;
+            if (state.SkillsOpen) return CloseSkills();
+            if (guarded && state.DirectionKeys && !walk.Station) route = Route.Direction;
+            if (route == Route.Station && (!guarded || !state.DirectionKeys))
+            {
                 if (!approached) return OpenMap("寻找当前地图的固定传送阵");
                 RejectLeg();
                 return null;
             }
             if (route == Route.Gate) return OpenMap("定位本图出口 · " + name);
-            if (route == Route.Direction && leg is { } walk)
+            if (route == Route.Direction || walk.Station)
             {
                 if (!state.FieldVisible) { ResetObservations(); return null; }
-                var here = CurrentMap(state)!;
-                var path = here.Gates.First(g => g.Id == walk.GateId && g.To == destination).Path;
                 if (state.DirectionKeys && path != null && path.Direction() is { Length: > 0 } key)
                 {
                     if (progressSince == 0 || path.Length < remaining - 0.05f)
@@ -439,10 +534,16 @@ public sealed class MapResourceRoutine(MapResourceSettings options) : IRoutine
                         int hold = here.MoveSpeed > 0 ? (int)Math.Clamp(1000 * distance / here.MoveSpeed, 60, 500) :
                             Math.Min(settings.HoldMs, 500);
                         var command = new GameAction { Kind = "key", Key = key, HoldMs = hold,
-                            Target = $"map.step:{state.PackId}:{walk.From}:{walk.GateId}:{walk.To}" };
-                        return new(command, $"走向出口 · {name} · 剩余 {path.Length:0.0}",
+                            Target = $"map.step:{state.PackId}:{walk.From}:{walk.GateId}:{walk.To}" + (detour ? ":detour" : "") };
+                        var action = detour ? "绕开守卫" : walk.Station ? "走向固定传送阵" : "走向出口";
+                        return new(command, $"{action} · {name} · 剩余 {path.Length:0.0}",
                             (s, _) => s.PackId == Pack.PackId && s.FieldVisible && CurrentMap(s) != null, Timeout: 90000);
                     }
+                }
+                if (walk.Station || guarded && state.StealthMs == 0)
+                {
+                    RejectLeg();
+                    return null;
                 }
                 // 无方向输入、没有完整路径或走不动时，再尝试相邻目标的原生寻路。
             }

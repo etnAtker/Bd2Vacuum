@@ -45,7 +45,8 @@ Select-String -Path 'src/Bd2Vacuum/Game/*.cs' -Pattern '[ὠ-Ὧ]+|\bField\(|Get
 | [CounselingHint.cs](../src/Bd2Vacuum/Game/CounselingHint.cs) | 核对 `VisualNovelSelectChoiceItem.StateUI` 的[刷新方法](probe-symbols.md#谈心答案提示)、`_root` 和 `_friendshipCounselingCorrect`。确认谈心选项打乱后保留原始索引，回放使用该索引与 `CorrectSelectDialogIndex` 比较 |
 | [CollectibleHighlight.cs](../src/Bd2Vacuum/Game/CollectibleHighlight.cs) | 对照 `MapUI.GetOnceRewardInfos` 核对[调查点类别、奖励字段和已调查记录](probe-symbols.md#一次性收集指示器)。确认 `ActiveHighlightedResearchObject(bool)` 只播放描边动画，核对首次进图的 `ObjectOutLineIdle` 和靠近、离开、探查结束时的 `OutLineON`、`OutLineOFF` 状态名，确认插件跳过其他动画和过渡。检查 `UniqueBox` 的重置类型、领取和开箱状态，确认宝箱动画由游戏控制。核对箭头子节点、材质、两种地图的投影、图集、迷雾和玩家图标层级 |
 | `GameReader.cs`、`GameReader.Equipment.cs` | 快速探索忙碌状态、战斗结算、制造角色、配方与数量控件。制造列表和详情分别沿继承链查找角色字段 |
-| `GameReader.MapResource.cs`、`GameReader.MapTalents.cs` | 章节分类、奖励缓存、服务器时间、角色库存索引。对照 [MapResourcePlanner](../src/Bd2Vacuum/Tasks/MapResourcePlanner.cs) 检查制伏、吸取、探查、召集的枚举数值 |
+| `GameReader.MapResource.cs`、`GameReader.MapTalents.cs` | 章节分类、奖励缓存、服务器时间、角色库存索引、潜行截止时间。对照 [MapResourcePlanner](../src/Bd2Vacuum/Tasks/MapResourcePlanner.cs) 检查制伏、吸取、探查、潜行、召集的枚举数值 |
+| `GameReader.MapGuards.cs` | 核对 `MonsterFieldGuard`、`AIController._aiMoveInfo` 的视野和遭遇判定、移动朝向、潜行效果，以及 `FieldEncountManager.IProcessEncountMonster` 的遣返标志 |
 | `GameReader.MapObjects.cs`、`GameReader.MapRoutes.cs` | 怪物基类上的可制伏条件、待提交和等待结果两个非公开静态队列、出口条件与随机落点标记。静态队列由 `OverwhelmPending` 单独读取 |
 | `GameReader.MapTravel.cs` | 分别从 `FieldMinimapObjectIcon` 和 `MiniMapAutoMoveItem` 追踪移动确认回调。核对 `Action.Target` 的两个嵌套类型名及捕获的 `fieldObjectType`、`fieldObjectId`，只读目标，不执行回调 |
 | [GameReader.Tactics.cs](../src/Bd2Vacuum/Game/GameReader.Tactics.cs) | 核对关卡绑定、通关记录、存活队列、角色完整行动列表、预约服装号和爆发等级。区分可见技能卡和角色持有的技能服装 |

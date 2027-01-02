@@ -63,9 +63,9 @@ public static class MapRoutePlanner
         var best = new Visit(start, null, null, 0);
         // Dijkstra 在「落点、已收集集合、剩余次数」上搜索。不要求返回起点，空图也能通行。
         // 同成本节点按入队顺序取出，保留所有入口。
-        var queue = new SortedDictionary<(int Changes, int Unknown, double Seconds, int Paid, int Order), Visit>();
+        var queue = new SortedDictionary<(int Guards, int Changes, int Unknown, double Seconds, int Paid, int Order), Visit>();
         int serial = 0;
-        var costs = new Dictionary<Node, (int Changes, int Unknown, double Seconds, int Paid)> { [start] = default };
+        var costs = new Dictionary<Node, (int Guards, int Changes, int Unknown, double Seconds, int Paid)> { [start] = default };
         queue.Add(default, best);
         while (queue.Count != 0)
         {
@@ -73,7 +73,7 @@ public static class MapRoutePlanner
             var item = queue.First();
             queue.Remove(item.Key);
             var visit = item.Value;
-            var cost = (item.Key.Changes, item.Key.Unknown, item.Key.Seconds, item.Key.Paid);
+            var cost = (item.Key.Guards, item.Key.Changes, item.Key.Unknown, item.Key.Seconds, item.Key.Paid);
             var node = visit.Node;
             if (cost != costs[node]) continue;
             if (visit.Count > best.Count) best = visit;
@@ -112,13 +112,17 @@ public static class MapRoutePlanner
                     distance = MapWalk.Distance(a.X - b.X, a.Z - b.Z);
                 double? seconds = map.MoveSpeed > 0 ? distance / map.MoveSpeed : null;
                 // 切图次数单列，缺测不虚构秒数。固定阵至少需要交互和选落点两次输入。
-                var nextCost = (cost.Changes + 1, cost.Unknown + (seconds == null ? 1 : 0),
+                // 只计本图可观测的守卫。折返本图走同一出口也要计入，避免绕圈。
+                var guarded = map.MapId == state.MapId && link.Path?.GuardAt != null &&
+                    (!state.DirectionKeys || link.Path.Detour == null);
+                var nextCost = (cost.Guards + (guarded ? 1 : 0), cost.Changes + 1, cost.Unknown + (seconds == null ? 1 : 0),
                     cost.Seconds + (seconds ?? 0) + (leg.Station ? 2 * holdMs / 1000d : 0),
                     cost.Paid + (leg.Station && state.WaypointCost > 0 ? 1 : 0));
                 var next = new Node(leg, collected, left);
                 if (costs.TryGetValue(next, out var old) ? old.CompareTo(nextCost) <= 0 : costs.Count >= MaxStates) continue;
                 costs[next] = nextCost;
-                queue.Add((nextCost.Item1, nextCost.Item2, nextCost.Item3, nextCost.Item4, ++serial), new(next, link.Arrival, visit, count));
+                queue.Add((nextCost.Item1, nextCost.Item2, nextCost.Item3, nextCost.Item4, nextCost.Item5, ++serial),
+                    new(next, link.Arrival, visit, count));
             }
         }
 
