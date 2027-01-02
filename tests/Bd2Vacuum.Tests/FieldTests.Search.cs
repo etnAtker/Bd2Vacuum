@@ -129,8 +129,18 @@ internal static partial class FieldTests
             red["units"] = new JArray(red["units"]!.First!);
             red["order"] = new JArray(5);
             red["units"]![0]!["hp"] = 1;
+            var blue = data["board"]!["blue"]!;
+            blue["order"] = new JArray(blue["order"]!.Values<int>().Reverse());
+            var expected = blue["order"]!.Values<int>().Select(id =>
+            {
+                var u = blue["units"]!.Single(u => (int)u["id"]! == id);
+                return ((int)u["character"]!, (int)u["cell"]!);
+            }).ToArray();
             var plan = FieldPlan.Solve(data, default, new(), 1);
             Assert(!plan.Critical && plan.Turns.Length == 1);
+            Assert(plan.Turns[0].Moves.Select(m => (m.Character, m.Cell)).SequenceEqual(expected));
+            var fixedOrder = FieldPlan.Solve(data, default, new() { Reorder = false }, 1);
+            Assert(fixedOrder.Turns[0].Moves.Select(m => (m.Character, m.Cell)).SequenceEqual(expected));
             var locked = FieldPlan.Solve(data, default, new() { Reposition = false }, 1);
             Assert(locked.Notices.Any(n => n.Contains("固定")));
             var battle = BattleScenario.Extract(new JObject(), data, data).Encounter();

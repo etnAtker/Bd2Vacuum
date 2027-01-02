@@ -90,7 +90,7 @@ public static partial class FormationTrials
         var states = new List<Board>();
         for (int i = 0; i < orders.Length && i + 1 < RepairRounds; i++)
         {
-            var next = ReplayRound(battle, board, i, orders[i], random);
+            var next = ReplayRound(battle, board, i, orders[i], random, out _);
             if (next == null || next.Won || !next.Final.Units.Any(u => u.Hp > 0 && battle.IsAlly(u.Id))) break;
             board = next.Final;
             states.Add(board);

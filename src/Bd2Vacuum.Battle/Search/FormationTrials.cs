@@ -4,6 +4,8 @@ public sealed class SearchMetrics
 {
     public int Expansions { get; internal set; }
     public long? FirstWinMs { get; internal set; }
+    public long PlanMs { get; internal set; }
+    public int MovementExpansions { get; internal set; }
     internal readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
 }
 
@@ -42,10 +44,25 @@ public static partial class FormationTrials
     {
         token.ThrowIfCancellationRequested();
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        // 已有胜局时给独立复测预留剩余预算的两成。硬时限由调用方取消任务。
-        bool TimeToFinish() => clock.ElapsedMilliseconds >= milliseconds * 4L / 5;
         battle = battle with { Metrics = metrics, Buffers = new(battle.Rules.Cells) };
         var profile = SearchProfile.Read(battle);
+        var trial = Find(battle, profile, token, attempt, metrics, milliseconds, tried, continuation, clock);
+        if (metrics != null) metrics.PlanMs = clock.ElapsedMilliseconds;
+        if (trial == null) return null;
+        if (metrics != null) metrics.FirstWinMs ??= metrics.PlanMs;
+        int expansions = metrics?.Expansions ?? 0;
+        long until = Math.Min(milliseconds * 95L / 100, clock.ElapsedMilliseconds + Math.Min(200, milliseconds / 10));
+        var result = Simplify(battle, profile, trial, tried, token, () => clock.ElapsedMilliseconds >= until);
+        if (metrics != null) metrics.MovementExpansions = metrics.Expansions - expansions;
+        return result;
+    }
+
+    private static TrialResult? Find(Encounter battle, SearchProfile profile, CancellationToken token, int attempt,
+        SearchMetrics? metrics, int milliseconds, Func<Placement[], bool>? tried, Placement[][]? continuation,
+        System.Diagnostics.Stopwatch clock)
+    {
+        // 已有胜局时给独立复测预留剩余预算的两成。硬时限由调用方取消任务。
+        bool TimeToFinish() => clock.ElapsedMilliseconds >= milliseconds * 4L / 5;
         long Remaining() => milliseconds <= 0 ? int.MaxValue : Math.Max(0, milliseconds * 4L / 5 - clock.ElapsedMilliseconds);
         // 预览有偏差时，从新盘面重新验证剩余指令。重新搜索未必能枚举到原来的站位。
         if (continuation is { Length: > 0 } && battle.Pets.Length == 0 && ValidContinuation(battle, continuation) &&
@@ -64,6 +81,13 @@ public static partial class FormationTrials
             }
         }
         var (_, lethal, dodge, enemyRandom, playerRandom) = profile;
+        if (milliseconds > 0 && !dodge && !TimeToFinish() && FinishInPlace(battle, tried, token) is { } ready)
+        {
+            if (metrics != null) metrics.FirstWinMs ??= clock.ElapsedMilliseconds;
+            if (!playerRandom && !enemyRandom ||
+                Repeat(battle, ready.Orders, CheckSamples, 1000, token, out _, CheckSamples, TimeToFinish) == CheckSamples)
+                return new TrialResult(ready, null, 0, 0);
+        }
 
         Solution Compare(Solution plan, bool sampled) =>
             Improve(battle, profile, plan, sampled, token, attempt * 16, tried, clock, milliseconds);
@@ -439,21 +463,29 @@ public static partial class FormationTrials
         return wins;
     }
 
-    private static int Replay(Encounter battle, Board initial, Placement[][] orders, Random? random, out Board board)
+    private static int Replay(Encounter battle, Board initial, Placement[][] orders, Random? random, out Board board) =>
+        Replay(battle, initial, orders, random, out board, out _);
+
+    private static int Replay(Encounter battle, Board initial, Placement[][] orders, Random? random, out Board board,
+        out int actions, bool directFinish = false)
     {
         board = initial;
+        actions = 0;
         for (int step = 0; step < orders.Length; step++)
         {
-            var result = ReplayRound(battle, board, step, orders[step], random);
+            var result = ReplayRound(battle, board, step, orders[step], random, out int count, directFinish && step + 1 == orders.Length);
             if (result == null) break;
+            actions += count;
             board = result.Final;
             if (result.Won) return step + 1;
         }
         return 0;
     }
 
-    private static Turn? ReplayRound(Encounter battle, Board board, int step, Placement[] order, Random? random)
+    private static Turn? ReplayRound(Encounter battle, Board board, int step, Placement[] order, Random? random,
+        out int actions, bool direct = false)
     {
+        actions = 0;
         int turn = battle.FirstTurn + step * 2;
         int living = 0, sp = board.BlueSp;
         foreach (var unit in board.Units)
@@ -479,7 +511,8 @@ public static partial class FormationTrials
         Turn result;
         try { result = BattleSequence.Advance(battle, board, turn, order, false, critical: random); }
         catch (CollisionException) { return null; }
-        if (!result.Won) result = BattleSequence.Advance(battle, result.Final, turn + 1, null, false, critical: random);
+        actions = result.ActionCount;
+        if (!result.Won && !direct) result = BattleSequence.Advance(battle, result.Final, turn + 1, null, false, critical: random);
         return battle.ViolatesCasualtyLimit(result.Final) ? null : result;
     }
 }

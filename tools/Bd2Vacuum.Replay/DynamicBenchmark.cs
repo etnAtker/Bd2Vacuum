@@ -82,7 +82,10 @@ internal static class DynamicBenchmark
                 if (current.ViolatesCasualtyLimit(actual.Final)) return false;
                 if (actual.Won) return true;
                 if (!actual.Final.Units.Any(u => u.Hp > 0 && current.IsAlly(u.Id))) return false;
-                current = Next(current, actual.Final, random);
+                current = Next(current, actual.Final, random) with
+                {
+                    Formation = FormationTrials.AfterTurn(current, actual.Final, order)
+                };
                 if (i + 1 == trial.Plan.Orders.Length) break;
                 preview = BattleSequence.Advance(basis, forecast.Final, turn + 1, null, predicted).Final;
                 preview = BattleSequence.Prepare(basis, preview, turn + 2);
@@ -140,7 +143,7 @@ internal static class DynamicBenchmark
             pet.CreateUnit(battle.Allies.Single(a => a.Id == pet.Owner), -1));
         return Observe(battle with
         {
-            FirstTurn = turn, Prepared = board with { Spawns = [] }, BlueSp = board.BlueSp, RedSp = board.RedSp,
+            FirstTurn = turn, Prepared = board with { Spawns = [] }, BlueSp = board.BlueSp, RedSp = board.RedSp, Formation = [],
             Allies = battle.Allies.Select(Update).ToArray(),
             Enemies = battle.Enemies.Where(e => e.OnDestroyed == null || board.Units.Any(u => u.Id == e.Id))
                 .Select(Update).ToArray(),

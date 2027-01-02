@@ -258,11 +258,13 @@ internal sealed partial class SkillTurn
             foreach (var s in skills)
                 if (s.Cost > 0 && battle.FindPet(s.Actor, summons) != null) pendingPetCosts.Add(s.Actor, s.Cost);
         }
+        int actionCount = 0;
         foreach (var skill in skills)
         {
             pendingPetCosts?.Remove(skill.Actor);
             if (Dead(battle.Enemies) || Dead(battle.Allies)) break;
             if (!units.TryGetValue(skill.Actor, out var actor) || actor.Hp == 0 || Has(skill.Actor, ModifierKind.Stun)) continue;
+            actionCount++;
             if (skill.Costume == -1)
             {
                 Push(battle.FindPet(skill.Actor, summons)?.Push ?? battle.Pushes.Single(m => m.Actor == skill.Actor));
@@ -310,7 +312,7 @@ internal sealed partial class SkillTurn
         }
         if (!Dead(battle.Enemies) && !Dead(battle.Allies)) EndTurn();
         return new Turn(steps?.ToArray() ?? [], hits?.ToArray() ?? [], Snapshot(true),
-            Dead(battle.Enemies) && !Dead(battle.Allies)) { RedReservations = reserved };
+            Dead(battle.Enemies) && !Dead(battle.Allies)) { RedReservations = reserved, ActionCount = actionCount };
     }
 
     private int StatusCount(int target, int type) =>

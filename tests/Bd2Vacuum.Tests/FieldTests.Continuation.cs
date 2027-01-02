@@ -20,6 +20,134 @@ internal static partial class FieldTests
         var duel = new Encounter(rules, 0.9, [Unit(1, 0, 400, 100)], [Unit(2, 0, 500, 70)],
             0, 0, [], [Cast(1)], [Cast(2)]);
 
+        check("首个技能清场时取消后手击退，保留已选击退并避开已提交的开局", () =>
+        {
+            Placement[] order = [new(1, 0, true), new(3, 3)];
+            var battle = duel with
+            {
+                Allies = [Unit(1, 0, 400, 100), Unit(3, 3, 400, 100)],
+                Friendly = [Cast(1), Cast(3)],
+                Enemies = [Unit(2, 0, 50, 10)],
+                Pushes = [new(3, false, false, new(2, 3, 0.05), 4, 1, 1)]
+            };
+            var result = FormationTrials.Solve(battle, continuation: [order])!;
+            Assert(result.Plan.First[1].Normal && !order[1].Normal);
+            Assert(BattleSequence.Open(battle, result.Plan.First).Steps.Length == 1);
+            var ready = battle with { Formation = result.Plan.First };
+            Assert(FormationTrials.Solve(ready, continuation: [order])!.Plan.First[1].Normal);
+            Assert(FormationTrials.Solve(battle with { Formation = order }, continuation: [order])!.Continued);
+            Assert(FormationTrials.Solve(ready, tried: p => p[1].Normal, continuation: [order])!.Continued);
+        });
+        check("单个敌人时普攻可提前收尾，混合队列中保留能省去补刀的击退", () =>
+        {
+            Placement[] order = [new(1, 0), new(3, 3)];
+            var battle = duel with
+            {
+                Allies = [Unit(1, 0, 400, 100), Unit(3, 3, 400, 100)],
+                Friendly = [Cast(1), Cast(3)],
+                Enemies = [Unit(2, 0, 90, 10)],
+                Pushes = [new(1, false, false, new(2, 3, 0.05), 4, 1, 1),
+                    new(3, false, false, new(2, 3, 1), 4, 1, 1)]
+            };
+            var result = FormationTrials.Solve(battle, continuation: [order])!;
+            Assert(result.Plan.First.All(m => m.Normal));
+            Assert(BattleSequence.Open(battle, order).Steps.Length == 2);
+            Assert(BattleSequence.Open(battle, result.Plan.First).Steps.Length == 1);
+            var strongPush = battle with
+            {
+                Pushes = [battle.Pushes[0] with { Damage = new(2, 3, 2) }, battle.Pushes[1]],
+                Enemies = [Unit(2, 0, 150, 10)]
+            };
+            var mixed = FormationTrials.Solve(strongPush, continuation: [order])!.Plan.First;
+            Assert(mixed[0] == order[0] && mixed[1].Normal);
+            Assert(BattleSequence.Open(strongPush, mixed).Steps.Length == 1);
+            Assert(BattleSequence.Open(strongPush, result.Plan.First) is { Won: true, Steps.Length: 2 });
+        });
+
+        check("单敌的次数闪避可用普攻消耗，但不能影响下一轮施法所需的 SP", () =>
+        {
+            var dodge = Mod(900, ModifierKind.Dodge, 0, 1, 1) with { SubType = 1 };
+            var active = new Buff(dodge.Effect, 2, 2, 0) { Definition = dodge };
+            var skill = Cast(1) with { Cost = 1, Basic = Cast(1).Basic! with { SpGain = 1 } };
+            var battle = duel with
+            {
+                FirstTurn = 3, Friendly = [skill], Enemies = [Unit(2, 0, 90, 10)],
+                Pushes = [new(1, false, false, new(2, 3, 0.05), 4, 1, 1)]
+            };
+            battle = battle with { Prepared = BattleSequence.Initial(battle) with { Buffs = [active] } };
+            Placement[][] orders = [[new(1, 0)], [new(1, 0, true)]];
+            var result = FormationTrials.Solve(battle, continuation: orders)!;
+            Assert(result.Plan.First[0].Normal && result.Plan.Second[0].Cast);
+            BattleSequence.VerifyVictory(battle, result.Plan.Orders);
+            var needsPush = battle with { Friendly = [skill with { Basic = Cast(1).Basic }] };
+            Assert(FormationTrials.Solve(needsPush, continuation: orders)!.Continued);
+        });
+        check("等效收尾保留前一轮站位和施法，禁用格与重试约束仍然生效", () =>
+        {
+            var battle = duel with
+            {
+                Enemies = [Unit(2, 0, 180, 10)],
+                Pushes = [new(1, false, false, new(2, 3, 0.05), 4, 1, 1)]
+            };
+            Placement[][] orders = [[new(1, 10, Normal: true)], [new(1, 0, true)]];
+            var result = FormationTrials.Solve(battle, continuation: orders)!;
+            Assert(result.Plan.Second.Single() is { Cell: 10, Cast: true } && orders[1][0].Cell == 0);
+            Assert(FormationTrials.Operations(battle, result) == (1, 0, 0));
+            BattleSequence.VerifyVictory(battle, result.Plan.Orders, result.CriticalSeed);
+            var ready = battle with { Formation = [new(1, 10)], Enemies = [Unit(2, 0, 75, 10)] };
+            var retry = FormationTrials.Solve(ready, tried: moves => moves[0].Cell == 10)!;
+            Assert(retry.Plan.First[0].Cell != 10);
+            var blocked = ready with { Rules = rules with { DeathCells = [new(10, 1)] } };
+            Assert(FormationTrials.Solve(blocked)!.Plan.First[0].Cell != 10);
+        });
+        check("连续沿用阵型时一起取消普攻轮的换位和调序，后续技能仍由原角色施放", () =>
+        {
+            var battle = duel with
+            {
+                Allies = [Unit(1, 0, 400, 100), Unit(3, 3, 400, 100)],
+                Friendly = [Cast(1), Cast(3)],
+                Pushes = [new(1, false, false, new(2, 3, 0.05), 4, 1, 1),
+                    new(3, false, false, new(2, 3, 0.05), 4, 1, 1)],
+                Enemies = [Unit(2, 0, 750, 10)]
+            };
+            Placement[][] orders =
+            [
+                [new(1, 0, true), new(3, 3, true)],
+                [new(3, 6, Normal: true), new(1, 9, Normal: true)],
+                [new(3, 6, true), new(1, 9, Normal: true)],
+                [new(3, 6, Normal: true), new(1, 9, true)]
+            ];
+            var result = FormationTrials.Solve(battle, continuation: orders)!;
+            Assert(FormationTrials.Operations(battle, result) == (3, 0, 0));
+            for (int i = 0; i < orders.Length; i++)
+                Assert(result.Plan.Orders[i].SequenceEqual(orders[0].Select(m =>
+                    orders[i].Single(p => p.Actor == m.Actor) with { Cell = m.Cell })));
+            Assert(orders[1][0].Actor == 3 && orders[3][1].Cell == 9);
+            BattleSequence.VerifyVictory(battle, result.Plan.Orders, result.CriticalSeed);
+
+            // 防御不同后，全队不动会增加承伤。保留一次让位即可让高防队员承伤。
+            var guarded = battle with { Allies = [battle.Allies[0], battle.Allies[1] with { Defense = 0.5 }] };
+            var partial = FormationTrials.Solve(guarded, continuation: orders)!;
+            Assert(FormationTrials.Operations(guarded, partial) == (3, 1, 0));
+            long Health(Placement[][] plan) => BattleSequence.VerifyVictory(guarded, plan).Units.Sum(u => u.Hp);
+            Assert(Health(partial.Plan.Orders) == Health(orders) && Health(orders) > Health(result.Plan.Orders));
+        });
+        check("站位交换只计一次，部分复位不重叠且保持角色预约", () =>
+        {
+            Placement[] current = [new(1, 7), new(2, 8), new(3, 9)];
+            Placement[] goal = [new(2, 7, true, 2), new(1, 8, Normal: true), new(3, 4)];
+            Assert(FormationTrials.Cost(current, goal) == (2, 1));
+            var options = FormationTrials.LessInput(current, goal, rules).ToArray();
+            Assert(FormationTrials.Cost(current, options[0]) == (0, 0));
+            Assert(options.Any(o => FormationTrials.Cost(current, o) == (1, 0)));
+            Assert(options.All(o => FormationSearch.ValidPositions(o, rules) && o.All(m =>
+                goal.Contains(m with { Cell = goal.Single(p => p.Actor == m.Actor).Cell }))));
+            Placement[] clustered = [new(2, 0), new(1, 3), new(3, 6, true)];
+            Placement[] start = [new(1, 1), new(2, 3), new(3, 0)];
+            Assert(FormationTrials.LessInput(start, clustered, rules).Any(o =>
+                o.All(m => m.Cell % 3 == 0) && FormationTrials.Cost(start, o).Moves == 1));
+        });
+
         check("续算重新核对角色、站位、SP、冷却和已提交操作，任何一项冲突都不能沿用", () =>
         {
             var ready = duel with

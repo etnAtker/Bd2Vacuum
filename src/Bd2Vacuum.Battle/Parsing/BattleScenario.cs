@@ -5,6 +5,8 @@ namespace Bd2Vacuum.Battle;
 internal sealed partial class BattleScenario(JObject data)
 {
     public JObject Data => data;
+    // 搜索偏好与独立导出的战斗配置分开，避免改变局部编号和模拟器的遍历顺序。
+    private Placement[] Formation { get; init; } = [];
     private JToken Blue => data["blue"]!;
     private JToken Red => data["red"]!;
     private JToken[] Allies => Blue["units"]!.ToArray();
@@ -64,11 +66,20 @@ internal sealed partial class BattleScenario(JObject data)
         }
         var rules = (JObject)ready.DeepClone();
         rules.Remove("board");
+        var blue = Team("blue", true);
+        var living = board["blue"]!["units"]!.Where(u => (long)u["hp"]! > 0 && u["cell"] != null)
+            .ToDictionary(u => (int)u["id"]!);
+        var order = board["blue"]!["order"]?.Values<int>().Where(living.ContainsKey).Select(id =>
+        {
+            var u = living[id];
+            int action = (int?)u["action"] ?? 0;
+            return new Placement(id, (int)u["cell"]!, action > 0, (int?)u["burst"] ?? 0, action == 0);
+        }).ToArray() ?? [];
         return new BattleScenario(new JObject
         {
             ["gameMvid"] = session["gameMvid"], ["group"] = start["group"], ["stage"] = start["stage"],
-            ["rules"] = rules, ["retired"] = board["retired"]?.DeepClone() ?? new JArray(), ["blue"] = Team("blue", true), ["red"] = Team("red", false)
-        });
+            ["rules"] = rules, ["retired"] = board["retired"]?.DeepClone() ?? new JArray(), ["blue"] = blue, ["red"] = Team("red", false)
+        }) { Formation = order };
     }
 
     internal Rules Rules => data["rules"]!.ToObject<Rules>()!;
@@ -172,7 +183,7 @@ internal sealed partial class BattleScenario(JObject data)
         if (data["rules"]!["maxDefense"] == null) throw new NotSupportedException("需要采集防御上限");
         var battle = new Encounter(Rules, (double)data["rules"]!["maxDefense"]!, fighters.Where(u => !Summoned(u)).ToArray(), Fighters(false),
             (int)Blue["sp"]!, (int)Red["sp"]!, owners.Select(u => OpeningReader.Push((int)u["id"]!, u["rules"]!)).ToArray(), skills, enemySkills)
-            { ExternalEffects = preparation?.External ?? [], InitialReductions = preparation?.Reductions ?? Board.NoTurns,
+            { Formation = Formation, ExternalEffects = preparation?.External ?? [], InitialReductions = preparation?.Reductions ?? Board.NoTurns,
                 Pets = pets, InitialSummons = present.ToArray(), InitialPets = fighters.Where(Summoned).ToArray(), FirstTurn = firstTurn, InitialSkillTurns = history };
         if (active is { Count: > 0 })
         {
@@ -254,7 +265,7 @@ internal sealed partial class BattleScenario(JObject data)
         var fighters = Fighters(true);
         var enemies = Fighters(false);
         return new Encounter(Rules, (double)data["rules"]!["maxDefense"]!, fighters, enemies,
-            (int)Blue["sp"]!, (int)Red["sp"]!, pushes.ToArray(), skills.ToArray(), []);
+            (int)Blue["sp"]!, (int)Red["sp"]!, pushes.ToArray(), skills.ToArray(), []) { Formation = Formation };
     }
 
     private static Skill Destruction(JToken unit)

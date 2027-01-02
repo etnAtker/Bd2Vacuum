@@ -49,7 +49,12 @@ public static class OpeningSearch
                             {
                                 try
                                 {
-                                    if (StableVictory(battle, order)) return new Solution([order], tested, 0);
+                                    if (StableVictory(battle, order))
+                                    {
+                                        if (reposition && FormationTrials.MatchesTeam(battle, battle.Formation, order))
+                                            order = PreferCurrent(battle, order, reorder, blocked, token);
+                                        return new Solution([order], tested, 0);
+                                    }
                                 }
                                 catch (CollisionException) { continue; }
                             }
@@ -68,6 +73,19 @@ public static class OpeningSearch
                 .SelectMany(group => group.OrderBy(v => v.Remaining).ThenByDescending(v => v.Left).Take(96)).ToArray();
         }
         return null;
+    }
+
+    private static Placement[] PreferCurrent(Encounter battle, Placement[] order, bool reorder, int[]? blocked,
+        CancellationToken token)
+    {
+        foreach (var option in FormationTrials.LessInput(battle.Formation, order, battle.Rules, reorder))
+        {
+            token.ThrowIfCancellationRequested();
+            if (option.Any(m => blocked?.Contains(m.Cell) == true)) continue;
+            try { if (StableVictory(battle, option)) return option; }
+            catch (CollisionException) { continue; }
+        }
+        return order;
     }
 
     // 重放完整回合，包括最后一次行动后的持续伤害。只对行动中的命中估计暴击导致的提前减员。

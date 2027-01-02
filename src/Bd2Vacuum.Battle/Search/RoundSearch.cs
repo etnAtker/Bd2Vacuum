@@ -350,7 +350,8 @@ internal static class RoundSearch
     }
 
     // 可保留 SP 等待后续回合。按爆发等级从低到高尝试每个可支付的技能。
-    private static IEnumerable<Dictionary<int, Placement>> AllActions(Encounter battle, Fighter[] team, Board board, int turn)
+    internal static IEnumerable<Dictionary<int, Placement>> AllActions(Encounter battle, Fighter[] team, Board board, int turn,
+        bool push = true)
     {
         var options = team.Select(u => new ActionChoices(battle, board, u.Id, turn)).ToArray();
         var moves = new Dictionary<int, Placement>();
@@ -374,6 +375,7 @@ internal static class RoundSearch
             }
             moves[id] = new Placement(id, -1, Normal: true);
             foreach (var plan in Walk(index + 1, sp)) yield return plan;
+            if (!push) yield break;
             moves[id] = new Placement(id, -1);
             foreach (var plan in Walk(index + 1, sp)) yield return plan;
         }

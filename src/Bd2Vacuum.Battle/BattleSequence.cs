@@ -4,6 +4,7 @@ public sealed record Encounter(Rules Rules, double MaxDefense, Fighter[] Allies,
     int BlueSp, int RedSp, Move[] Pushes, Skill[] Friendly, Skill[] Opposing)
 {
     internal SearchMetrics? Metrics { get; init; }
+    internal Placement[] Formation { get; init; } = [];
     public bool Incoming => Opposing.Any(s => s.Damage != null || s.DeathZoneTurns != null || s.InstantDeath || s.StatusAttack || s.Spawns.Length > 0);
     public Summon[] Pets { get; init; } = [];
     public Fighter[] InitialPets { get; init; } = [];
@@ -70,6 +71,7 @@ public sealed record Encounter(Rules Rules, double MaxDefense, Fighter[] Allies,
 }
 public sealed record Turn(Step[] Steps, Hit[] Hits, Board Final, bool Won)
 {
+    internal int ActionCount { get; init; }
     public IReadOnlyDictionary<int, int>? RedReservations { get; init; }
     public IReadOnlyDictionary<int, int> RedActions => Final.RedActions;
 }

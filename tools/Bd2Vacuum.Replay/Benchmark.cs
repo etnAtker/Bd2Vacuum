@@ -91,10 +91,12 @@ internal static class Benchmark
         }
         int winningRounds = 0;
         int? wins = trial == null ? null : FormationTrials.Validate(current, trial.Plan, 512, out winningRounds);
+        var operations = trial == null ? default : FormationTrials.Operations(current, trial);
         var row = JObject.FromObject(new
         {
-            name, ms = timer.ElapsedMilliseconds, stats.FirstWinMs, stats.Expansions, allocated,
+            name, ms = timer.ElapsedMilliseconds, stats.FirstWinMs, stats.PlanMs, stats.Expansions, stats.MovementExpansions, allocated,
             rounds = trial?.Plan.Orders.Length, wins, samples = 512, winningRounds,
+            knownRounds = operations.Known, moves = operations.Moves, sorts = operations.Sorts,
             immunitySlots = coverage.Slots, missingImmunity = coverage.Missing
         });
         if (dynamicSamples > 0) row["dynamic"] = JObject.FromObject(DynamicBenchmark.Run(current, trial, dynamicSamples, group));

@@ -123,7 +123,7 @@ internal sealed partial class BattleScenario
                 u["skillTurns"] = new JObject();
             }
         }
-        return new Preparation(new BattleScenario(copy), turn, roster, history, active,
+        return new Preparation(new BattleScenario(copy) { Formation = Formation }, turn, roster, history, active,
             external.Values.ToArray(), reductions, observed, retired.Values.ToArray());
     }
 
