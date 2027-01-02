@@ -97,7 +97,7 @@ internal static partial class FieldTests
                 var stat = Status(441, "StatBuff", 3, 0.5, 4, 3);
                 stat["ConditionAddBuffId"] = 442;
                 stat["condition"] = JObject.FromObject(new { LogicalType = 0, AttackType = new[] { 1 } });
-                stat["alternate"] = Status(442, "StatBuff", 4, 0.5, 4, 3);
+                stat["alternate"] = Status(442, "StatBuff", 4, 0.7, 6, 3);
                 guard.Add(stat);
             }, prepare: data =>
             {
@@ -114,8 +114,8 @@ internal static partial class FieldTests
             b = b with { Friendly = [b.Friendly[0] with { Magic = true }, b.Friendly[0] with { Actor = 4, Magic = false }],
                 Allies = [b.Allies[0], b.Allies[0] with { Id = 4, Cell = 1 }] };
             var board = BattleSequence.Open(b, [new(3, 0, true, 1), new(4, 1, Normal: true)]).Final;
-            Assert(board.Buffs.Single(m => m.Target == 3).Effect is { Id: 442, Duration: 6 });
-            Assert(board.Buffs.Single(m => m.Target == 4).Effect is { Id: 441, Duration: 6 });
+            Assert(board.Buffs.Single(m => m.Target == 3).Effect is { Id: 442, Rate: 0.7, Duration: 8 });
+            Assert(board.Buffs.Single(m => m.Target == 4).Effect is { Id: 441, Rate: 0.5, Duration: 6 });
             Assert(BattleSequence.Initial(BattleSequence.Resume(b, board.Buffs)).Buffs.Length == 2);
         });
         check("我方剩余 SP 施法使用预扣余量，持续回复在每个单方回合末生效", () =>

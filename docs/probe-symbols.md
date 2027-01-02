@@ -2,7 +2,7 @@
 
 [游戏版本适配 SOP](probe-adaptation.md) · [游戏状态与输入](game-state.md) · [开发指南](development.md)
 
-适用客户端为 **1231**，业务模块 **0.9.7**，`Assembly-CSharp.dll` 的 MVID 为 `7126a73f-f6ff-47c9-a090-db0492d5d5a3`。本文覆盖插件源码直接使用的 **404 个不同混淆名称**，其中 33 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调，24 个方法名用于定位鼠标轮询、收线按键、战斗调序、谈心选项刷新和采样版的 V2 行动结算。
+适用客户端为 **1231**，业务模块 **0.9.7**，`Assembly-CSharp.dll` 的 MVID 为 `7126a73f-f6ff-47c9-a090-db0492d5d5a3`。本文覆盖插件源码直接使用的 **410 个不同混淆名称**，其中 33 个字段名通过反射读取，2 个嵌套类型名用于识别移动确认回调，24 个方法名用于定位鼠标轮询、收线按键、战斗调序、谈心选项刷新和采样版的 V2 行动结算。
 
 ## 查阅与维护
 
@@ -222,6 +222,14 @@
 | `ὯὮὫὣὢὡὮὯὬὥὥ` | `ὠὦὮὠὧὨὣὢὩὢὢ` | 属性 | 基础属性伤害 | `BattleSnapshot.Character` |
 | `ὬὩὢὠὮὩὤὯὦὢὯ` | `ὠὦὮὠὧὨὣὢὩὢὢ` | 属性 | 基础属性抗性 | `BattleSnapshot.Character` |
 | `ὯὨὭὩὬὧὬὮὬὭὯ` | `ὦὦὮὢὬὦὤὫὦὩὤ` | 字段 | 当前技能效果 ID 列表 | `BattleSnapshot.Character` |
+| `ὩὢὩὮὢὪὥὥὠὩὭ` | `ὦὦὮὢὬὦὤὫὦὩὤ` | 属性 | 施法者的技能效果列表，含服装潜能，未叠加爆发 | `BattleSnapshot.EffectValues` |
+| `ὢὯὯὦὯὧὪὨὢὭὮ` | `ὩὪὭὡὤὡὡὡὧὣὬ` | 属性 | 效果 ID，按列表顺序取首个匹配项 | `BattleSnapshot.EffectValues` |
+| `ὥὦὬὤὪὯὬὨὡὭὩ` | `ὩὪὭὡὤὡὡὡὧὣὬ` | 属性 | 潜能生效后的主值 BuffValue | `BattleSnapshot.EffectValues` |
+| `ὫὣὭὮὨὭὦὡὬὥὡ` | `ὩὪὭὡὤὡὡὡὧὣὬ` | 属性 | 潜能生效后的副值 MagicValue | `BattleSnapshot.EffectValues` |
+| `ὬὤὦὭὢὬὠὠὨὦὥ` | `ὩὪὭὡὤὡὡὡὧὣὬ` | 属性 | 潜能生效后的持续计数上限 | `BattleSnapshot.EffectValues` |
+| `ὥὤὨὤὧὮὯὩὦὠὣ` | `ὩὪὭὡὤὡὡὡὧὣὬ` | 属性 | 每次施加的层数 | `BattleSnapshot.EffectValues` |
+| `ὨὮὨὫὯὣὡὨὣὥὫ` | `ὩὪὭὡὤὡὡὡὧὣὬ` | 属性 | 叠加层数上限 | `BattleSnapshot.EffectValues` |
+| `ὧὪὠὩὥὭὧὩὡὨὠ` | `ὩὪὭὡὤὡὡὡὧὣὬ` | 属性 | 每回合衰减的层数 | `BattleSnapshot.EffectValues` |
 | `ὤὪὭὮὦὩὧὢὥὮὣ` | `ὦὦὮὢὬὦὤὫὦὩὤ` | 属性 | 服装号对应的已记录最大冷却缩减 | `BattleSnapshot.Character` |
 | `ὥὬὨὩὠὮὩὧὯὯὪ` | `ὦὦὮὢὬὦὤὫὦὩὤ` | 属性 | 按服装号记录的技能使用回合 | `BattleSnapshot.Character` |
 | `ὤὯὡὭὤὠὣὪὮὡὮ` | `ὦὦὮὢὬὦὤὫὦὩὤ` | 属性 | 常规效果实例列表 | `BattleSnapshot.Character` |

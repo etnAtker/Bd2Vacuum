@@ -154,6 +154,16 @@ internal static class BattleSnapshot
             result = logic ? world.ὠὮὭὠὦὤὬὬὮὨὯ.ὠὬὤὫὡὧὦὪὢὡὭ.ToString() : bpm.GetBattleResultType().ToString() };
     }
 
+    private static (double BuffValue, double MagicValue, int BuffTurn, int OverLapCount, int OverLapMax, int OverLapRedeucePerTurn)
+        EffectValues(Unit? source, Proto.Design.common.BuffTable effect)
+    {
+        // 客户端按施法者取首个同号效果。这里是潜能生效后的完整数值，爆发另按所选档位叠加。
+        var row = source?.ὩὢὩὮὢὪὥὥὠὩὭ.Find(e => e.ὢὯὯὦὯὧὪὨὢὭὮ == effect.Id);
+        return row == null
+            ? (effect.BuffValue, effect.MagicValue, effect.BuffTurn, effect.OverLapCount, effect.OverLapMax, effect.OverLapRedeucePerTurn)
+            : (row.ὥὦὬὤὪὯὬὨὡὭὩ, row.ὫὣὭὮὨὭὦὡὬὥὡ, row.ὬὤὦὭὢὬὠὠὨὦὥ, row.ὥὤὨὤὧὮὯὩὦὠὣ, row.ὨὮὨὫὯὣὡὨὣὥὫ, row.ὧὪὠὩὥὭὧὩὡὨὠ);
+    }
+
     private static object RulesFor(Unit c, bool retired)
     {
         var basic = c.ὩὬὮὧὨὪὤὦὫὯὫ;
@@ -172,47 +182,49 @@ internal static class BattleSnapshot
                     immunity = Immunity(pet.ὮὤὭὫὯὯὬὡὦὩὫ),
                     element = table.Element, targetType = pet.ὦὭὢὯὮὧὨὯὮὢὬ, spGain = pet.ὮὣὣὮὣὧὦὦὬὭὤ, attackType = pet.ὫὡὨὯὨὨὨὭὯὣὯ,
                     range = pet.ὭὠὭὧὫὮὭὨὪὬὥ, rangeCount = pet.ὧὥὭὦὨὬὣὮὥὥὢ,
-                    knockback = pet.ὦὩὪὥὬὡὨὫὮὦὣ == 0 ? null : Effect(pet.ὦὩὪὥὬὡὨὫὮὦὣ, false),
-                    effects = skill.BuffId.Where(n => n > 0).Select(n => Effect(n, allowSummon: false)).ToArray()
+                    knockback = pet.ὦὩὪὥὬὡὨὫὮὦὣ == 0 ? null : Effect(pet.ὦὩὪὥὬὡὨὫὮὦὣ, null, false),
+                    effects = skill.BuffId.Where(n => n > 0).Select(n => Effect(n, null, allowSummon: false)).ToArray()
                 }
             };
         }
         object Field(int id)
         {
             var field = ὭὡὯὢὭὯὠὫὬὪὢ.ὢὩὨὮὭὤὩὩὬὨὤ(id) ?? throw new InvalidDataException($"缺少场地效果表 {id}");
-            return new { field.Id, field.TeamType, effect = Effect(field.BuffID, false) };
+            return new { field.Id, field.TeamType, effect = Effect(field.BuffID, null, false) };
         }
-        object Effect(int id, bool includeCondition = true, bool allowSummon = true, bool allowAura = true)
+        object Effect(int id, Unit? source, bool includeCondition = true, bool allowSummon = true, bool allowAura = true)
         {
             var effect = ὭὬὥὥὩὫὭὩὫὡὠ.ὭὫὭὤὣὤὤὢὦὩὢ(id) ?? throw new InvalidDataException($"缺少效果表 {id}");
             var condition = includeCondition && effect.ConditionAddBuffId > 0
                 ? ὭὬὥὥὩὫὭὩὫὡὠ.ὧὮὤὬὪὤὫὥὭὠὫ(effect.BuffConditionId) : null;
-            return new { effect.Id, effect.ClassType, effect.SubType, effect.BuffTurn, effect.StatType,
-                effect.BuffType, effect.BuffMakerType, effect.BuffCountType, effect.OverLapCount, effect.OverLapMax, effect.OverLapRedeucePerTurn,
-                effect.BuffValue, effect.MagicValue, effect.OwnerType, effect.AddBuffId, effect.BuffApplyType,
-                effect.ConditionAddBuffId, condition, groups = effect.BuffGroup.ToArray(), immunity = Immunity(effect),
-                summon = allowSummon && includeCondition && effect.ClassType == "Summon" ? Summon((int)effect.BuffValue) : null,
+            var values = EffectValues(source, effect);
+            return new { effect.Id, effect.ClassType, effect.SubType, values.BuffTurn, effect.StatType,
+                effect.BuffType, effect.BuffMakerType, effect.BuffCountType, values.OverLapCount, values.OverLapMax, values.OverLapRedeucePerTurn,
+                values.BuffValue, values.MagicValue, effect.OwnerType, effect.AddBuffId, effect.BuffApplyType,
+                effect.ConditionAddBuffId, condition, groups = effect.BuffGroup.ToArray(),
+                immunity = effect.ClassType == "Immune" ? Immunity((int)values.BuffValue) : null,
+                summon = allowSummon && includeCondition && effect.ClassType == "Summon" ? Summon((int)values.BuffValue) : null,
                 collision = includeCondition && effect.ClassType == "KnockBack" && effect.AddBuffId > 0
-                    ? Effect(effect.AddBuffId, false) : null,
+                    ? Effect(effect.AddBuffId, source, false) : null,
                 revival = includeCondition && effect.ClassType == "Revival" && effect.AddBuffId > 0
-                    ? Effect(effect.AddBuffId, false) : null,
+                    ? Effect(effect.AddBuffId, source, false) : null,
                 wounded = includeCondition && effect.ClassType == "WoundedAddBuff" && effect.AddBuffId > 0
-                    ? Effect(effect.AddBuffId, false) : null,
+                    ? Effect(effect.AddBuffId, source, false) : null,
                 counted = includeCondition && effect.ClassType is ("HitTargetBuffGroupCountAddBuff" or "BuffGroupCheckAddBuff" or
                     "ChainAddBuff" or "BuffGroupCancel") && effect.AddBuffId > 0
-                    ? Effect(effect.AddBuffId, false) : null,
+                    ? Effect(effect.AddBuffId, source, false) : null,
                 aura = allowAura && effect.ClassType == "Aura" && effect.AddBuffId > 0
-                    ? Effect(effect.AddBuffId, false, allowAura: false) : null,
+                    ? Effect(effect.AddBuffId, source, false, allowAura: false) : null,
                 fields = !includeCondition || effect.ClassType != "BattleAreaBuff" ? null :
-                    new[] { (int)effect.BuffValue, (int)effect.MagicValue }.Where(n => n > 0).Select(Field).ToArray(),
-                alternate = condition == null ? null : Effect(effect.ConditionAddBuffId, false) };
+                    new[] { (int)values.BuffValue, (int)values.MagicValue }.Where(n => n > 0).Select(Field).ToArray(),
+                alternate = condition == null ? null : Effect(effect.ConditionAddBuffId, source, false) };
         }
         object? BurstRules(int costume) => ὢὠὥὠὫὩὨὬὤὬὥ.ὧὣὥὯὯὭὧὭὣὡὧ(costume)
             ?.OrderBy(b => b.Id).Select(b => new
             {
                 b.Id, b.SpReqCount, b.ModifyAttackRange, b.ModifyAttackRangeCount, b.ModifyRepeatCount,
                 b.CooldownDecreaseValue, b.ModifyAttackType, b.ModifyValue, b.ValueType, b.BuffOrder, b.BuffPriority,
-                effects = b.BurstBuff.Where(id => id > 0).Select(id => Effect(id)).ToArray()
+                effects = b.BurstBuff.Where(id => id > 0).Select(id => Effect(id, c)).ToArray()
             }).ToArray();
         return new
         {
@@ -232,15 +244,15 @@ internal static class BattleSnapshot
                             range = costume.ὭὠὭὧὫὮὭὨὪὬὥ, rangeCount = costume.ὧὥὭὦὨὬὣὮὥὥὢ
                         },
                         bursts = retired ? BurstRules(id) : null,
-                        attackType = costume.ὫὡὨὯὨὨὨὭὯὣὯ, effects = skill.BuffId.Where(n => n > 0).Select(n => Effect(n)).ToArray()
+                        attackType = costume.ὫὡὨὯὨὨὨὭὯὣὯ, effects = skill.BuffId.Where(n => n > 0).Select(n => Effect(n, c)).ToArray()
                     } };
             }).ToArray(),
             bursts = retired || c.ὡὡὡὨὣὤὧὢὮὥὣ == Side.TT_BLUE ? BurstRules(c.ὩὯὬὨὧὩὠὭὨὭὬ) : null,
             immunity = Immunity(basic.ὮὤὭὫὯὯὬὡὦὩὫ),
             targetType = basic.ὦὭὢὯὮὧὨὯὮὢὬ, spGain = basic.ὮὣὣὮὣὧὦὦὬὭὤ, attackType = basic.ὫὡὨὯὨὨὨὭὯὣὯ,
             range = basic.ὭὠὭὧὫὮὭὨὪὬὥ, rangeCount = basic.ὧὥὭὦὨὬὣὮὥὥὢ,
-            element = c.ὠὫὬὫὤὠὭὪὣὤὡ.Element, knockback = basic.ὦὩὪὥὬὡὨὫὮὦὣ == 0 ? null : Effect(basic.ὦὩὪὥὬὡὨὫὮὦὣ),
-            effects = c.ὯὨὭὩὬὧὬὮὬὭὯ.Where(id => id > 0).Select(id => Effect(id)).ToArray()
+            element = c.ὠὫὬὫὤὠὭὪὣὤὡ.Element, knockback = basic.ὦὩὪὥὬὡὨὫὮὦὣ == 0 ? null : Effect(basic.ὦὩὪὥὬὡὨὫὮὦὣ, c),
+            effects = c.ὯὨὭὩὬὧὬὮὬὭὯ.Where(id => id > 0).Select(id => Effect(id, c)).ToArray()
         };
     }
 

@@ -15,6 +15,42 @@ internal static partial class FieldTests
             return row;
         }
 
+        check("海滨天使的潜能倍率和持续回合用于首轮预测及第三回合还原", () =>
+        {
+            var data = Load("Destructible");
+            var caster = data["board"]!["blue"]!["units"]!.Single(u => (int)u["costume"]! == 1107);
+            var rule = caster["rules"]!["effects"]!.Single(e => (int)e["Id"]! == 1107501);
+            rule["BuffValue"] = 1.7;
+            rule["BuffTurn"] = 10;
+            Encounter Read(int turn) => BattleScenario.Extract(new JObject(), data, data).ReadPreparation(turn).Build();
+            var order = Enumerable.Range(1, 5).Select(id => new Placement(id, id - 1, id == 3, Normal: id != 3)).ToArray();
+            var first = BattleSequence.Open(Read(1), order).Final;
+            Assert(first.Buffs.Single(b => b.Effect.Id == 1107501 && b.Target == 3).Effect is { Rate: 1.7, Duration: 10 });
+
+            caster["baseStats"] = caster["stats"]!.DeepClone();
+            caster["buffs"] = new JArray(JObject.FromObject(new
+            {
+                id = 1107501, sourceUnit = 3, sourceCostume = 1107, sourceBurst = 0,
+                duration = 10, elapsed = 2, stacks = 0, perStack = 1.7, value = 1.7
+            }));
+            var restored = BattleSequence.Initial(Read(3)).Buffs.Single(b => b.Effect.Id == 1107501);
+            Assert(restored.Elapsed == 2 && restored.Effect is { Rate: 1.7, Duration: 10 });
+            rule["BuffValue"] = 1.6;
+            try { BattleSequence.Initial(Read(3)); }
+            catch (NotSupportedException e) when (e.Message.Contains("无法还原持续效果 1107501")) { return; }
+            throw new Exception("未拒绝与技能倍率冲突的持续效果");
+        });
+        check("找回的命运按潜能后的每目标倍率分别计算爆发档位", () =>
+        {
+            var data = Load("Destructible");
+            var caster = data["board"]!["blue"]!["units"]!.Single(u => (int)u["costume"]! == 3501);
+            caster["rules"]!["effects"]!.Single(e => (int)e["Id"]! == 3501501)["MagicValue"] = 1.5;
+            var battle = BattleScenario.Extract(new JObject(), data, data).ReadPreparation(1).Build();
+            var skill = battle.Friendly.Single(s => s.Costume == 3501);
+            Assert(skill.RatePerTarget == 1.5 && skill.Bursts.Length == 3);
+            Assert(Math.Abs(skill.AtLevel(1).RatePerTarget - 2.3) < 1e-9);
+            Assert(Math.Abs(skill.AtLevel(3).RatePerTarget - 3.1) < 1e-9);
+        });
         check("护盾触发费用惩罚替换，组号零的驱散不移除未标记零组的护盾", () =>
         {
             var cost = Status(717201002, "SpReduction", 0, 1, 4, 0);
