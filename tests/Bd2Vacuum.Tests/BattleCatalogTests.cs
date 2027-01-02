@@ -5,6 +5,13 @@ internal static class BattleCatalogTests
 {
     internal static void Run(Action<string, Action> check)
     {
+        check("角色章节出手顺序允许物件占号，拒绝空队、重复和越界序号", () =>
+        {
+            Assert(CharacterPack.ValidSequence([1, 2, 3, 4, 5, 6, 0, 8]));
+            Assert(CharacterPack.ValidSequence([2, 0, 1]));
+            Assert(!CharacterPack.ValidSequence([0]) && !CharacterPack.ValidSequence([1, 1, 0]));
+            Assert(!CharacterPack.ValidSequence([0, 3]) && !CharacterPack.ValidSequence([-1, 1]));
+        });
         check("覆盖统计分开计算解析、获胜重放、效果恢复和实机核对", () =>
         {
             var audit = new BattleAudit();

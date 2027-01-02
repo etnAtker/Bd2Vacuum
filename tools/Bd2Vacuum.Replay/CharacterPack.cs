@@ -90,6 +90,15 @@ internal sealed class CharacterPack
         return count == quests.Length ? 0 : 1;
     }
 
+    // 正序号按相对顺序出手。物件不出手，可以对应一个跳过的序号。
+    internal static bool ValidSequence(int[] slots)
+    {
+        var used = new HashSet<int>();
+        foreach (int slot in slots)
+            if (slot != 0 && (slot < 1 || slot > slots.Length || !used.Add(slot))) return false;
+        return used.Count > 0;
+    }
+
     internal BattleScenario Create(int pack, JToken quest, JObject sample)
     {
         // StoryCharGroupId 指定地图剧情展示的服装。战斗临时队伍由 CharGroupId 决定。
@@ -140,9 +149,8 @@ internal sealed class CharacterPack
         var random = new Random(stage);
         var history = new Dictionary<(int, int), int>();
         var slots = deck["Sequence"]!.Values<int>().ToArray();
-        if (slots.Length == 0 || new[] { "CharId", "Position", "Level", "CostumeId", "CostumeId2" }
-            .Any(key => deck[key]?.Count() != slots.Length) ||
-            !slots.Where(slot => slot > 0).Order().SequenceEqual(Enumerable.Range(1, slots.Count(slot => slot != 0))))
+        if (!ValidSequence(slots) || new[] { "CharId", "Position", "Level", "CostumeId", "CostumeId2" }
+            .Any(key => deck[key]?.Count() != slots.Length))
             throw new InvalidDataException("编队列长度或出手顺序不合法");
         foreach (int i in Enumerable.Range(0, slots.Length).OrderBy(i => slots[i] == 0 ? int.MaxValue : slots[i]))
         {
