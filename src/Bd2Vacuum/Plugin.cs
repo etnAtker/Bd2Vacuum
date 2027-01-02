@@ -186,6 +186,8 @@ public sealed partial class Plugin : IRuntime
             if (listen && Input.GetKeyDown(shortcuts.Toggle)) TogglePanel();
             input.Bind(OverlayVisible);
             if (listen && Input.GetKeyDown(shortcuts.Pause)) Pause();
+            if (listen && request == null && shortcuts.Solve != KeyCode.None && Input.GetKeyDown(shortcuts.Solve))
+                request = SolveAndExecute;
             if (listen && settings.RightClickBack && packDrag == 0) input.RightClickBack();
             var action = request;
             request = null;
@@ -224,6 +226,19 @@ public sealed partial class Plugin : IRuntime
 #if BATTLE_PROBE
         finally { updateTicks = System.Diagnostics.Stopwatch.GetTimestamp() - tickStart; }
 #endif
+    }
+
+    private void SolveAndExecute()
+    {
+        if (runner.Running || testing || input == null || input.Pending) return;
+        if (selected != TaskKind.BattleSolver)
+        {
+            SelectTask(TaskKind.BattleSolver);
+            tab = 0;
+        }
+        var solver = (BattleSolverRoutine)routine;
+        solver.Mode = arrangeOnly ? SolverMode.Arrange : SolverMode.Execute;
+        StartTask();
     }
 
     private void StartTask()

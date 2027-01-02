@@ -61,8 +61,9 @@ public sealed partial class Plugin
         Text(10, y + 2, SolverWidth - 10, scope, execute && !arrangeOnly ? Alert : Muted, 15);
         if (Button(SolverStep, y, SolverWidth, "仅求解", false, preview, 34))
             request = () => { solver.Mode = SolverMode.Search; StartTask(); };
-        if (Button(2 * SolverStep, y, SolverWidth, "求解并执行", execute, execute, 34))
-            request = () => { solver.Mode = arrangeOnly ? SolverMode.Arrange : SolverMode.Execute; StartTask(); };
+        string label = shortcuts.Solve == KeyCode.None ? "求解并执行" : $"求解并执行    {KeyName(settings.SolveKey)}";
+        if (Button(2 * SolverStep, y, SolverWidth, label, execute, execute, 34))
+            request = SolveAndExecute;
         y += 42;
         if (!blocked && state is { Ready: true } && previewError != null)
             Line(ref y, previewError, Muted, 15);

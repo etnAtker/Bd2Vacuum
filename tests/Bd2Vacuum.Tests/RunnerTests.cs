@@ -174,14 +174,25 @@ internal static class RunnerTests
         check("控制台使用默认快捷键和不透明度，保存后能读回自定义值", () =>
         {
             var draft = AppSettings.Parse("{}");
-            Assert(draft is { WindowOpacity: 100, ToggleKey: "F8", PauseKey: "F9", StopKey: "F10" });
+            Assert(draft is { WindowOpacity: 100, SolveKey: "F7", ToggleKey: "F8", PauseKey: "F9", StopKey: "F10" });
             draft.WindowOpacity = AppSettings.MinOpacity;
+            draft.SolveKey = "F6";
             draft.ToggleKey = "F1";
             draft.PauseKey = "P";
             draft.StopKey = "End";
             draft.Validate();
             var saved = AppSettings.Parse(draft.Serialize());
-            Assert(saved is { WindowOpacity: AppSettings.MinOpacity, ToggleKey: "F1", PauseKey: "P", StopKey: "End" });
+            Assert(saved is { WindowOpacity: AppSettings.MinOpacity, SolveKey: "F6", ToggleKey: "F1", PauseKey: "P", StopKey: "End" });
+        });
+        check("旧配置已使用 F7 时保留原绑定，求解并执行可另行设键", () =>
+        {
+            var old = AppSettings.Parse("""{"pauseKey":"f7"}""");
+            old.Validate();
+            Assert(old is { SolveKey: "None", PauseKey: "f7" });
+            Assert(AppSettings.Parse(old.Serialize()).SolveKey == "None");
+            old.SolveKey = "F5";
+            old.Validate();
+            Assert(AppSettings.Parse(old.Serialize()).SolveKey == "F5");
         });
         check("旧配置默认主窗口居中，两个窗口分别保存位置并共用缩放", () =>
         {
@@ -219,7 +230,8 @@ internal static class RunnerTests
             AppSettings[] cases = [new() { WindowOpacity = AppSettings.MinOpacity - 1 }, new() { WindowOpacity = 101 },
                 new() { WindowZoom = 69 }, new() { WindowZoom = 201 }, new() { PanelPosition = new(-1, 10) },
                 new() { BarPosition = new(5, float.NaN) }, new() { PanelPosition = new(float.PositiveInfinity, 0) },
-                new() { ToggleKey = " " }, new() { PauseKey = "f8" }, new() { StopKey = "F9" }, new() { ToggleKey = "F10" }];
+                new() { ToggleKey = " " }, new() { PauseKey = "f8" }, new() { StopKey = "F9" }, new() { ToggleKey = "F10" },
+                new() { SolveKey = "" }, new() { SolveKey = "f10" }, AppSettings.Parse("""{"solveKey":"F7","toggleKey":"f7"}""")];
             foreach (var value in cases)
             {
                 try { value.Validate(); throw new Exception("无效的控制台配置通过校验"); }

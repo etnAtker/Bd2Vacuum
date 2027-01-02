@@ -1,5 +1,6 @@
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
+using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
 
 namespace Bd2Vacuum;
@@ -40,6 +41,7 @@ public sealed class AppSettings
     public int WindowZoom { get; set; } = 100;
     public WindowPosition? PanelPosition { get; set; }
     public WindowPosition BarPosition { get; set; } = new(18, 18);
+    public string SolveKey { get; set; } = "F7";
     public string ToggleKey { get; set; } = "F8";
     public string PauseKey { get; set; } = "F9";
     public string StopKey { get; set; } = "F10";
@@ -76,9 +78,9 @@ public sealed class AppSettings
             throw new InvalidDataException($"窗口缩放须在 {MinZoom}% 到 {MaxZoom}% 之间");
         PanelPosition?.Validate();
         BarPosition.Validate();
-        string[] keys = [ToggleKey, PauseKey, StopKey];
+        string[] keys = [SolveKey, ToggleKey, PauseKey, StopKey];
         if (keys.Any(string.IsNullOrWhiteSpace) || keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != keys.Length)
-            throw new InvalidDataException("面板、暂停和停止快捷键不能为空或重复");
+            throw new InvalidDataException("求解并执行、面板、暂停和停止快捷键不能为空或重复");
         Execution.Validate();
         if (Solver.RetryLimit is < 0 or > 99) throw new InvalidDataException("重新挑战次数须为 0 至 99 次");
         if (Solver.Seconds is < 1 or > 300) throw new InvalidDataException("求解时限须为 1 至 300 秒");
@@ -102,7 +104,12 @@ public sealed class AppSettings
     public string Serialize() => JsonConvert.SerializeObject(this, Json);
     public static AppSettings Parse(string text)
     {
-        var value = JsonConvert.DeserializeObject<AppSettings>(text, Json) ?? throw new InvalidDataException("配置不能为空");
+        var data = JObject.Parse(text);
+        var value = data.ToObject<AppSettings>(JsonSerializer.Create(Json)) ?? throw new InvalidDataException("配置不能为空");
+        // 旧配置可能已把 F7 分给其他操作，保留原绑定，避免意外启动战斗。
+        if (data.GetValue(nameof(SolveKey), StringComparison.OrdinalIgnoreCase) == null &&
+            new[] { value.ToggleKey, value.PauseKey, value.StopKey }.Contains(value.SolveKey, StringComparer.OrdinalIgnoreCase))
+            value.SolveKey = "None";
         if (value.TaskOrder.Length == 4 && !value.TaskOrder.Contains(TaskKind.Tactics))
             value.TaskOrder = [.. value.TaskOrder.Take(2), TaskKind.Tactics, .. value.TaskOrder.Skip(2)];
         if (value.TaskOrder.Length == 5 && !value.TaskOrder.Contains(TaskKind.BattleSolver))
