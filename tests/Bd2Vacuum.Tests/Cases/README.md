@@ -19,7 +19,7 @@ dotnet run --project tools/Bd2Vacuum.Replay -c Release -- solve $case
 | 文件 | 入口 | 能验证什么 |
 |---|---|---|
 | `Tactics/<组号>/<关号>.json` | [BattleTests](../BattleTests.cs)、`coverage`、`solve` | 几何覆盖、逐步结算和从开局搜索胜局 |
-| `Field/<场景名>.json` | [FieldTests](../FieldTests.cs) 调用 [FieldPlan.Solve](../../../src/Bd2Vacuum/Tasks/BattleSolverRoutine.cs) | 野外盘面解析、搜索约束、结果应用和执行状态机 |
+| `Field/<场景名>.json` | [FieldTests](../FieldTests.cs)、[FieldPlan.Solve](../../../src/Bd2Vacuum/Tasks/FieldPlan.cs) 和[执行会话](../../../src/Bd2Vacuum/Tasks/BattleSolverRoutine.cs) | 野外盘面解析、搜索约束、结果应用和执行状态机 |
 | 本地的 `.jsonl` 采样 | [回放工具](../../../docs/development.md#离线推演首回合)和 [战斗采样核对](../../../docs/development.md#战斗采样) | 对照客户端的实际行动与结算，取决于记录完整性和支持的机制 |
 
 `solve` 和 `coverage` 读取含 `rules`、`blue`、`red` 的配置。`gameMvid` 可省略，仅用于记录来源。野外样本的战斗常量在顶层，两队在 `board` 内，不能直接传给这两个命令。
@@ -39,6 +39,8 @@ dotnet run --project tools/Bd2Vacuum.Replay -c Release -- solve $case
 | [第 7 关](Tactics/11/7.json) | 3 / 6 | 费用修正、保留 SP、耗费增伤与爆发 |
 | [第 8 关](Tactics/11/8.json) | 3 / 7 | 集火与嘲讽优先级、护盾、复活和易伤刷新 |
 | [第 9 关](Tactics/11/9.json) | 3 / 5 | 跨回合布阵、连续击退、效果组计数和持续伤害 |
+
+[整场执行测试](../FieldTests.Execution.cs)从第 5 关配置派生第 9 回合的准备盘面，按客户端 1231 的快照设置阵亡格、敌方预约、技能冷却和双方 SP。通过改变敌方剩余 HP，检查换回合时的稳定观测和续算期间的旧结果丢弃。
 
 ## 野外战斗
 
@@ -61,6 +63,18 @@ dotnet run --project tools/Bd2Vacuum.Replay -c Release -- solve $case
 部分测试在内存中改变 HP、移除单位或替换效果，单独触发边界条件。断言描述模拟器的预期行为。实际通关和逐击一致性需要另用客户端结果核对。
 
 用[分项核对](../../../docs/development.md#分项核对)区分配置解析、获胜方案重放、准备快照还原和实机逐击核对。`Precast`、`PrecastBackup` 与 `StackedBoost` 保留已生效的状态。派生用例还核对命中人数、爆发附加效果、叠层减伤和属性不符时的停止条件。
+
+## 站位与搜索回归
+
+| 场景 | 核对内容 |
+|---|---|
+| [原位收尾](../FieldTests.Search.cs) | 从 Support 派生单个残血敌人的盘面，反转准备队列后分别核对自由求解和固定顺序 |
+| [连续回合布阵](../FieldTests.Continuation.cs) | 核对禁用格、重试过滤和站位交换。连续三轮沿用同一阵型时，省去普攻轮的多余换位和调序，保留技能归属及降低承伤所需的移动 |
+| [击退与普攻](../FieldTests.Continuation.cs) | 检查清场技能之后的击退预约、已选击退和实际出手次数。单敌按次数闪避时，分别验证普攻能否消耗闪避、回复的 SP 是否足够支持下一轮技能 |
+| [自爆召唤队](../BattleTests.cs) | 教材第 5、6 关用推演次数检查搜索规模，核对爆发和减员限制，重放获胜方案 |
+| [角色卡敌方队列](../BattleCatalogTests.cs) | 允许可破坏物占号形成的跳号，拒绝全零、重复、负数和越界的出手序号 |
+
+使用[批量评测](../../../docs/development.md#角色章节与批量评测)对照全部角色游戏卡的预设队伍与教材，野外快照单独统计。按任务分别检查胜局、独立复测胜场、获胜轮数、预计移动和调序次数。独立配置没有首轮站位，单回合的零次移动不能证明原地获胜。核对已选动作时，在派生盘面中显式设置预约，避免把样本省略的行动当作实机选择。
 
 ## 实机核对要点
 
