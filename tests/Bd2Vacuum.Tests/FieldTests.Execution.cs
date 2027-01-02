@@ -129,6 +129,70 @@ internal static partial class FieldTests
             }, TimeSpan.FromSeconds(30)));
             Assert(routine.Current(state));
         });
+        check("教材第 5 关第 9 回合等盘面稳定，续算期间变化只接受最新胜局", () =>
+        {
+            // 由第 5 关配置还原实机第 9 回合的阵亡格、预约和冷却。前一轮用残血目标触发预览用尽。
+            static TacticsState Ready(int turn, int hp)
+            {
+                var input = Load("11.5");
+                var data = (JObject)input["rules"]!;
+                var blue = input["blue"]!;
+                var red = input["red"]!;
+                blue["order"] = new JArray(6, 8, 7, 5);
+                red["order"] = new JArray(1, 2, 3, 4);
+                blue["sp"] = 15;
+                red["sp"] = 8;
+                foreach (var u in blue["units"]!)
+                {
+                    int id = (int)u["id"]!;
+                    u["cell"] = id switch { 5 => 1, 6 => 6, 7 => 0, _ => 3 };
+                    if (id is 5 or 7) u["hp"] = 0;
+                    if (turn == 9) u["skillTurns"]![u["costume"]!.ToString()] = id switch { 5 => 1, 6 => 7, _ => 5 };
+                }
+                var boss = red["units"]![0]!;
+                boss["hp"] = hp;
+                boss["cell"] = 7;
+                if (turn == 9) boss["skillTurns"] = new JObject { ["918230"] = 6, ["918231"] = 8 };
+                foreach (var u in red["units"]!.Skip(1)) { u["hp"] = 0; u["action"] = 0; }
+                data["deathTime"] = JObject.FromObject(new { startTurn = 11, Id = 100, BuffValue = 1.0, MagicValue = 0.5 });
+                data["board"] = new JObject { ["blue"] = blue, ["red"] = red };
+                var state = ReadyField(data, turn);
+                state.Group = 11;
+                state.Stage = 5;
+                state.RedSp = 8;
+                state.Fighters = state.Fighters.Where(f => f.Hp > 0).ToArray();
+                state.Units = [new(30342, "30342", 6, 0, null, 0, false), new(36753, "36753", 3, 0, null, 0, false)];
+                return state;
+            }
+            using var work = new BackgroundWork<FieldPlan>();
+            var frame = new GameFrame { Tactics = Ready(7, 1) };
+            var routine = new BattleSolverRoutine(work, i => i.ToString(), i => i.ToString(), i => i, new())
+                { Mode = SolverMode.Execute };
+            var session = routine.CreateSession(frame, new() { StableFrames = 2 });
+            GameAction? Tick()
+            {
+                frame.Sequence++;
+                var action = session.Advance(1, frame);
+                if (session.Finished) throw new Exception(session.Status.Message);
+                return action;
+            }
+            void AwaitPlan() => Assert(SpinWait.SpinUntil(() => Tick() == null && routine.Plan != null, TimeSpan.FromSeconds(5)));
+            AwaitPlan();
+            frame.Tactics.Units = routine.Plan!.Turns.Single().Moves.Select(m => new TacticsUnit(m.Character,
+                m.Character.ToString(), m.Cell, m.Costume, m.Costume.ToString(), m.Burst, m.Pet)).ToArray();
+            frame.Ui["tactics.start"] = new() { Clickable = true };
+            Assert(Tick() == null && Tick()?.Target == "tactics.start");
+            session.ActionCompleted(frame.Sequence, false);
+            frame.Tactics = Ready(9, 3204);
+            Assert(Tick() == null && routine.FirstTurn == 7);
+            frame.Tactics = Ready(9, 3203);
+            Assert(Tick() == null && routine.FirstTurn == 7);
+            Assert(Tick() == null && routine.FirstTurn == 9 && routine.Plan == null);
+            frame.Tactics = Ready(9, 3202);
+            AwaitPlan();
+            Assert(routine.Current(frame.Tactics) && routine.Plan!.Turns.Length == 2);
+            Assert(routine.Plan!.Turns[0].Moves.Any(m => m.Character == 36753 && m.Burst == 3));
+        });
         check("野外首轮仅整场执行可换概率预约，必须读到新预约再重算", () =>
         {
             foreach (var (mode, allRandom) in new[] { (SolverMode.Search, false), (SolverMode.Arrange, false),

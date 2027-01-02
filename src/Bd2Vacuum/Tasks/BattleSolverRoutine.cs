@@ -98,6 +98,8 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
         : Session("正在搜索胜局")
     {
         internal bool NoSolution { get; private set; }
+        internal JObject? ChangedSnapshot { get; private set; }
+        internal FieldMove[][]? Remaining => remaining;
         public override GameAction? Advance(long now, GameFrame frame)
         {
             if (Finished) return null;
@@ -108,10 +110,15 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
             {
                 var result = job.Get("battle", token => FieldPlan.Solve(snapshot, token, settings, turn, attempt, tried, now, remaining));
                 if (result == null) return null;
-                if (state.Capture == null || (result.Turns.Length > 0
-                    ? !result.Turns[0].Matches(state) || !result.Turns[0].Evidence.Matches(TurnEvidence.Capture(state.Capture(), turn))
-                    : !JToken.DeepEquals(snapshot, state.Capture())))
-                { Fail("战斗盘面发生变化，请重新求解"); return null; }
+                var current = state.Capture?.Invoke();
+                if (current == null || (result.Turns.Length > 0
+                    ? !result.Turns[0].Matches(state) || !result.Turns[0].Evidence.Matches(TurnEvidence.Capture(current, turn))
+                    : !JToken.DeepEquals(snapshot, current)))
+                {
+                    if (current != null && !JToken.DeepEquals(snapshot, current)) ChangedSnapshot = current;
+                    Fail("战斗盘面发生变化，请重新求解");
+                    return null;
+                }
                 owner.Publish(result);
                 if (result.Turns.Length == 0) { NoSolution = true; Fail("搜索范围内未找到胜局"); }
                 else Done($"找到胜局 · 我方行动 {result.Turns.Length} 回合");
@@ -136,7 +143,18 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
         private readonly Dictionary<int, List<FieldTurn>> submittedTurns = new();
         private string? menu;
         private FieldUnit[]? failedOpening;
-        private JToken? nextOpening;
+        private JToken? observedBoard;
+
+        private bool StableBoard(JToken board, int required)
+        {
+            if (required == 1) return true;
+            if (!JToken.DeepEquals(observedBoard, board))
+            {
+                observedBoard = board.DeepClone();
+                stable = 0;
+            }
+            return ++stable >= required;
+        }
 
         private static FieldUnit[] Enemies(TacticsState state) => state.Fighters.Where(u => !u.Ally && !u.Destructible)
             .OrderBy(u => u.Cell).ToArray();
@@ -166,11 +184,12 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
             return null;
         }
 
-        private void Replan(long now, TacticsState state, JObject? snapshot = null)
+        private void Replan(long now, TacticsState state, JObject? snapshot = null, Search? previous = null)
         {
-            since = now;
+            // 同一准备回合的盘面刷新沿用求解时限和剩余指令，按新盘面重新筛选重试记录。
+            if (previous == null) since = now;
             var remaining = round > 0 && state.Turn == owner.FirstTurn + round * 2 && owner.Plan is { } plan &&
-                round < plan.Turns.Length ? plan.Turns.Skip(round).Select(t => t.Moves).ToArray() : null;
+                round < plan.Turns.Length ? plan.Turns.Skip(round).Select(t => t.Moves).ToArray() : previous?.Remaining;
             round = 0;
             // 只对本场同回合、同盘面已经实际提交过的行动让位。后台任务只拿纯数据。
             snapshot ??= state.Capture!();
@@ -218,13 +237,7 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
                             .Select(u => ((int?)u["cell"], (int?)u["character"], (int?)u["action"]))
                             .SequenceEqual(current.Select(u => ((int?)u.Cell, (int?)u.Character, (int?)u.Reservation))))
                     { ResetObservations(); return null; }
-                    if (!JToken.DeepEquals(nextOpening, snapshot["board"]))
-                    {
-                        nextOpening = snapshot["board"]!.DeepClone();
-                        stable = 1;
-                        return null;
-                    }
-                    if (++stable < settings.StableFrames) return null;
+                    if (!StableBoard(snapshot["board"]!, Math.Max(2, settings.StableFrames))) return null;
                 }
                 retries++;
                 failedOpening = null;
@@ -262,6 +275,12 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
             {
                 search.Advance(now - since, frame);
                 if (!search.Finished) return null;
+                if (submittedRound && search.ChangedSnapshot is { } current && !frame.Blocked && !frame.Loading &&
+                    frame.Tactics is { AutoSkill: false, AutoBurst: false } live && owner.CheckStart(frame) == null)
+                {
+                    Replan(now, live, current, search);
+                    return null;
+                }
                 since = now;
                 if (search.Status.Phase != "completed")
                 {
@@ -292,11 +311,16 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
             { ResetObservations(); return null; }
             if (state.BattleKey != key || state.Auto || state.AutoSkill || state.AutoBurst)
             { Fail("战斗或自动设置已变化"); return null; }
+            JObject? ready = null;
             if (pending != null)
             {
-                if (!pending.Confirm(state)) return null;
+                if (!pending.Confirm(state)) { ResetObservations(); return null; }
                 if (submitted)
                 {
+                    // 刚进入准备界面时，阵亡、召唤物退场和预约可能还在更新。
+                    if (state.Capture == null) { Fail("无法核对本回合盘面"); return null; }
+                    ready = state.Capture();
+                    if (!StableBoard(ready, settings.StableFrames)) return null;
                     int turn = owner.FirstTurn + round * 2;
                     if (!submittedTurns.TryGetValue(turn, out var history)) submittedTurns[turn] = history = [];
                     history.Add(submission ?? throw new InvalidOperationException("缺少已提交的回合记录"));
@@ -313,19 +337,14 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
             if (round >= owner.Moves.Length || !owner.Plan!.Turns[round].Matches(state) || !owner.RespectsLocks(state, round))
             {
                 if (!submitted || owner.CheckStart(frame) != null) { Fail("战斗盘面已变化，请重新求解"); return null; }
-                Replan(now, state);
+                Replan(now, state, ready);
                 return null;
             }
             // 只在进入下一准备回合时核对，布阵期间换位造成的光环变化不使方案失效。
-            if (submitted)
+            if (ready != null && !owner.Plan.Turns[round].Evidence.Matches(TurnEvidence.Capture(ready, state.Turn)))
             {
-                if (state.Capture == null) { Fail("无法核对本回合盘面"); return null; }
-                var snapshot = state.Capture();
-                if (!owner.Plan.Turns[round].Evidence.Matches(TurnEvidence.Capture(snapshot, state.Turn)))
-                {
-                    Replan(now, state, snapshot);
-                    return null;
-                }
+                Replan(now, state, ready);
+                return null;
             }
             // 首次确认唯一新实例后，后续布阵、提交与重试均使用同一战斗编号。
             var turnPlan = owner.Plan.Turns[round];
@@ -365,6 +384,6 @@ internal sealed class BattleSolverRoutine(BackgroundWork<FieldPlan> work, Func<i
             last = Math.Max(last, afterSequence);
             ResetObservations();
         }
-        public override void ResetObservations() { stable = 0; candidate = null; nextOpening = null; }
+        public override void ResetObservations() { stable = 0; candidate = null; observedBoard = null; }
     }
 }
